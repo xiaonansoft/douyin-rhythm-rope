@@ -386,7 +386,7 @@ export class RhythmRopeEngine {
   /** 绳扫过脚底最低点时，圆台 4~6 颗奶油白微尘粒子 */
   spawnDust() {
     const { heroX, groundY } = GAME_CONFIG.anchors;
-    // 从双脚左右两侧向外飘散（左侧向左、右侧向右），中间留空避免遮挡脚底阴影
+    // 从双脚左右两侧向外飘散（贴地扬起的小尘团，颜色更接近圆台）（左侧向左、右侧向右），中间留空避免遮挡脚底阴影
     const n = 5;
     for (let i = 0; i < n; i++) {
       const side = i % 2 === 0 ? -1 : 1;
@@ -398,8 +398,8 @@ export class RhythmRopeEngine {
         vy: -(18 + Math.random() * 46),
         life: 0.34 + Math.random() * 0.22,
         maxLife: 0.52,
-        size: 2.5 + Math.random() * 3.5,
-        color: 'rgba(255, 248, 225, 0.92)',
+        size: 2.4 + Math.random() * 3.0,
+        color: 'rgba(255, 246, 226, 0.85)',
       });
     }
   }
@@ -462,7 +462,8 @@ export class RhythmRopeEngine {
     this.addScore(finalAdd, tag);
 
     const pColor = tag === 'FEINT' ? '#C77DFF' : grade === 'PERFECT' ? '#00F5D4' : '#FFFFFF';
-    this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY, pColor, grade === 'PERFECT' ? 16 : 8);
+    // 粒子在角色胸口高度爆开（不落在脚底阴影区）
+    this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY + this.heroYOffset - 90, pColor, grade === 'PERFECT' ? 16 : 8);
 
     if (grade === 'PERFECT') {
       this.triggerJuice(0.02, 7);

@@ -433,7 +433,7 @@ function drawHUD() {
 
   // 弹性飘字（PERFECT +1 / 极速双摇 +3 …）—— 出现在分数下方
   const popColor = { PERFECT: '#19C8B2', GREAT: '#FFFFFF', CLOSE: '#FFB703', DOUBLE: '#FFB000', FEINT: '#A855F7' };
-  const popBaseY = scoreY + 96;
+  const popBaseY = scoreY + 108;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   for (let i = UI.popups.length - 1; i >= 0; i--) {
@@ -442,7 +442,7 @@ function drawHUD() {
     if (age > 0.9) { UI.popups.splice(i, 1); continue; }
     const k = age / 0.9;
     // 弹性缩放：先弹大再回落
-    const s1 = k < 0.18 ? 0.6 + (k / 0.18) * 0.75 : 1.35 - (k - 0.18) / 0.82 * 0.35;
+    const s1 = k < 0.16 ? 0.5 + (k / 0.16) * 0.95 : 1.45 - (k - 0.16) / 0.84 * 0.45;
     ctx.save();
     ctx.globalAlpha = k < 0.7 ? 1 : Math.max(0, (1 - k) / 0.3);
     ctx.translate(cx, popBaseY - k * 34);
