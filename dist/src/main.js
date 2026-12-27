@@ -15,7 +15,7 @@ import { DouBridgeStore } from './platform/DouBridgeStore.js';
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = true;
-ctx.imageSmoothingQuality = 'high';
+ctx.imageSmoothingQuality = 'medium';
 const W = 750, H = 1334;
 const runtime = null; // 主工程 H5 无抖音小站 runtime（相关调用均 no-op）
 
@@ -397,18 +397,21 @@ function drawShowcaseHero(ch, unlocked, t) {
     if (unlocked) {
       ctx.drawImage(s.img, frameIdx * fw, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
     } else {
-      // 未解锁剪影：384x384 离屏 Canvas + source-atop 深色裁切（不用安卓易失效的 ctx.filter）
-      if (!drawShowcaseHero._silCv) drawShowcaseHero._silCv = document.createElement('canvas');
-      const sc = drawShowcaseHero._silCv;
-      if (sc.width !== fw || sc.height !== fh) { sc.width = fw; sc.height = fh; }
-      const sx = sc.getContext('2d');
-      sx.globalCompositeOperation = 'source-over';
-      sx.clearRect(0, 0, fw, fh);
-      sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
-      sx.globalCompositeOperation = 'source-atop';
-      sx.fillStyle = 'rgba(30,34,48,0.78)';
-      sx.fillRect(0, 0, fw, fh);
-      sx.globalCompositeOperation = 'source-over';
+      // 未解锁剪影：按 `${ch.id}_${frameIdx}` 缓存离屏 Canvas（不再每帧重绘裁剪）
+      const cache = drawShowcaseHero._silCache || (drawShowcaseHero._silCache = new Map());
+      const key = `${ch.id}_${frameIdx}`;
+      let sc = cache.get(key);
+      if (!sc) {
+        sc = document.createElement('canvas');
+        sc.width = fw; sc.height = fh;
+        const sx = sc.getContext('2d');
+        sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+        sx.globalCompositeOperation = 'source-atop';
+        sx.fillStyle = 'rgba(30,34,48,0.78)';
+        sx.fillRect(0, 0, fw, fh);
+        sx.globalCompositeOperation = 'source-over';
+        cache.set(key, sc);
+      }
       ctx.drawImage(sc, 0, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
     }
     ctx.restore();
@@ -858,7 +861,7 @@ function enterPoster() {
   // Feed 态：海报底部额外提供“去详情页评论区晒分”胶囊（唯一使用 dy.createInteractiveButton 的场景，离开立即销毁）
   const isFeed = isFeedPreview;
   const capRect = isFeed
-    ? { x: W / 2 - 220, y: H - 300, w: 440, h: 92 }
+    ? { x: W / 2 - 220, y: 1078, w: 440, h: 90 }
     : null;
   if (runtime && runtime.syncShareButton) {
     try {
@@ -1082,7 +1085,7 @@ function drawPoster(now) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
   const tw2 = ctx.measureText(topicText).width + 72;
-  const ty2 = H - 268;
+  const ty2 = 1028;
   const hg = ctx.createLinearGradient(cx - tw2 / 2, 0, cx + tw2 / 2, 0);
   hg.addColorStop(0, '#00F5D4'); hg.addColorStop(0.5, '#38BDF8'); hg.addColorStop(1, '#C77DFF');
   ctx.fillStyle = '#000000';
@@ -1101,8 +1104,45 @@ function drawPoster(now) {
   ctx.globalAlpha = 0.85;
   ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#D8E8FF';
-  ctx.fillText('轻触屏幕返回战报', cx, H - 168);
+  ctx.fillText('轻触屏幕返回战报', cx, 1214);
   ctx.restore();
+
+  // 主工程 H5：海报底部“分享 / 保存高清战报图”（小站构建 runtime 存在，不显示）
+  if (!runtime) {
+    const sb = { x: cx - 230, y: 1078, w: 460, h: 90 };
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
+    ctx.fillStyle = '#181A2A';
+    rr(ctx, sb.x, sb.y, sb.w, sb.h, 45); ctx.fill();
+    const hg2 = ctx.createLinearGradient(sb.x, 0, sb.x + sb.w, 0);
+    hg2.addColorStop(0, '#00F5D4'); hg2.addColorStop(1, '#FF4D6D');
+    ctx.fillStyle = '#000000';
+    ctx.fillStyle = hg2;
+    ctx.lineWidth = 3.5;
+    rr(ctx, sb.x + 2, sb.y + 2, sb.w - 4, sb.h - 4, 43); ctx.stroke();
+    ctx.fillStyle = '#FFFDF5';
+    ctx.fillText('分享 / 保存高清战报图', cx, sb.y + sb.h / 2 + 1);
+    ctx.restore();
+    UI.hit.posterShare = sb;
+    if (UI.posterToast) {
+      const age = (now - UI.posterToast.at) / 1000;
+      if (age < 2.6) {
+        ctx.save();
+        ctx.globalAlpha = age < 2.0 ? 1 : Math.max(0, (2.6 - age) / 0.6);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
+        const tw4 = ctx.measureText(UI.posterToast.text).width + 56;
+        ctx.fillStyle = 'rgba(10,16,32,0.86)';
+        rr(ctx, cx - tw4 / 2, sb.y - 56, tw4, 44, 22); ctx.fill();
+        ctx.fillStyle = '#B8FFF4';
+        ctx.fillText(UI.posterToast.text, cx, sb.y - 33);
+        ctx.restore();
+      }
+    }
+  } else {
+    UI.hit.posterShare = null;
+  }
 
   // Feed 态：海报底部“去详情页评论区晒分”按钮区域（Canvas 绘制 + 原生交互按钮覆盖）
   if (isFeedPreview && UI.hit.feedShareCta) {
@@ -1127,8 +1167,6 @@ function frame(now) {
   if (UI.scene === 'showcase') {
     drawShowcase(now);
   } else if (UI.scene === 'poster') {
-    engine.step(now);
-    engine.render();
     drawPoster(now);
   } else {
     engine.step(now);
@@ -1220,17 +1258,6 @@ function handleTapPoint(p) {
   if (UI.scene === 'showcase') {
     // 用户在选人橱窗的首次真实触摸：允许音频发声（Feed 预览态未点击前保持静音）
     audio.unlock();
-    // 前 2 跳教学慢动作提示「点击屏幕起跳！」期间：点击整屏任意位置 = 立即起跳
-    if (engine.running && engine.tutorialSlowActive) {
-      audio.unlock();
-      engine.onTap(p.x, p.y);
-      return;
-    }
-    if (engine.running && engine.warmupTimer > 0) {
-      // 开局预备缓冲期间点击 = 跳过预备直接开始
-      engine.warmupTimer = 0;
-      return;
-    }
     if (hit(UI.hit.left)) { nextChar(-1); return; }
     if (hit(UI.hit.right)) { nextChar(1); return; }
     if (hit(UI.hit.skin)) { cycleSkin(); return; }
@@ -1294,11 +1321,18 @@ window.addEventListener('keydown', (e) => {
     }
   };
 
-  // 与 store.init() 并行加载全部图集
-  const status = await engine.init();
+  // store.init 若已先完成，这里同步一次初始状态（只算 UI 状态，不阻塞首帧）
+  const pickBootHero = () => {
+    const ch = currentChar();
+    if (isUnlocked(ch.id) && hasCharSprite(ch.id)) return ch.id;
+    return hasCharSprite('girl') ? 'girl' : ch.id;
+  };
+  const bootHeroId = pickBootHero();
+
+  // Tier-0：只等 5 张关键图（bgStage / turnerLeft / turnerRight / hero idle+jump）立即出首帧
+  const status = await engine.init(bootHeroId);
   window.__assetState = status;
 
-  // store.init 若已先完成，这里同步一次初始状态
   if (store.loaded) {
     UI.best = store.bestScore;
     const ci = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
@@ -1311,8 +1345,13 @@ window.addEventListener('keydown', (e) => {
   const ch = currentChar();
   if (isUnlocked(ch.id) && hasCharSprite(ch.id)) engine.setHero(ch.id);
   else engine.setHero('girl');
+  engine.ensureHeroTier0 && engine.ensureHeroTier0();
 
   requestAnimationFrame(frame);
+
+  // 首帧后：后台惰性初始化音频池（60ms）+ Tier-1 其余 15 张图每批 3 张渐进加载（120ms）
+  setTimeout(() => { try { audio.initPool && audio.initPool(); } catch (_) {} }, 60);
+  setTimeout(() => { try { engine.loadTier1(engine.heroId || bootHeroId); } catch (_) {} }, 120);
 
   if (params.get('autostart') === '1') startNewRun();
 })();

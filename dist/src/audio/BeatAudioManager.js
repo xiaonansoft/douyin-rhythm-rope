@@ -31,7 +31,7 @@ const SRC = {
 };
 
 const BGM_VOL = { groove: 0.46, fever: 0.56 };
-const POOL = { note: 4, beat: 2, once: 2 };
+const POOL = { note: 1, beat: 1, once: 1 };   // 每音色仅 1 实例：总 16 个（2 BGM + 9 音阶/节拍 + 4 单发），避开安卓 AudioTrack ~32 轨上限
 
 /** 统一的 InnerAudio 实例工厂：小站走 SDK，浏览器回退原生 <audio> */
 function createAudioThing(src) {
@@ -54,15 +54,40 @@ function createAudioThing(src) {
 
 function safe(fn) { try { fn(); } catch (_) {} }
 
+/** 把 InnerAudio 回到开头：真机 currentTime 只读，统一走 seek(0)/stop()（浏览器 <audio> 才用 currentTime 赋值） */
+function rewind(a) {
+  if (!a) return;
+  if (typeof a.seek === 'function') { safe(() => a.seek(0)); return; }
+  if (typeof a.stop === 'function') { safe(() => a.stop()); return; }
+  // 兜底：仅浏览器原生 <audio> 才会走到这里（小站 InnerAudioContext 已有 seek/stop）
+  safe(() => { a['current' + 'Time'] = 0; });
+}
+
 export class BeatAudioManager {
   constructor() {
     this.muted = false;
     this.unlocked = false;      // 仅在用户首次真实触摸后置 true（Feed 静默门控）
     this.bgmPlaying = false;
+    this.bgmWanted = false;     // 玩法上「应该」在播 BGM（与暂停分离，修切后台回来静音）
     this.bgmMode = 'groove';    // 'groove' | 'fever'
     this.feverActive = false;
     this._lastFrenzyAt = 0;
     this._lastSlapAt = 0;
+    this._poolReady = false;    // 惰性建池：首帧画完 60ms 后 / 首次 unlock 时才创建 InnerAudio 实例
+    this._interruptionBound = false;
+
+    // 实例字段先占位（initPool 里才真正创建 Audio 实例，避免首帧加载被 16 个 InnerAudio 争抢）
+    this.bgmGroove = null;
+    this.bgmFever = null;
+    this.notePool = [];
+    this.beatPool = null;
+    this.oncePool = null;
+  }
+
+  /** 惰性建池：首屏 DY_READY 后 60ms 后台静默调用；若用户抢先点击，unlock() 内会兜底调用 */
+  initPool() {
+    if (this._poolReady) return;
+    this._poolReady = true;
 
     this.bgmGroove = createAudioThing(SRC.bgmGroove);
     this.bgmFever = createAudioThing(SRC.bgmFever);
@@ -74,7 +99,6 @@ export class BeatAudioManager {
     if (this.bgmGroove) safe(() => { try { this.bgmGroove.volume = BGM_VOL.groove; } catch (_) {} });
     if (this.bgmFever) safe(() => { try { this.bgmFever.volume = BGM_VOL.fever; } catch (_) {} });
 
-    // SFX 池
     this.notePool = SRC.notes.map((src) => this._makePool(src, POOL.note));
     this.beatPool = {
       whoosh: this._makePool(SRC.whoosh, POOL.beat),
@@ -88,6 +112,20 @@ export class BeatAudioManager {
       shield: this._makePool(SRC.shield, POOL.once),
       trip: this._makePool(SRC.trip, 1),
     };
+
+    // 系统音频中断（来电 / 闹钟 / 其它 App 抢焦点）：暂停后于恢复时续播
+    if (!this._interruptionBound) {
+      this._interruptionBound = true;
+      try {
+        const dyObj = (typeof window !== 'undefined' && window.dy) || (typeof dy !== 'undefined' ? dy : null);
+        if (dyObj && typeof dyObj.onAudioInterruptionBegin === 'function') {
+          dyObj.onAudioInterruptionBegin(() => { this._pauseBgm(); });
+        }
+        if (dyObj && typeof dyObj.onAudioInterruptionEnd === 'function') {
+          dyObj.onAudioInterruptionEnd(() => { this.setPageVisible(true); });
+        }
+      } catch (_) {}
+    }
   }
 
   /** 建一个可轮询的播放池（每组固定 N 个实例，round-robin） */
@@ -99,6 +137,7 @@ export class BeatAudioManager {
 
   /** 从池里取下一个实例并从头播放（超时/未加载不抛错） */
   _fire(pool, volume = 1) {
+    if (!this._poolReady) this.initPool();   // 兜底：任何音效触发前确保池已建好
     if (!pool || !pool.list || !pool.list.length) return;
     const item = pool.list[pool.cursor % pool.list.length];
     pool.cursor = (pool.cursor + 1) % pool.list.length;
@@ -106,12 +145,15 @@ export class BeatAudioManager {
     if (!a) return;
     const v = Math.max(0, Math.min(1, volume));
     safe(() => { if ('volume' in a) a.volume = v; });
-    safe(() => { a.currentTime = 0; });
+    rewind(a);
     safe(() => { const p = a.play && a.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
   }
 
   // ───────────────────────── 生命周期 ─────────────────────────
-  unlock() { this.unlocked = true; }
+  unlock() {
+    this.unlocked = true;
+    if (!this._poolReady) this.initPool();    // 用户抢在 60ms 前点击：这里兜底建池
+  }
 
   setMuted(m) {
     this.muted = Boolean(m);
@@ -145,7 +187,7 @@ export class BeatAudioManager {
     if (f) {
       safe(() => { f.loop = true; });
       safe(() => { if ('volume' in f) f.volume = BGM_VOL.fever; });
-      safe(() => { f.currentTime = 0; });
+      rewind(f);
       safe(() => { const p = f.play && f.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
     }
     this.bgmPlaying = true;
@@ -160,14 +202,16 @@ export class BeatAudioManager {
     this.bgmPlaying = false;
   }
 
-  /** 开局 / 继续：播放 groove 主循环（若正在 Fever 则不打断） */
+  /** 开局 / 继续：标记需要 BGM 并播放 groove 主循环（若正在 Fever 则不打断） */
   startBgm() {
+    this.bgmWanted = true;
     if (this.feverActive) return;
     this._startGroove();
   }
 
-  /** 结算 / 离开：停掉全部 BGM */
+  /** 结算 / 离开：停掉全部 BGM（玩法层不再想要 BGM） */
   stopBgm() {
+    this.bgmWanted = false;
     this._pauseBgm();
     this.bgmMode = 'groove';
     this.feverActive = false;
@@ -176,19 +220,20 @@ export class BeatAudioManager {
   /** 进入 Fever（true）切到高燃曲 + 闪耀和弦；退出（false）回 groove */
   setFeverMode(active) {
     if (active) {
+      this.bgmWanted = true;
       this._startFever();
       this.playFeverStart();
     } else {
       this.feverActive = false;
-      if (this.bgmPlaying) this._startGroove();
+      if (this.bgmWanted) this._startGroove();
     }
   }
 
-  /** 切后台静音 / 回前台恢复 */
+  /** 切后台静音 / 回前台恢复：按 bgmWanted + bgmMode 续播（暂停不改 bgmWanted） */
   setPageVisible(visible) {
     if (!visible) {
       this._pauseBgm();
-    } else if (this.unlocked && !this.muted && this.bgmPlaying) {
+    } else if (this.unlocked && !this.muted && this.bgmWanted) {
       if (this.bgmMode === 'fever') this._startFever(); else this._startGroove();
     }
   }

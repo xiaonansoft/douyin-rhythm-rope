@@ -96,28 +96,98 @@ export class AssetLoader {
     this.totalCount = 0;
   }
 
+  /** 加载单张图（.jpg/.png 互换兜底）；背景图若大于 750x1334 一次性预缩放到离屏 Canvas，省去每帧缩放 */
+  loadImage(src) {
+    return new Promise((resolve) => {
+      const finish = (img) => {
+        this.loadedCount++;
+        resolve(this._downscaleBg(src, img));
+      };
+      const img = new Image();
+      img.onload = () => finish(img);
+      img.onerror = () => {
+        if (/\.(jpg|jpeg)$/i.test(src)) {
+          const alt = src.replace(/\.(jpg|jpeg)$/i, '.png');
+          const img2 = new Image();
+          img2.onload = () => finish(img2);
+          img2.onerror = () => resolve(null);
+          img2.src = alt;
+        } else {
+          resolve(null);
+        }
+      };
+      img.src = src;
+    });
+  }
+
+  _downscaleBg(src, img) {
+    try {
+      if (!img || !/\/bg\//.test(src)) return img;
+      if (img.naturalWidth <= 750 && img.naturalHeight <= 1334) return img;
+      if (typeof document === 'undefined') return img;
+      const cv = document.createElement('canvas');
+      cv.width = 750; cv.height = 1334;
+      const c2 = cv.getContext('2d');
+      c2.imageSmoothingEnabled = true;
+      c2.imageSmoothingQuality = 'medium';
+      c2.drawImage(img, 0, 0, 750, 1334);
+      // 不再往 canvas 上挂私有属性（小站 SDK 容器不允许）
+      return cv;
+    } catch (_) { return img; }
+  }
+
+  /** Tier-0：首屏只等 5 张（舞台背景 + 左右摇绳柴犬 + 主角 idle/jump），秒开首帧 */
+  async loadTier0(manifest = ASSET_MANIFEST, heroId = 'girl') {
+    const t0Sprites = ['turnerLeft', 'turnerRight', `${heroId}_idle`, `${heroId}_jump`];
+    const spEntries = t0Sprites
+      .map((key) => [key, manifest.sprites[key]])
+      .filter(([, cfg]) => cfg);
+    const bgUrl = manifest.images.bgStage;
+    this.totalCount = Object.keys(manifest.images).length + Object.keys(manifest.sprites).length;
+    await Promise.all([
+      this.loadImage(bgUrl).then((img) => { this.images.bgStage = img; }),
+      ...spEntries.map(async ([key, cfg]) => {
+        const img = await this.loadImage(cfg.url);
+        this.sprites[key] = { ...cfg, img };
+      }),
+    ]);
+    this._tier0Done = true;
+    return { loaded: this.loadedCount, total: this.totalCount };
+  }
+
+  /** Tier-1：首帧之后按每批 3 张在后台渐进加载其余 15 张（不阻塞首屏/DY_READY） */
+  async loadTier1(manifest = ASSET_MANIFEST, heroId = 'girl', batchSize = 3) {
+    if (this._tier1Promise) return this._tier1Promise;
+    const rest = [];
+    for (const [key, url] of Object.entries(manifest.images)) {
+      if (key === 'bgStage') continue;
+      rest.push({ kind: 'image', key, url });
+    }
+    const t0 = new Set(['turnerLeft', 'turnerRight', `${heroId}_idle`, `${heroId}_jump`]);
+    for (const [key, cfg] of Object.entries(manifest.sprites)) {
+      if (t0.has(key)) continue;
+      rest.push({ kind: 'sprite', key, url: cfg.url, cfg });
+    }
+    this._tier1Promise = this._runBatches(rest, batchSize);
+    return this._tier1Promise;
+  }
+
+  async _runBatches(items, batchSize) {
+    for (let i = 0; i < items.length; i += batchSize) {
+      const batch = items.slice(i, i + batchSize);
+      await Promise.all(batch.map(async (it) => {
+        const img = await this.loadImage(it.url);
+        if (it.kind === 'image') this.images[it.key] = img;
+        else this.sprites[it.key] = { ...it.cfg, img };
+      }));
+      // 让出一帧/宏任务，避免后台加载阻塞渲染与输入
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    return { loaded: this.loadedCount, total: this.totalCount };
+  }
+
   async loadAll(manifest = ASSET_MANIFEST) {
-    const loadImgWithFallback = (src) =>
-      new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          this.loadedCount++;
-          resolve(img);
-        };
-        img.onerror = () => {
-          // 自动兼容 .jpg 与 .png 后缀互换兜底
-          if (/\.(jpg|jpeg)$/i.test(src)) {
-            const alt = src.replace(/\.(jpg|jpeg)$/i, '.png');
-            const img2 = new Image();
-            img2.onload = () => { this.loadedCount++; resolve(img2); };
-            img2.onerror = () => resolve(null);
-            img2.src = alt;
-          } else {
-            resolve(null);
-          }
-        };
-        img.src = src;
-      });
+    const loadImgWithFallback = (src) => this.loadImage(src);
 
     const imgEntries = Object.entries(manifest.images);
     const spEntries = Object.entries(manifest.sprites);
@@ -246,17 +316,35 @@ export class RhythmRopeEngine {
     this.resetState();
   }
 
-  async init() {
+  async init(heroId = 'girl') {
     this.canvas.width = GAME_CONFIG.designWidth;
     this.canvas.height = GAME_CONFIG.designHeight;
-    const status = await this.assets.loadAll();
+    // Tier-0：只等 5 张关键图就出首帧（解决门户首屏截图超时）；其余 15 张由 loadTier1 后台渐进补齐
+    const status = await this.assets.loadTier0(ASSET_MANIFEST, heroId || 'girl');
     return status;
+  }
+
+  loadTier1(heroId = 'girl') {
+    return this.assets.loadTier1(ASSET_MANIFEST, heroId || 'girl', 3).catch(() => null);
+  }
+
+  /** 若玩家在 Tier-1 完成前切到别的角色，保证该角色的 idle/jump 两张关键帧立即可用 */
+  ensureHeroTier0() {
+    const heroId = this.heroId || 'girl';
+    const sp = this.assets.sprites;
+    const need = [`${heroId}_idle`, `${heroId}_jump`].filter((k) => sp[k] && !sp[k].img);
+    if (!need.length) return;
+    for (const k of need) {
+      const cfg = sp[k];
+      this.assets.loadImage(cfg.url).then((img) => { cfg.img = img; }).catch(() => {});
+    }
   }
 
   setHero(heroId) {
     if (!heroId) return;
     this.heroId = heroId;
     this.heroSprite.setCharacter(heroId);
+    try { this.ensureHeroTier0(); } catch (_) {}
   }
 
   setSkin(skinKey) {
@@ -303,7 +391,10 @@ export class RhythmRopeEngine {
     this.postFeverGraceRopes = 0;
 
     this.ropeMode = 'normal';
-    this.ropeHistory = [];
+    // 刀光历史：固定容量 6 的环缓冲（原地更新，零分配）
+    this.ropeHistory = this._ropeHistory || (this._ropeHistory = new Array(6).fill(null));
+    this._ropeHistoryLen = 0;
+    this._ropeHistoryNext = 0;
 
     // 爆发式跳跃与弹性形变状态
     this.heroYOffset = 0;
@@ -359,7 +450,10 @@ export class RhythmRopeEngine {
     this.whooshPlayedThisRound = false;
     this.slapPlayedThisRound = false;
     this.ropeMode = 'normal';
-    this.ropeHistory = [];
+    // 刀光历史：固定容量 6 的环缓冲（原地更新，零分配）
+    this.ropeHistory = this._ropeHistory || (this._ropeHistory = new Array(6).fill(null));
+    this._ropeHistoryLen = 0;
+    this._ropeHistoryNext = 0;
     this.isAirborne = false;
     this.heroYOffset = 0;
     this.heroSprite.play('idle', true);
@@ -407,15 +501,19 @@ export class RhythmRopeEngine {
     return target;
   }
 
+  _capLen(arr, cap) { while (arr.length > cap) arr.shift(); }
+
   /** 在指定坐标飘出暴击字（Fever 指尖烟花用） */
   spawnFloatingScoreAt(text, x, y, color = '#FFF3C4', scale = 1.0) {
     this.floatingScores.push({
       text, x, y, vy: -115, color, scale, life: 0.70, maxLife: 0.70,
     });
+    this._capLen(this.floatingScores, 10);
   }
 
   /** Fever 狂点指尖烟花：10 颗彩色星芒/礼花 + 扩散小光环 */
   spawnFrenzyBurst(x, y) {
+    if (this.particles.length > 80) this._capLen(this.particles, 80);
     const palette = ['#FF5E7E', '#FFD166', '#00F5D4', '#38BDF8', '#C77DFF', '#FF9F5C'];
     for (let i = 0; i < 10; i++) {
       const ang = (Math.random() - 0.5) * Math.PI * 2;
@@ -460,6 +558,7 @@ export class RhythmRopeEngine {
         color,
       });
     }
+    this._capLen(this.particles, 90);
   }
 
   /** 超车 / Fever / 破纪录 漫天彩带礼花 */
@@ -482,6 +581,7 @@ export class RhythmRopeEngine {
         color: palette[i % palette.length],
       });
     }
+    this._capLen(this.particles, 90);
   }
 
   /** 贴地透视椭圆音爆冲击波环 */
@@ -497,6 +597,7 @@ export class RhythmRopeEngine {
       life: 0.34,
       maxLife: 0.34,
     });
+    this._capLen(this.shockwaves, 8);
   }
 
   /** 角色身旁直接跳出 "+1 / +3 双摇! / +5 鬼步!" 暴击字 */
@@ -513,6 +614,7 @@ export class RhythmRopeEngine {
       life: 0.62,
       maxLife: 0.62,
     });
+    this._capLen(this.floatingScores, 10);
   }
 
   /** 绳子抽过圆台最低点时的贴地气浪与双侧烟尘 */
@@ -592,10 +694,10 @@ export class RhythmRopeEngine {
 
     if (this.isAirborne) return;
 
-    // 0. 开局预备阶段 / 教学慢动作：玩家一点立即恢复 1.0x 原速并视为 PERFECT +1
+    // 0. 开局预备缓冲：点击 = 立刻结束缓冲、按当前 phase 正常起跳（不再吞点击）
     const wasTutorialSlow = this.tutorialSlowActive;
-    if (this.warmupTimer > 0 || wasTutorialSlow) {
-      this.warmupTimer = 0;
+    if (this.warmupTimer > 0) this.warmupTimer = 0;
+    if (wasTutorialSlow) {
       this.tutorialSlowActive = false;
       this.tutorialSlowTime = 0;
     }
@@ -783,6 +885,7 @@ export class RhythmRopeEngine {
     if (this.frenzyPopTimer > 0) this.frenzyPopTimer = Math.max(0, this.frenzyPopTimer - dt);
     if (this.doubleSpinTimer > 0) this.doubleSpinTimer = Math.max(0, this.doubleSpinTimer - dt);
 
+    // 粒子/冲击波/飘字：上限保护 + 尾部交换 pop()（O(1) 删除，替代 splice）
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -790,7 +893,10 @@ export class RhythmRopeEngine {
       p.y += p.vy * dt;
       p.vy += (p.gravity ?? 680) * dt;
       p.rot += (p.vRot ?? 0) * dt;
-      if (p.life <= 0) this.particles.splice(i, 1);
+      if (p.life <= 0) {
+        const last = this.particles.pop();
+        if (i < this.particles.length) this.particles[i] = last;
+      }
     }
 
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
@@ -798,7 +904,10 @@ export class RhythmRopeEngine {
       sw.life -= dt;
       const prog = 1 - Math.max(0, sw.life / sw.maxLife);
       sw.rx = 36 + (sw.maxRx - 36) * (1 - Math.pow(1 - prog, 2.4));
-      if (sw.life <= 0) this.shockwaves.splice(i, 1);
+      if (sw.life <= 0) {
+        const last = this.shockwaves.pop();
+        if (i < this.shockwaves.length) this.shockwaves[i] = last;
+      }
     }
 
     for (let i = this.floatingScores.length - 1; i >= 0; i--) {
@@ -806,7 +915,10 @@ export class RhythmRopeEngine {
       fs.life -= dt;
       fs.y += fs.vy * dt;
       fs.vy *= 0.92;
-      if (fs.life <= 0) this.floatingScores.splice(i, 1);
+      if (fs.life <= 0) {
+        const last = this.floatingScores.pop();
+        if (i < this.floatingScores.length) this.floatingScores[i] = last;
+      }
     }
 
     if (this.hitstopTimer > 0) {
@@ -868,10 +980,19 @@ export class RhythmRopeEngine {
     this.prevPhase = this.phase;
     this.phase += phaseDelta;
 
-    // 记录刀光轨迹历史
+    // 记录刀光轨迹历史（固定槽位原地覆写，避免每帧对象分配与数组搬家）
     const curveNow = this.computeRopeCurve(this.phase);
-    this.ropeHistory.push(curveNow);
-    if (this.ropeHistory.length > 6) this.ropeHistory.shift();
+    const HMAX = 6;
+    const slot = this._ropeHistoryNext;
+    const prevSlot = this.ropeHistory[slot];
+    if (prevSlot) {
+      prevSlot.lx = curveNow.lx; prevSlot.ly = curveNow.ly; prevSlot.midX = curveNow.midX;
+      prevSlot.ctrlY = curveNow.ctrlY; prevSlot.rx = curveNow.rx; prevSlot.ry = curveNow.ry; prevSlot.phase = curveNow.phase;
+    } else {
+      this.ropeHistory[slot] = curveNow;
+    }
+    this._ropeHistoryNext = (slot + 1) % HMAX;
+    this._ropeHistoryLen = Math.min(HMAX, this._ropeHistoryLen + 1);
 
     // 听觉预告 (0.26)
     if (!this.whooshPlayedThisRound && this.phase >= 0.26) {
@@ -998,12 +1119,18 @@ export class RhythmRopeEngine {
         p.y += p.vy * dt;
         p.vy += (p.gravity ?? 680) * dt;
         p.rot += (p.vRot ?? 0) * dt;
-        if (p.life <= 0) this.particles.splice(i, 1);
+        if (p.life <= 0) {
+          const last = this.particles.pop();
+          if (i < this.particles.length) this.particles[i] = last;
+        }
       }
       for (let i = this.shockwaves.length - 1; i >= 0; i--) {
         const sw = this.shockwaves[i];
         sw.life -= dt;
-        if (sw.life <= 0) this.shockwaves.splice(i, 1);
+        if (sw.life <= 0) {
+          const last = this.shockwaves.pop();
+          if (i < this.shockwaves.length) this.shockwaves[i] = last;
+        }
       }
     }
   }
@@ -1085,12 +1212,14 @@ export class RhythmRopeEngine {
     ctx.lineCap = 'round';
 
     // 1. 破风刀光扇面残影 (利用历史帧绘制渐变挥砍弧光)
-    if (this.ropeHistory.length > 1) {
-      for (let i = 0; i < this.ropeHistory.length - 1; i++) {
+    const hLen = this._ropeHistoryLen || 0;
+    if (hLen > 1) {
+      for (let i = 0; i < hLen - 1; i++) {
         const hCurve = this.ropeHistory[i];
+        if (!hCurve) continue;
         // 只在同层（同为身前或同为身后）绘制残影，防止跨层穿模
         if ((hCurve.phase >= 0.5) !== isFront) continue;
-        const ratio = (i + 1) / this.ropeHistory.length;
+        const ratio = (i + 1) / hLen;
         ctx.save();
         ctx.globalAlpha = ratio * (this.isFever || this.ropeMode !== 'normal' ? 0.34 : 0.20);
         ctx.strokeStyle = pal.stroke;
@@ -1171,7 +1300,45 @@ export class RhythmRopeEngine {
     ctx.restore();
   }
 
+  /** 预烘焙 128x32 径向软阴影贴图：每帧直接 drawImage 复用，不再反复建 RadialGradient */
+  _getShadowSprite() {
+    if (this._shadowSprite !== undefined) return this._shadowSprite;
+    let cv = null;
+    try {
+      if (typeof document !== 'undefined') {
+        cv = document.createElement('canvas');
+        cv.width = 128; cv.height = 32;
+        const c2 = cv.getContext('2d');
+        c2.save();
+        c2.translate(64, 16);
+        c2.scale(1, 0.25);
+        const g = c2.createRadialGradient(0, 0, 0, 0, 0, 64);
+        g.addColorStop(0.00, 'rgba(74, 58, 48, 0.30)');
+        g.addColorStop(0.45, 'rgba(74, 58, 48, 0.17)');
+        g.addColorStop(0.80, 'rgba(74, 58, 48, 0.04)');
+        g.addColorStop(1.00, 'rgba(74, 58, 48, 0)');
+        c2.fillStyle = '#000000';
+        c2.fillStyle = g;
+        c2.beginPath();
+        c2.arc(0, 0, 64, 0, Math.PI * 2);
+        c2.fill();
+        c2.restore();
+      }
+    } catch (_) { cv = null; }
+    this._shadowSprite = cv;
+    return cv;
+  }
+
   drawSoftShadow(ctx, x, y, rx, ry, strength = 1, alphaCenter = 0.28) {
+    const sprite = this._getShadowSprite();
+    if (sprite) {
+      ctx.save();
+      // 贴图基准 alphaCenter=0.30，按 strength 与目标 alphaCenter 缩放
+      ctx.globalAlpha = Math.max(0, Math.min(1, strength * (alphaCenter / 0.30)));
+      ctx.drawImage(sprite, x - rx, y - ry, rx * 2, ry * 2);
+      ctx.restore();
+      return;
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(1, ry / rx);
@@ -1522,7 +1689,7 @@ export class RhythmRopeEngine {
     const ctx = this.ctx;
     const { designWidth: W, designHeight: H, anchors } = GAME_CONFIG;
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'medium';
     ctx.save();
 
     // 相机节拍推镜 (Camera Beat Kick) + 全局方向震屏
@@ -1536,14 +1703,17 @@ export class RhythmRopeEngine {
       ctx.translate(-focusX, -focusY);
     }
 
-    // Layer 1: 一体化舞台背景 + Fever 夜景平滑过渡
+    // Layer 1: 一体化舞台背景 + Fever 夜景平滑过渡（Fever 满格时直接跳过底层 bgStage 绘制）
     const stageImg = this.assets.images.bgStage;
-    if (stageImg) {
+    const stageFever = this.assets.images.bgStageFever;
+    if (this.feverBlend >= 0.995 && stageFever) {
+      ctx.drawImage(stageFever, 0, 0, W, H);
+    } else if (stageImg) {
       ctx.drawImage(stageImg, 0, 0, W, H);
-      if (this.feverBlend > 0.01 && this.assets.images.bgStageFever) {
+      if (this.feverBlend > 0.01 && stageFever) {
         ctx.save();
         ctx.globalAlpha = this.feverBlend;
-        ctx.drawImage(this.assets.images.bgStageFever, 0, 0, W, H);
+        ctx.drawImage(stageFever, 0, 0, W, H);
         ctx.restore();
       }
     } else {
@@ -1579,19 +1749,17 @@ export class RhythmRopeEngine {
     this.leftTurner.draw(ctx, anchors.turnerLeft.x, anchors.turnerLeft.y, anchors.turnerScale, this.phase, tSx, tSy);
     this.rightTurner.draw(ctx, anchors.turnerRight.x, anchors.turnerRight.y, anchors.turnerScale, this.phase, tSx, tSy);
 
-    // Layer 4: 绳子下落预判阶段 (phase < 0.5) 改走【身前】满粗度高亮主绳，一眼看清下落轨迹
-    const ropeBehindHero = this.phase >= 0.5; // 过脚后回摆阶段才放身后，起跳滞空不再横切挡脸
+    // Layer 4: 绳子下落预判阶段 (phase < 0.5) 走【身前】满粗度高亮主绳；回摆阶段 (phase >= 0.5) 在主角身后
+    const ropeBehindHero = this.phase >= 0.5;
+    if (ropeBehindHero) this.drawProceduralRope(ctx);
 
     // Layer 5: 主角（带实时挤压拉伸与护盾/金绳连击光环）
     const { sx, sy, tilt } = this.computeHeroDeform();
     this.heroSprite.draw(ctx, anchors.heroX, anchors.groundY + this.heroYOffset, anchors.heroScale, null, sx, sy, tilt);
     this.drawHeroAuras(ctx);
 
-    // Layer 6: 绳子（下落阶段身前 / 回摆阶段身后）
+    // Layer 6: 绳子在主角身前（下落阶段）
     if (!ropeBehindHero) this.drawProceduralRope(ctx);
-
-    // Layer 6.5: 过脚后回摆阶段 (phase >= 0.5) 的绳子放回角色身后，起跳时不遮脸
-    if (ropeBehindHero) this.drawProceduralRope(ctx);
 
     // Layer 7: 星芒/彩带粒子与角色旁加分暴击字
     this.drawParticlesAndFloats(ctx);
