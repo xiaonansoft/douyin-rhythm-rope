@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>节奏跳绳王 · Rhythm Rope</title>
+  <meta name="description" content="抖音小游戏《节奏跳绳王》—— 潮玩橱窗选人 × 单指节奏跳绳" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; background: #0d101b; overflow: hidden; }
+    body { display: flex; align-items: center; justify-content: center; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif; }
+    /* 单 Canvas 全屏舞台（9:16 自适应；无任何 DOM 业务弹窗/Toast/按钮） */
+    .stage-wrap {
+      position: relative;
+      height: 100vh;
+      height: 100dvh;
+      aspect-ratio: 750 / 1334;
+      max-width: 100vw;
+      max-height: 100vh;
+      background: #14172a;
+      overflow: hidden;
+      touch-action: none;
+    }
+    canvas#gameCanvas { width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; }
+    /* 本地调试面板：仅 ?debug=1 时挂载显示（非业务 UI） */
+    #debugPanel {
+      position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 9;
+      background: rgba(10, 12, 22, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px; padding: 6px 10px;
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11px; color: #cbd5e1;
+    }
+    #debugPanel.show { display: flex; }
+    #debugPanel label { display: flex; align-items: center; gap: 4px; }
+    #debugPanel select { background: #1e2438; color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; font-size: 11px; padding: 2px 6px; }
+    #debugPanel input[type="range"] { width: 64px; accent-color: #00f5d4; }
+  </style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <!-- 唯一业务画布：首屏潮玩橱窗选人 / 游戏 / HUD / 结算 全部在这里绘制 -->
+    <canvas id="gameCanvas" width="750" height="1334"></canvas>
+    <!-- 仅 ?debug=1 显示的本地调试面板（JS 动态挂载，默认不展示） -->
+    <div id="debugPanel" aria-hidden="true">
+      <label><input type="checkbox" id="debugToggle" /> 锚点(D)</label>
+      <label>延迟 <input type="range" id="offsetSlider" min="-150" max="250" value="0" /> <span id="offsetVal">0ms</span></label>
+      <select id="skinSelect" aria-label="跳绳皮肤"></select>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

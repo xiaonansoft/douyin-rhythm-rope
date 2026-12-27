@@ -2,279 +2,52 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>节奏跳绳王 · 工程联调版</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>节奏跳绳王 · Rhythm Rope</title>
+  <meta name="description" content="抖音小游戏《节奏跳绳王》—— 潮玩橱窗选人 × 单指节奏跳绳" />
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
-    body {
-      margin: 0;
-      background: #0d101b;
-      color: #fff;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      overflow: hidden;
-    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; background: #0d101b; overflow: hidden; }
+    body { display: flex; align-items: center; justify-content: center; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif; }
+    /* 单 Canvas 全屏舞台（9:16 自适应；无任何 DOM 业务弹窗/Toast/按钮） */
     .stage-wrap {
       position: relative;
-      height: min(100vh, 920px);
+      height: 100vh;
+      height: 100dvh;
       aspect-ratio: 750 / 1334;
-      background: #161929;
-      border-radius: 18px;
+      max-width: 100vw;
+      max-height: 100vh;
+      background: #14172a;
       overflow: hidden;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
-    }
-    canvas {
-      width: 100%;
-      height: 100%;
-      display: block;
       touch-action: none;
-      -webkit-touch-callout: none;
     }
-    .hud-top {
-      position: absolute;
-      inset: 14px 14px auto 14px;
-      pointer-events: none;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .ghost-bar {
-      background: rgba(15, 18, 32, 0.62);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 999px;
-      padding: 6px 14px;
-      font-size: 13px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .bpm-pill {
-      font-weight: 700;
-      color: #00f5d4;
-      font-variant-numeric: tabular-nums;
-    }
-    .fever-track {
-      height: 7px;
-      background: rgba(255, 255, 255, 0.16);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .fever-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #ffd166, #ff6b6b);
-      transition: width 0.12s ease;
-    }
-    .fever-fill.is-fever {
-      background: linear-gradient(90deg, #00f5d4, #38bdf8, #c77dff);
-    }
-    .score-center {
-      text-align: center;
-      margin-top: 6px;
-    }
-    .score-num {
-      font-size: 64px;
-      font-weight: 900;
-      line-height: 1;
-      letter-spacing: -2px;
-      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
-    }
-    .combo-text {
-      font-size: 16px;
-      font-weight: 800;
-      color: #ffd166;
-      min-height: 22px;
-      letter-spacing: 1px;
-    }
-    .mode-hint {
-      text-align: center;
-      font-size: 14px;
-      font-weight: 700;
-      min-height: 24px;
-    }
-    .mode-double { color: #ffd166; }
-    .mode-feint { color: #d8a7ff; }
-    .overtake-toast {
-      position: absolute;
-      top: 68px;
-      left: 50%;
-      transform: translate(-50%, -12px);
-      background: linear-gradient(90deg, #00f5d4, #38bdf8);
-      color: #08121f;
-      font-weight: 800;
-      font-size: 13px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      opacity: 0;
-      pointer-events: none;
-      transition: all 0.22s ease;
-      white-space: nowrap;
-    }
-    .overtake-toast.show {
-      opacity: 1;
-      transform: translate(-50%, 0);
-    }
-    .judge-popup {
-      position: absolute;
-      top: 44%;
-      left: 50%;
-      transform: translate(-50%, -50%) scale(0.7);
-      font-size: 28px;
-      font-weight: 900;
-      pointer-events: none;
-      opacity: 0;
-      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
-      white-space: nowrap;
-    }
-    .judge-popup.pop { animation: popFade 0.55s ease-out forwards; }
-    .judge-perfect { color: #00f5d4; }
-    .judge-great { color: #ffffff; }
-    .judge-close { color: #ffb703; }
-    .judge-double { color: #ffd166; }
-    .judge-feint { color: #c77dff; }
-    @keyframes popFade {
-      0% { opacity: 1; transform: translate(-50%, -40%) scale(1.18); }
-      100% { opacity: 0; transform: translate(-50%, -105%) scale(0.95); }
-    }
-    .dev-bar {
-      position: absolute;
-      bottom: 10px;
-      left: 10px;
-      right: 10px;
-      background: rgba(12, 15, 26, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 12px;
-      padding: 6px 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11px;
-      color: #cbd5e1;
-    }
-    .dev-bar[hidden] { display: none !important; }
-    .dev-bar label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
-    .dev-bar select, .dev-bar input[type="range"] { accent-color: #00f5d4; }
-    .dev-bar select {
-      background: #1e2438;
-      color: #fff;
+    canvas#gameCanvas { width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; }
+    /* 本地调试面板：仅 ?debug=1 时挂载显示（非业务 UI） */
+    #debugPanel {
+      position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 9;
+      background: rgba(10, 12, 22, 0.85);
       border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 6px;
-      padding: 2px 6px;
-      font-size: 11px;
+      border-radius: 10px; padding: 6px 10px;
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11px; color: #cbd5e1;
     }
-    /* 潮玩橱窗首屏：透明浮层（画面由 canvas 画），只承接点击 */
-    .showcase {
-      position: absolute;
-      inset: 0;
-      display: block;
-      background: transparent;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-    .showcase.hidden { display: none; }
-    #showcaseCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .showcase-hit { position: absolute; inset: 0; pointer-events: none; }
-
-    .modal {
-      position: absolute;
-      inset: 0;
-      background: rgba(9, 12, 22, 0.62);
-      backdrop-filter: blur(6px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-    }
-    .modal.hidden { display: none; }
-    .card {
-      width: 100%;
-      background: rgba(25, 30, 48, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 20px;
-      padding: 26px 22px;
-      text-align: center;
-    }
-    .card h1 { margin: 0 0 8px; font-size: 26px; }
-    .card p { margin: 6px 0; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
-    .status-chip {
-      display: inline-block;
-      margin: 10px 0 18px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(0, 245, 212, 0.14);
-      color: #00f5d4;
-      font-size: 12px;
-    }
-    .btn-row { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
-    .btn {
-      border: none;
-      border-radius: 12px;
-      padding: 13px 16px;
-      font-size: 15px;
-      font-weight: 800;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .btn-primary { background: linear-gradient(90deg, #00f5d4, #38bdf8); color: #06131f; }
-    .btn-gold { background: linear-gradient(90deg, #ffd166, #ff9f1c); color: #1b1102; }
-    .btn-ghost { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    #debugPanel.show { display: flex; }
+    #debugPanel label { display: flex; align-items: center; gap: 4px; }
+    #debugPanel select { background: #1e2438; color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; font-size: 11px; padding: 2px 6px; }
+    #debugPanel input[type="range"] { width: 64px; accent-color: #00f5d4; }
   </style>
 </head>
 <body>
   <div class="stage-wrap">
-    <canvas id="gameCanvas"></canvas>
-
-    <div class="hud-top">
-      <div class="ghost-bar">
-        <span id="ghostText">距超越【东京·Kenji】还差 8 分</span>
-        <span class="bpm-pill" id="hudBpm">92 BPM</span>
-      </div>
-      <div class="fever-track"><div class="fever-fill" id="feverFill"></div></div>
-      <div class="score-center">
-        <div class="score-num" id="hudScore">0</div>
-        <div class="combo-text" id="hudCombo"></div>
-      </div>
-      <div class="mode-hint" id="modeHint"></div>
-    </div>
-
-    <div class="overtake-toast" id="overtakeToast"></div>
-    <div class="judge-popup" id="judgePopup"></div>
-
-    <!-- 调试栏：仅 ?debug=1 时由 main.js 显示 -->
-    <div class="dev-bar" id="devBar" hidden>
+    <!-- 唯一业务画布：首屏潮玩橱窗选人 / 游戏 / HUD / 结算 全部在这里绘制 -->
+    <canvas id="gameCanvas" width="750" height="1334"></canvas>
+    <!-- 仅 ?debug=1 显示的本地调试面板（JS 动态挂载，默认不展示） -->
+    <div id="debugPanel" aria-hidden="true">
       <label><input type="checkbox" id="debugToggle" /> 锚点(D)</label>
-      <label>延迟 <input type="range" id="offsetSlider" min="-150" max="250" value="0" style="width:64px" /> <span id="offsetVal">0ms</span></label>
+      <label>延迟 <input type="range" id="offsetSlider" min="-150" max="250" value="0" /> <span id="offsetVal">0ms</span></label>
       <select id="skinSelect" aria-label="跳绳皮肤"></select>
     </div>
-
-    <!-- 潮玩橱窗选人首屏（纯 Canvas 绘制，这里只放透明点击层） -->
-    <div class="showcase" id="startPanel" role="button" aria-label="开始">
-      <canvas id="showcaseCanvas"></canvas>
-      <div class="showcase-hit"></div>
-    </div>
-
-    <div class="modal hidden" id="gameOverPanel">
-      <div class="card">
-        <h1>本局结算</h1>
-        <div style="font-size:48px;font-weight:900;color:#00f5d4;margin:6px 0;" id="finalScore">0</div>
-        <p>历史最高：<strong id="bestScore">0</strong> 分</p>
-        <p id="reviveHint" style="color:#ffd166;font-weight:700;"></p>
-        <div class="btn-row">
-          <button class="btn btn-gold" id="reviveBtn">看激励视频满血续跳 (限1次)</button>
-          <button class="btn btn-primary" id="restartBtn">再来一局</button>
-          <button class="btn btn-ghost" id="shareBtn">发抖音高光视频挑战好友</button>
-        </div>
-      </div>
-    </div>
   </div>
-
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

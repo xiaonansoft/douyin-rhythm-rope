@@ -1,0 +1,11 @@
+{
+  "name": "girl_double",
+  "image": "girl_double.png",
+  "frameWidth": 384,
+  "frameHeight": 384,
+  "frameCount": 8,
+  "anchor": {
+    "x": 0.5,
+    "y": 0.984
+  }
+}

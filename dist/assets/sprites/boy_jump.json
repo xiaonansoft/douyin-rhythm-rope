@@ -1,0 +1,11 @@
+{
+  "name": "boy_jump",
+  "image": "boy_jump.png",
+  "frameWidth": 384,
+  "frameHeight": 384,
+  "frameCount": 6,
+  "anchor": {
+    "x": 0.5,
+    "y": 0.984
+  }
+}

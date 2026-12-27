@@ -1,0 +1,11 @@
+{
+  "name": "panda_idle",
+  "image": "panda_idle.png",
+  "frameWidth": 384,
+  "frameHeight": 384,
+  "frameCount": 8,
+  "anchor": {
+    "x": 0.5,
+    "y": 0.984
+  }
+}

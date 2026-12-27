@@ -17,13 +17,13 @@ export const GAME_CONFIG = {
   designHeight: 1334,
   // 场景锚点（替换可灵美术图后，开启调试模式按实际情况微调即可）
   anchors: {
-    // 文档 §5.3：主角渲染高度约 260px、左右摇绳配角约 225px；主角 Y=960、配角 Y=945
-    groundY: 960,          // 主角脚底落点（舞台圆盘中心）
-    heroX: 375,
-    heroScale: 0.68,       // 384 帧图集缩放 → 可见高度约 260px
-    turnerScale: 0.63,     // 360 帧图集缩放 → 可见高度约 225px
-    turnerLeft:  { x: 118, y: 945, handOffsetX: 53,  handOffsetY: -113 },
-    turnerRight: { x: 632, y: 945, handOffsetX: -53, handOffsetY: -113 },
+    // 文档 Phase 4.1：对齐新舞台米白圆台（纵向 63%~65% 处）
+    groundY: 865,          // 主角双脚精准踩在米白圆台正中心（实测圆台中心 y≈849）
+    heroX: 367,            // 实测圆台中心 x≈367
+    heroScale: 0.74,       // 384px 图集下的黄金比例，与左右柴犬体量完全协调
+    turnerScale: 0.62,
+    turnerLeft:  { x: 138, y: 858, handOffsetX: 58,  handOffsetY: -138 },
+    turnerRight: { x: 612, y: 858, handOffsetX: -58, handOffsetY: -138 },
   },
   // 判定毫秒窗口
   judge: {
@@ -45,13 +45,15 @@ export const GAME_CONFIG = {
   feverDurationSec: 10,
 };
 
-// 可选主角列表（策划案 §二.2）；每名角色 4 套动作：idle / jump / double / trip
-export const CHARACTERS = [
-  { id: 'girl',  name: '元气少女 · 小汐', unlockScore: 0,  tagline: '双马尾 · 蜜桃粉棒球服' },
-  { id: 'boy',   name: '滑板少年 · 阿燃', unlockScore: 0,  tagline: '反戴帽 · 克莱因蓝卫衣' },
-  { id: 'panda', name: '国潮少女 · 桃桃', unlockScore: 30, tagline: '熊猫发饰 · 薄荷绿短袄' },
-  { id: 'duck',  name: '酷盖潮鸭 · 嘎嘎', unlockScore: 60, tagline: '墨镜金链 · 红色篮球背心' },
+// 文档 Phase 4.3：多角色名单（主题色用于剪影兜底/名牌）
+export const CHARACTER_ROSTER = [
+  { id: 'girl',  name: '元气少女·小汐', unlockScore: 0,  theme: '#FF7EB3' },
+  { id: 'boy',   name: '滑板少年·阿燃', unlockScore: 0,  theme: '#3A86FF' },
+  { id: 'panda', name: '国潮少女·桃桃', unlockScore: 30, theme: '#2EC4B6' },
+  { id: 'duck',  name: '酷盖潮鸭·嘎嘎', unlockScore: 60, theme: '#FF9F1C' },
 ];
+// 兼容别名
+export const CHARACTERS = CHARACTER_ROSTER;
 
 // 角色动作：源图集命名 <char>_<action>；兼容旧占位 hero_*（girl 默认回退到 hero_*）
 const ACTION_KEYS = ['idle', 'jump', 'double', 'trip'];
@@ -75,21 +77,16 @@ export function buildSpriteManifest() {
     }
   }
   // 摇绳配角（柴犬 / 三花猫）
-  sprites.turnerLeft  = { url: 'assets/sprites/turner_left.png',  frames: 8, fw: 360, fh: 360, fps: 12, loop: true };
-  sprites.turnerRight = { url: 'assets/sprites/turner_right.png', frames: 8, fw: 360, fh: 360, fps: 12, loop: true };
+  sprites.turnerLeft  = { url: 'assets/sprites/turner_left.png',  frames: 8, fw: 384, fh: 384, fps: 12, loop: true };
+  sprites.turnerRight = { url: 'assets/sprites/turner_right.png', frames: 8, fw: 384, fh: 384, fps: 12, loop: true };
   return sprites;
 }
 
 export const ASSET_MANIFEST = {
   images: {
-    // 一体式舞台图（优先）：全屏绘制，彻底消除 sky/ground 水平拼接断层
+    // 一体式舞台图：全屏绘制，彻底消除 sky/ground 水平拼接断层
     bgStage: 'assets/bg/stage_normal.png',
     bgStageFever: 'assets/bg/stage_fever.png',
-    // 旧分层素材（仅在没有一体式舞台图时回退使用）
-    bgSky: 'assets/bg/sky.png',
-    bgMid: 'assets/bg/midground.png',
-    bgGround: 'assets/bg/ground.png',
-    bgFeverSky: 'assets/bg/fever_sky.png',
   },
   sprites: buildSpriteManifest(),
 };
@@ -707,11 +704,11 @@ export class RhythmRopeEngine {
     const { heroX, groundY } = GAME_CONFIG.anchors;
     const heightRatio = Math.max(0.25, 1 - Math.abs(this.heroYOffset) / 260);
 
-    // 1. 贴地动态投影（文档 §5.3：紧贴鞋底中心 groundY-6，初始 64×18）
+    // 1. 贴地接触阴影（文档 Phase 4.1：深暖棕椭圆，紧贴鞋底，起跳缩小变淡）
     ctx.save();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.34 * heightRatio})`;
+    ctx.fillStyle = `rgba(58, 34, 20, ${0.38 * heightRatio})`;
     ctx.beginPath();
-    ctx.ellipse(heroX, groundY - 6, 64 * heightRatio, 18 * heightRatio, 0, 0, Math.PI * 2);
+    ctx.ellipse(heroX, groundY - 4, 52 * heightRatio, 14 * heightRatio, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 2. 节拍收缩光环（静音也能精准卡点）
@@ -787,11 +784,11 @@ export class RhythmRopeEngine {
       ctx.translate((Math.random() - 0.5) * this.shakePower, (Math.random() - 0.5) * this.shakePower);
     }
 
-    // Layer 1: 背景 —— 优先「一体式舞台图」(全屏一张，无拼接断层)
+    // Layer 1: 背景 —— 一体式舞台图（全屏一张，彻底删除 sky+ground 拼接逻辑）
     const stageImg = this.assets.images.bgStage;
     if (stageImg) {
       ctx.drawImage(stageImg, 0, 0, W, H);
-      // Fever 时平滑叠加霓虹一体图
+      // Fever 时在 0.4s 内平滑叠入霓虹舞台
       if (this.feverBlend > 0.01 && this.assets.images.bgStageFever) {
         ctx.save();
         ctx.globalAlpha = this.feverBlend;
@@ -799,55 +796,11 @@ export class RhythmRopeEngine {
         ctx.restore();
       }
     } else {
-      // 回退旧分层逻辑
-      if (this.assets.images.bgSky) {
-        ctx.drawImage(this.assets.images.bgSky, 0, 0, W, H);
-      } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, H);
-        grad.addColorStop(0, '#1D2238');
-        grad.addColorStop(0.65, '#333859');
-        grad.addColorStop(1, '#191C2B');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, W, H);
-      }
-
-      if (this.feverBlend > 0.01) {
-        ctx.save();
-        ctx.globalAlpha = this.feverBlend;
-        if (this.assets.images.bgFeverSky) {
-          ctx.drawImage(this.assets.images.bgFeverSky, 0, 0, W, H);
-        } else {
-          const fGrad = ctx.createLinearGradient(0, 0, 0, H);
-          fGrad.addColorStop(0, '#140B33');
-          fGrad.addColorStop(0.55, '#3B1161');
-          fGrad.addColorStop(1, '#120924');
-          ctx.fillStyle = fGrad;
-          ctx.fillRect(0, 0, W, H);
-        }
-        ctx.restore();
-      }
-
-      if (this.assets.images.bgMid) {
-        const pulse = 1 + Math.sin(this.phase * Math.PI * 2) * 0.006;
-        ctx.save();
-        ctx.translate(W / 2, H / 2);
-        ctx.scale(pulse, pulse);
-        ctx.drawImage(this.assets.images.bgMid, -W / 2, -H / 2, W, H);
-        ctx.restore();
-      }
-
-      if (this.assets.images.bgGround) {
-        ctx.drawImage(this.assets.images.bgGround, 0, H - 700, W, 700);
-      } else {
-        ctx.fillStyle = 'rgba(255,255,255,0.06)';
-        ctx.fillRect(0, anchors.groundY - 26, W, H - anchors.groundY + 26);
-        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, anchors.groundY - 26);
-        ctx.lineTo(W, anchors.groundY - 26);
-        ctx.stroke();
-      }
+      // 无一体图时的纯色兜底（不再提供 sky/ground 拼接）
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#ffd9c8'); grad.addColorStop(0.55, '#ffb98a'); grad.addColorStop(1, '#ff8e6a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
     }
 
     // Layer 1.5: Fever 节拍脉冲光晕（叠加在一体式舞台之上、角色之下）

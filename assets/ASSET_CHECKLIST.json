@@ -21,7 +21,7 @@
       "path": "assets/bg/stage_fever.png",
       "size": "1080x1920",
       "required": true,
-      "status": "pending(需图生图0.48重绘)",
+      "status": "done",
       "note": "由 stage_normal 图生图重绘霓虹夜景"
     }
   ],
@@ -32,7 +32,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": true,
-      "status": "done(placeholder)",
+      "status": "done",
       "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
     },
     {
@@ -41,7 +41,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": true,
-      "status": "done(placeholder)",
+      "status": "done",
       "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
     },
     {
@@ -50,7 +50,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": true,
-      "status": "done(placeholder)",
+      "status": "done",
       "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
     },
     {
@@ -59,7 +59,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": true,
-      "status": "done(placeholder)",
+      "status": "done",
       "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
     },
     {
@@ -68,7 +68,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -77,7 +77,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -86,7 +86,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -95,7 +95,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -104,7 +104,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -113,7 +113,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -122,7 +122,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -131,7 +131,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -140,7 +140,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -149,7 +149,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -158,7 +158,7 @@
       "frames": 8,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -167,7 +167,7 @@
       "frames": 6,
       "frameSize": "384x384",
       "required": false,
-      "status": "pending",
+      "status": "done",
       "pendingReason": "待可灵图生视频"
     },
     {
@@ -176,8 +176,9 @@
       "frames": 8,
       "frameSize": "360x360",
       "required": true,
-      "status": "done(placeholder)",
-      "pendingReason": "柴犬待按新版重做"
+      "status": "done",
+      "pendingReason": "柴犬待按新版重做",
+      "note": "柴犬摇绳（右侧为镜像）"
     },
     {
       "key": "turnerRight",
@@ -185,8 +186,9 @@
       "frames": 8,
       "frameSize": "360x360",
       "required": true,
-      "status": "done(placeholder)",
-      "pendingReason": "三花猫待按新版重做"
+      "status": "done",
+      "pendingReason": "三花猫待按新版重做",
+      "note": "柴犬摇绳（右侧为镜像）"
     }
   ],
   "audioOptionalOverrides": [
@@ -206,5 +208,5 @@
       "note": "完美起跳反馈"
     }
   ],
-  "note": "v2: 使用一体式舞台图 stage_normal/stage_fever（废除上下拼接）；主角图为 <char>_<action>.png；girl 已用定妆图生成占位。"
+  "note": "v2 已全部用可灵 4.5 视频转图集：girl/boy/panda/duck 各 4 套 + 柴犬摇绳×2 + stage 一体图×2"
 }
