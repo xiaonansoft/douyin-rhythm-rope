@@ -1,66 +1,65 @@
 /**
- * 资产驱动型节奏跳绳核心引擎 (ES Module)
- * 支持纯浏览器预览与抖音小游戏 tt.createCanvas() 迁移
- * 特点：美术资产缺失时自动渲染清晰占位框与调试锚点，方便 WorkBuddy 边等美术边联调
+ * 《节奏跳绳王》高爽感资产驱动核心引擎 (v2 Juicy Edition)
+ *
+ * 已修复与升级的核心点：
+ * 1. 修复二次贝塞尔绳控制点算式 Bug (2*groundTouchY - centerHandY)，绳子最低点真正贴圆台鞋底扫过，并带自然3D重力弧度
+ * 2. 修复 drawGroundGuides 多余 ctx.restore() 破坏变换栈导致震屏与推镜失效的 Bug
+ * 3. 消除双 requestAnimationFrame 竞争闪烁：支持外部主循环统一调用 step(ts) -> render()
+ * 4. 爆发式非对称弹射跳跃曲线 + 实时脚底锚点挤压拉伸 (Squash & Stretch) + 柴犬摇绳节拍律动
+ * 5. 破风刀光扇面残影 (ropeHistory) + 5款魔性跳绳定制程序化渲染（拉面波浪、大葱青白段、激光光剑、快充线）
+ * 6. 镜头节拍推镜 (Camera Beat Kick) + 贴地双层椭圆音爆环 + 四角星芒/彩带粒子 + 金绳空中二连点提示环 + 紫绳子弹时间聚焦 + Fever全息护盾罩
  */
 
 export const ROPE_SKINS = {
-  classic: { name: '经典竞技绳', color: '#FFFFFF', glow: 'rgba(255,255,255,0.65)', width: 9 },
-  ramen:   { name: '兰州拉面',   color: '#FFF3C4', glow: 'rgba(255,224,130,0.7)',  width: 11 },
-  scallion:{ name: '山东大葱',   color: '#7AE582', glow: 'rgba(122,229,130,0.75)', width: 13 },
-  laser:   { name: '光剑激光',   color: '#38BDF8', glow: 'rgba(56,189,248,0.95)',  width: 10 },
-  cable:   { name: '快充数据线', color: '#F472B6', glow: 'rgba(244,114,182,0.8)',  width: 9 },
+  classic:  { name: '经典竞技绳', color: '#FFFFFF', glow: 'rgba(255,255,255,0.72)', width: 10 },
+  ramen:    { name: '兰州拉面',   color: '#FFE699', glow: 'rgba(255,204,77,0.85)',  width: 11 },
+  scallion: { name: '山东大葱',   color: '#5CE07A', glow: 'rgba(92,224,122,0.85)',  width: 14 },
+  laser:    { name: '光剑激光',   color: '#38BDF8', glow: 'rgba(56,189,248,0.98)',  width: 11 },
+  cable:    { name: '快充数据线', color: '#FF5CA8', glow: 'rgba(255,92,168,0.88)',  width: 10 },
 };
 
 export const GAME_CONFIG = {
   designWidth: 750,
   designHeight: 1334,
-  // 场景锚点（替换可灵美术图后，开启调试模式按实际情况微调即可）
   anchors: {
-    // 文档 Phase 4.1：对齐新舞台米白圆台（纵向 63%~65% 处）
-    groundY: 865,          // 主角双脚精准踩在米白圆台正中心（实测圆台中心 y≈849）
-    heroX: 367,            // 实测圆台中心 x≈367
-    heroScale: 0.74,       // 384px 图集下的黄金比例，与左右柴犬体量完全协调
+    groundY: 865,
+    heroX: 367,
+    heroScale: 0.74,
     turnerScale: 0.62,
     turnerLeft:  { x: 138, y: 858, handOffsetX: 58,  handOffsetY: -138 },
     turnerRight: { x: 612, y: 858, handOffsetX: -58, handOffsetY: -138 },
   },
-  // 判定毫秒窗口
   judge: {
-    perfectMs: 48,
-    greatMs: 98,
-    forgivenessMs: 18,
+    perfectMs: 52,      // 略微扩宽黄金卡点窗口，让连续 PERFECT 音阶攀升更容易进入心流
+    greatMs: 102,
+    forgivenessMs: 20,  // 擦边极限救回
   },
-  // 波浪式心跳 BPM 曲线：[达到分数, 目标BPM]
   bpmCurve: [
-    [0, 92],
-    [15, 118],
-    [35, 138],
-    [55, 152],
-    [75, 115],
-    [90, 162],
-    [120, 174],
+    [0, 94],
+    [12, 116],
+    [28, 134],
+    [48, 150],
+    [68, 116],          // 波浪喘息段
+    [84, 160],
+    [115, 174],
   ],
-  feverTargetEnergy: 18,
+  feverTargetEnergy: 15, // 约 10 次连续 Perfect 即可触发首波高燃 Fever，30秒内必体验高潮！
   feverDurationSec: 10,
 };
 
-// 文档 Phase 4.3：多角色名单（主题色用于剪影兜底/名牌）
 export const CHARACTER_ROSTER = [
   { id: 'girl',  name: '元气少女·小汐', unlockScore: 0,  theme: '#FF7EB3' },
   { id: 'boy',   name: '滑板少年·阿燃', unlockScore: 0,  theme: '#3A86FF' },
   { id: 'panda', name: '国潮少女·桃桃', unlockScore: 30, theme: '#2EC4B6' },
   { id: 'duck',  name: '酷盖潮鸭·嘎嘎', unlockScore: 60, theme: '#FF9F1C' },
 ];
-// 兼容别名
 export const CHARACTERS = CHARACTER_ROSTER;
 
-// 角色动作：源图集命名 <char>_<action>；兼容旧占位 hero_*（girl 默认回退到 hero_*）
 const ACTION_KEYS = ['idle', 'jump', 'double', 'trip'];
 const ACTION_CFG = {
   idle:   { frames: 8, fps: 12, loop: true },
   jump:   { frames: 6, fps: 16, loop: false },
-  double: { frames: 8, fps: 22, loop: false },
+  double: { frames: 8, fps: 24, loop: false },
   trip:   { frames: 6, fps: 14, loop: false },
 };
 
@@ -69,14 +68,12 @@ export function buildSpriteManifest() {
   for (const ch of CHARACTERS) {
     for (const act of ACTION_KEYS) {
       const cfg = ACTION_CFG[act];
-      // 统一 <id>_<act>（girl_idle.png 等）；加载不到时 SpritePlayer 自动回退 hero_* 旧占位
       sprites[`${ch.id}_${act}`] = {
         url: `assets/sprites/${ch.id}_${act}.png`,
         frames: cfg.frames, fw: 384, fh: 384, fps: cfg.fps, loop: cfg.loop,
       };
     }
   }
-  // 摇绳配角（柴犬 / 三花猫）
   sprites.turnerLeft  = { url: 'assets/sprites/turner_left.png',  frames: 8, fw: 384, fh: 384, fps: 12, loop: true };
   sprites.turnerRight = { url: 'assets/sprites/turner_right.png', frames: 8, fw: 384, fh: 384, fps: 12, loop: true };
   return sprites;
@@ -84,8 +81,6 @@ export function buildSpriteManifest() {
 
 export const ASSET_MANIFEST = {
   images: {
-    // 一体式舞台图：全屏绘制，彻底消除 sky/ground 水平拼接断层
-    // 精修：全屏不透明背景存高质量 JPG（整包体积远低于抖音小站 50MiB 上限）
     bgStage: 'assets/bg/stage_normal.jpg',
     bgStageFever: 'assets/bg/stage_fever.jpg',
   },
@@ -101,14 +96,25 @@ export class AssetLoader {
   }
 
   async loadAll(manifest = ASSET_MANIFEST) {
-    const loadImg = (src) =>
+    const loadImgWithFallback = (src) =>
       new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
           this.loadedCount++;
           resolve(img);
         };
-        img.onerror = () => resolve(null);
+        img.onerror = () => {
+          // 自动兼容 .jpg 与 .png 后缀互换兜底
+          if (/\.(jpg|jpeg)$/i.test(src)) {
+            const alt = src.replace(/\.(jpg|jpeg)$/i, '.png');
+            const img2 = new Image();
+            img2.onload = () => { this.loadedCount++; resolve(img2); };
+            img2.onerror = () => resolve(null);
+            img2.src = alt;
+          } else {
+            resolve(null);
+          }
+        };
         img.src = src;
       });
 
@@ -118,10 +124,10 @@ export class AssetLoader {
 
     await Promise.all([
       ...imgEntries.map(async ([key, url]) => {
-        this.images[key] = await loadImg(url);
+        this.images[key] = await loadImgWithFallback(url);
       }),
       ...spEntries.map(async ([key, cfg]) => {
-        const img = await loadImg(cfg.url);
+        const img = await loadImgWithFallback(cfg.url);
         this.sprites[key] = { ...cfg, img };
       }),
     ]);
@@ -133,12 +139,11 @@ export class AssetLoader {
 export class SpritePlayer {
   constructor(assets, prefix = 'girl') {
     this.assets = assets;
-    this.prefix = prefix;         // 角色 id：girl / boy / panda / duck
+    this.prefix = prefix;
     this.currentAction = 'idle';
     this.time = 0;
   }
 
-  /** 设置角色（切人） */
   setCharacter(prefix) {
     if (!prefix || prefix === this.prefix) return;
     this.prefix = prefix;
@@ -146,7 +151,6 @@ export class SpritePlayer {
   }
 
   play(actionOrKey, reset = false) {
-    // 兼容两种调用：play('heroIdle') 旧式 / play('idle') 新式
     let action = actionOrKey;
     if (/^(hero|girl|boy|panda|duck)_?(Idle|Jump|Double|Trip)$/.test(actionOrKey)) {
       action = actionOrKey.replace(/^(hero|girl|boy|panda|duck)_?(Idle|Jump|Double|Trip)$/, '$2').toLowerCase();
@@ -161,17 +165,14 @@ export class SpritePlayer {
   }
 
   get currentKey() {
-    // 主角：<char>_<action>；配角（turnerLeft / turnerRight）：直接作为 key
     if (this.currentAction === 'turnerLeft' || this.currentAction === 'turnerRight') return this.currentAction;
     return `${this.prefix}_${this.currentAction}`;
   }
 
-  /** 当前 sprite 资源（找不到时回退 hero_* 兼容旧占位） */
   resolveSprite() {
     const sp = this.assets.sprites[this.currentKey];
     if (sp && sp.img) return sp;
-    const legacy = this.assets.sprites[`hero_${this.currentAction === 'trip' ? 'Trip' : this.currentAction[0].toUpperCase() + this.currentAction.slice(1)}`]
-      || this.assets.sprites[`hero_${this.currentAction}`];
+    const legacy = this.assets.sprites[`hero_${this.currentAction}`];
     return legacy || sp;
   }
 
@@ -179,34 +180,28 @@ export class SpritePlayer {
     this.time += dt;
   }
 
-  draw(ctx, x, y, scale = 1, syncPhase = null) {
+  /** 支持以脚底为锚点叠加实时挤压拉伸 (sxMult, syMult) 与空中微倾角 (tiltRad) */
+  draw(ctx, x, y, scale = 1, syncPhase = null, sxMult = 1, syMult = 1, tiltRad = 0) {
     const sp = this.resolveSprite();
     if (!sp || !sp.img) {
-      // 资产尚未生成时的清爽线框占位（方便先验收节奏手感与锚点）
-      const boxW = 150 * scale;
-      const boxH = 260 * scale;
+      const boxW = 145 * scale * sxMult;
+      const boxH = 250 * scale * syMult;
       ctx.save();
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.translate(x, y);
+      if (tiltRad) ctx.rotate(tiltRad);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 6]);
-      ctx.fillRect(x - boxW / 2, y - boxH, boxW, boxH);
-      ctx.strokeRect(x - boxW / 2, y - boxH, boxW, boxH);
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.font = '600 18px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(this.currentKey, x, y - boxH / 2);
-      ctx.font = '13px system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.6)';
-      ctx.fillText('待替换可灵图集', x, y - boxH / 2 + 24);
+      ctx.fillRect(-boxW / 2, -boxH, boxW, boxH);
+      ctx.strokeRect(-boxW / 2, -boxH, boxW, boxH);
       ctx.restore();
       return;
     }
 
     let frameIdx = 0;
     if (syncPhase !== null) {
-      frameIdx = Math.floor(((syncPhase % 1) + 1) % 1 * sp.frames) % sp.frames;
+      frameIdx = Math.floor((((syncPhase % 1) + 1) % 1) * sp.frames) % sp.frames;
     } else {
       const rawIdx = Math.floor(this.time * sp.fps);
       frameIdx = sp.loop ? rawIdx % sp.frames : Math.min(rawIdx, sp.frames - 1);
@@ -214,11 +209,16 @@ export class SpritePlayer {
 
     const drawW = sp.fw * scale;
     const drawH = sp.fh * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    if (tiltRad) ctx.rotate(tiltRad);
+    if (sxMult !== 1 || syMult !== 1) ctx.scale(sxMult, syMult);
     ctx.drawImage(
       sp.img,
       frameIdx * sp.fw, 0, sp.fw, sp.fh,
-      x - drawW * 0.5, y - drawH * 0.985, drawW, drawH
+      -drawW * 0.5, -drawH * 0.984, drawW, drawH
     );
+    ctx.restore();
   }
 }
 
@@ -234,14 +234,12 @@ export class RhythmRopeEngine {
     this.rightTurner = new SpritePlayer(this.assets);
     this.leftTurner.currentAction = 'turnerLeft';
     this.rightTurner.currentAction = 'turnerRight';
-    // 角色与皮肤
-    this.heroId = 'girl';
-    this.heroSprite.prefix = 'girl';
 
+    this.heroId = 'girl';
     this.skinKey = 'classic';
     this.debugAnchors = false;
-    this.audioOffsetMs = 0; // 蓝牙耳机延迟校准（毫秒）
-    this.particles = [];
+    this.audioOffsetMs = 0;
+    this.externalLoop = false;
     this.rafId = null;
 
     this.resetState();
@@ -251,22 +249,18 @@ export class RhythmRopeEngine {
     this.canvas.width = GAME_CONFIG.designWidth;
     this.canvas.height = GAME_CONFIG.designHeight;
     const status = await this.assets.loadAll();
-    this.render();
     return status;
   }
 
-  /** 切换主角（girl / boy / panda / duck） */
   setHero(heroId) {
     if (!heroId) return;
     this.heroId = heroId;
     this.heroSprite.setCharacter(heroId);
-    if (!this.running) this.render();
   }
 
   setSkin(skinKey) {
     if (ROPE_SKINS[skinKey]) {
       this.skinKey = skinKey;
-      if (!this.running) this.render();
     }
   }
 
@@ -276,7 +270,6 @@ export class RhythmRopeEngine {
 
   setDebugAnchors(enabled) {
     this.debugAnchors = Boolean(enabled);
-    if (!this.running) this.render();
   }
 
   resetState() {
@@ -286,22 +279,23 @@ export class RhythmRopeEngine {
     this.maxCombo = 0;
     this.bpm = GAME_CONFIG.bpmCurve[0][1];
 
-    // 绳子相位：0.0=头顶，0.5=脚底最低判定点，1.0=回到头顶
     this.phase = 0.0;
     this.prevPhase = 0.0;
     this.roundJudged = false;
     this.whooshPlayedThisRound = false;
-    this.dustBurstThisRound = false;
+    this.slapPlayedThisRound = false;
 
-    // 当前轮次花式：normal | double(金绳双摇) | feint(紫绳慢拍)
     this.ropeMode = 'normal';
+    this.ropeHistory = [];
 
-    // 跳跃物理
+    // 爆发式跳跃与弹性形变状态
     this.heroYOffset = 0;
     this.jumpTimer = 0;
     this.jumpDuration = 0.36;
     this.isAirborne = false;
     this.doubleTappedInAir = false;
+    this.landingSquashTimer = 0;
+    this.doubleSpinTimer = 0;
 
     // Fever 状态
     this.feverEnergy = 0;
@@ -309,39 +303,54 @@ export class RhythmRopeEngine {
     this.feverLeftSec = 0;
     this.feverShieldAvailable = false;
     this.feverBlend = 0;
+    this.feintFocusBlend = 0;
 
-    // 打击感微演出
+    // 镜头推镜、震屏、闪屏与多形态粒子
     this.hitstopTimer = 0;
     this.shakePower = 0;
+    this.cameraZoom = 1.0;
+    this.flashColor = '#00F5D4';
+    this.flashAlpha = 0;
     this.particles = [];
+    this.shockwaves = [];
+    this.floatingScores = [];
 
     this.heroSprite.play('idle', true);
   }
 
-  start() {
-    if (this.rafId) cancelAnimationFrame(this.rafId);
+  start({ externalLoop = false } = {}) {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.externalLoop = Boolean(externalLoop);
     this.resetState();
     this.running = true;
     this.lastTs = performance.now();
     this.callbacks.onStateChange?.(this.getSnapshot());
-    this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    if (!this.externalLoop) {
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    }
   }
 
-  /** 激励视频复活：保留分数、连击与当前 BPM，重置相位到安全起手位置 */
   revive() {
     if (this.running) return;
     this.running = true;
-    this.phase = 0.05;
-    this.prevPhase = 0.05;
+    this.phase = 0.04;
+    this.prevPhase = 0.04;
     this.roundJudged = false;
     this.whooshPlayedThisRound = false;
+    this.slapPlayedThisRound = false;
     this.ropeMode = 'normal';
+    this.ropeHistory = [];
     this.isAirborne = false;
     this.heroYOffset = 0;
     this.heroSprite.play('idle', true);
     this.lastTs = performance.now();
     this.callbacks.onJudge?.({ tag: 'REVIVED', combo: this.combo, isFever: this.isFever });
-    this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    if (!this.externalLoop) {
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    }
   }
 
   getSnapshot() {
@@ -354,74 +363,146 @@ export class RhythmRopeEngine {
         ? Math.max(0, this.feverLeftSec / GAME_CONFIG.feverDurationSec)
         : Math.min(1, this.feverEnergy / GAME_CONFIG.feverTargetEnergy),
       isFever: this.isFever,
+      feverShieldAvailable: this.feverShieldAvailable,
       ropeMode: this.ropeMode,
+      isAirborne: this.isAirborne,
+      doubleTappedInAir: this.doubleTappedInAir,
     };
   }
 
   getTargetBPM(score) {
-    const curve = GAME_CONFIG.bpmCurve;
-    let target = curve[0][1];
-    for (const [threshold, bpm] of curve) {
+    let target = GAME_CONFIG.bpmCurve[0][1];
+    for (const [threshold, bpm] of GAME_CONFIG.bpmCurve) {
       if (score >= threshold) target = bpm;
     }
     return target;
   }
 
-  spawnParticles(x, y, color, count = 14) {
+  /** 爆发星芒 / 火花粒子 */
+  spawnParticles(x, y, color, count = 16, starRatio = 0.55) {
     for (let i = 0; i < count; i++) {
-      const ang = -Math.PI * Math.random();
-      const speed = 120 + Math.random() * 260;
+      const ang = -Math.PI * (0.08 + 0.84 * Math.random());
+      const speed = 150 + Math.random() * 320;
       this.particles.push({
-        x, y,
+        kind: Math.random() < starRatio ? 'star' : 'dot',
+        x,
+        y,
         vx: Math.cos(ang) * speed,
-        vy: Math.sin(ang) * speed - 60,
-        life: 0.45 + Math.random() * 0.25,
-        maxLife: 0.6,
-        size: 4 + Math.random() * 6,
+        vy: Math.sin(ang) * speed - 70,
+        gravity: 720,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 10,
+        life: 0.42 + Math.random() * 0.24,
+        maxLife: 0.64,
+        size: 6 + Math.random() * 8,
         color,
       });
     }
   }
 
-  /** 绳扫过脚底最低点时，圆台 4~6 颗奶油白微尘粒子 */
-  spawnDust() {
-    const { heroX, groundY } = GAME_CONFIG.anchors;
-    // 从双脚左右两侧向外飘散（贴地扬起的小尘团，颜色更接近圆台）（左侧向左、右侧向右），中间留空避免遮挡脚底阴影
-    const n = 5;
-    for (let i = 0; i < n; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const spread = 34 + Math.random() * 26;        // 脚掌两侧起始位置
+  /** 超车 / Fever / 破纪录 漫天彩带礼花 */
+  spawnConfetti(count = 28) {
+    const palette = ['#FFD166', '#00F5D4', '#FF5E7E', '#38BDF8', '#C77DFF', '#7AE582'];
+    const W = GAME_CONFIG.designWidth;
+    for (let i = 0; i < count; i++) {
       this.particles.push({
-        x: heroX + side * spread,
-        y: groundY - 6 + Math.random() * 8,
-        vx: side * (70 + Math.random() * 110),        // 向外飘散
-        vy: -(18 + Math.random() * 46),
-        life: 0.34 + Math.random() * 0.22,
-        maxLife: 0.52,
-        size: 2.4 + Math.random() * 3.0,
-        color: 'rgba(255, 246, 226, 0.85)',
+        kind: 'confetti',
+        x: W * (0.15 + 0.7 * Math.random()),
+        y: 260 + Math.random() * 180,
+        vx: (Math.random() - 0.5) * 340,
+        vy: -(160 + Math.random() * 260),
+        gravity: 460,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 14,
+        life: 0.85 + Math.random() * 0.45,
+        maxLife: 1.25,
+        size: 8 + Math.random() * 7,
+        color: palette[i % palette.length],
       });
     }
   }
 
-  /** 玩家点击屏幕 / 按空格键时触发 */
+  /** 贴地透视椭圆音爆冲击波环 */
+  spawnShockwave(color = '#FFFFFF', maxRx = 165, lineWidth = 6) {
+    const { heroX, groundY } = GAME_CONFIG.anchors;
+    this.shockwaves.push({
+      x: heroX,
+      y: groundY + 2,
+      rx: 38,
+      maxRx,
+      lineWidth,
+      color,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+  }
+
+  /** 角色身旁直接跳出 "+1 / +3 双摇! / +5 鬼步!" 暴击字 */
+  spawnFloatingScore(text, color = '#FFD166', scale = 1.0) {
+    const { heroX, groundY } = GAME_CONFIG.anchors;
+    this.floatingScores.push({
+      text,
+      x: heroX + (Math.random() - 0.5) * 44,
+      y: groundY + this.heroYOffset - 175,
+      vy: -115,
+      color,
+      scale,
+      life: 0.62,
+      maxLife: 0.62,
+    });
+  }
+
+  /** 绳子抽过圆台最低点时的贴地气浪与双侧烟尘 */
+  spawnFloorSlapVfx() {
+    const { heroX, groundY } = GAME_CONFIG.anchors;
+    const dustCol = this.skinKey === 'scallion'
+      ? 'rgba(140, 238, 155, 0.88)'
+      : this.skinKey === 'laser'
+      ? 'rgba(125, 226, 255, 0.90)'
+      : 'rgba(255, 246, 226, 0.88)';
+
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const spread = 32 + Math.random() * 28;
+      this.particles.push({
+        kind: 'dot',
+        x: heroX + side * spread,
+        y: groundY - 4 + Math.random() * 8,
+        vx: side * (85 + Math.random() * 130),
+        vy: -(24 + Math.random() * 52),
+        gravity: 280,
+        rot: 0,
+        vRot: 0,
+        life: 0.30 + Math.random() * 0.18,
+        maxLife: 0.46,
+        size: 3.2 + Math.random() * 3.8,
+        color: dustCol,
+      });
+    }
+    this.spawnShockwave(this.isFever ? '#00F5D4' : 'rgba(255,255,255,0.75)', 125, 3.5);
+  }
+
+  /** 玩家点击屏幕 / 按空格 */
   onTap() {
     if (!this.running) return;
 
     // 1. 滞空二连点：金绳极速双摇 (+3 / Fever +6)
     if (this.isAirborne && this.ropeMode === 'double' && !this.doubleTappedInAir) {
       this.doubleTappedInAir = true;
+      this.doubleSpinTimer = 0.28;
       this.heroSprite.play('double', true);
       const bonus = this.isFever ? 6 : 3;
       this.addScore(bonus, 'DOUBLE');
-      this.triggerJuice(0.025, 11);
-      this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY + this.heroYOffset - 60, '#FFD166', 20);
+      this.triggerJuice({ hitstop: 0.028, shake: 13, zoom: 1.038, flashColor: '#FFD166', flashAlpha: 0.22 });
+      this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY + this.heroYOffset - 85, '#FFD166', 24, 0.75);
+      this.spawnShockwave('#FFD166', 210, 7);
+      this.spawnFloatingScore(`+${bonus} 双摇!`, '#FFD166', 1.25);
       return;
     }
 
     if (this.isAirborne) return;
 
-    // 2. 结合音频延迟校准，计算距离脚底最低点 (0.5) 的毫秒误差
+    // 2. 结合延迟校准，计算距最低点 (0.5) 的误差毫秒
     const beatSec = 60 / this.bpm;
     const offsetPhase = (this.audioOffsetMs / 1000) / beatSec;
     const effectivePhase = this.phase - offsetPhase;
@@ -430,9 +511,10 @@ export class RhythmRopeEngine {
     if (deltaPhase > 0.5) deltaPhase -= 1;
     const errorMs = Math.abs(deltaPhase * beatSec * 1000);
 
-    // 执行物理起跳
+    // 执行爆发式弹射起跳
     this.isAirborne = true;
     this.doubleTappedInAir = false;
+    this.landingSquashTimer = 0;
     this.jumpDuration = Math.max(0.22, Math.min(0.42, beatSec * 0.58));
     this.jumpTimer = 0;
     this.heroSprite.play('jump', true);
@@ -445,7 +527,6 @@ export class RhythmRopeEngine {
       this.roundJudged = true;
       this.handleSuccess(errorMs <= greatMs ? 'GREAT' : 'CLOSE');
     } else {
-      // 起跳过早导致落地撞绳
       this.roundJudged = false;
     }
   }
@@ -454,24 +535,37 @@ export class RhythmRopeEngine {
     this.combo += 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
 
-    let baseAdd = 1;
-    if (this.ropeMode === 'feint') baseAdd = 5;
-
+    const isFeint = this.ropeMode === 'feint';
+    const baseAdd = isFeint ? 5 : 1;
     const finalAdd = this.isFever ? baseAdd * 2 : baseAdd;
-    const tag = this.ropeMode === 'feint' ? 'FEINT' : grade;
+    const tag = isFeint ? 'FEINT' : grade;
     this.addScore(finalAdd, tag);
 
-    const pColor = tag === 'FEINT' ? '#C77DFF' : grade === 'PERFECT' ? '#00F5D4' : '#FFFFFF';
-    // 粒子在角色胸口高度爆开（不落在脚底阴影区）
-    this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY + this.heroYOffset - 90, pColor, grade === 'PERFECT' ? 16 : 8);
+    const pColor = isFeint ? '#C77DFF' : grade === 'PERFECT' ? '#00F5D4' : '#FFF3C4';
+    this.spawnParticles(
+      GAME_CONFIG.anchors.heroX,
+      GAME_CONFIG.anchors.groundY + this.heroYOffset - 95,
+      pColor,
+      isFeint ? 24 : grade === 'PERFECT' ? 18 : 9,
+      grade === 'PERFECT' || isFeint ? 0.65 : 0.3
+    );
 
-    if (grade === 'PERFECT') {
-      this.triggerJuice(0.02, 7);
+    if (isFeint) {
+      this.triggerJuice({ hitstop: 0.030, shake: 13, zoom: 1.036, flashColor: '#C77DFF', flashAlpha: 0.22 });
+      this.spawnShockwave('#C77DFF', 215, 7);
+      this.spawnFloatingScore(`+${finalAdd} 鬼步!`, '#E0AAFF', 1.28);
+    } else if (grade === 'PERFECT') {
+      this.triggerJuice({ hitstop: 0.020, shake: 7.5, zoom: 1.024, flashColor: '#00F5D4', flashAlpha: 0.12 });
+      this.spawnShockwave('#00F5D4', 175, 5.5);
+      this.spawnFloatingScore(`+${finalAdd}`, this.isFever ? '#00F5D4' : '#FFFDF0', 1.05);
       if (!this.isFever) {
         this.feverEnergy = Math.min(GAME_CONFIG.feverTargetEnergy, this.feverEnergy + 1.5);
       }
-    } else if (!this.isFever) {
-      this.feverEnergy = Math.min(GAME_CONFIG.feverTargetEnergy, this.feverEnergy + 0.7);
+    } else {
+      this.triggerJuice({ hitstop: 0, shake: 3, zoom: 1.010, flashColor: '#FFFFFF', flashAlpha: 0.05 });
+      if (!this.isFever) {
+        this.feverEnergy = Math.min(GAME_CONFIG.feverTargetEnergy, this.feverEnergy + 0.75);
+      }
     }
 
     if (!this.isFever && this.feverEnergy >= GAME_CONFIG.feverTargetEnergy) {
@@ -482,7 +576,7 @@ export class RhythmRopeEngine {
 
   addScore(points, tag) {
     this.score += points;
-    this.bpm += (this.getTargetBPM(this.score) - this.bpm) * 0.28;
+    this.bpm += (this.getTargetBPM(this.score) - this.bpm) * 0.30;
     this.callbacks.onJudge?.({
       tag,
       delta: points,
@@ -497,8 +591,10 @@ export class RhythmRopeEngine {
     this.isFever = true;
     this.feverLeftSec = GAME_CONFIG.feverDurationSec;
     this.feverShieldAvailable = true;
-    this.triggerJuice(0.04, 15);
-    this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY - 120, '#00F5D4', 28);
+    this.triggerJuice({ hitstop: 0.042, shake: 16, zoom: 1.048, flashColor: '#00F5D4', flashAlpha: 0.32 });
+    this.spawnShockwave('#00F5D4', 260, 9);
+    this.spawnConfetti(32);
+    this.spawnFloatingScore('FEVER ×2!', '#00F5D4', 1.38);
     this.callbacks.onFeverChange?.(true);
   }
 
@@ -506,14 +602,17 @@ export class RhythmRopeEngine {
     if (this.isFever && this.feverShieldAvailable) {
       this.feverShieldAvailable = false;
       this.roundJudged = true;
-      this.triggerJuice(0.03, 12);
+      this.triggerJuice({ hitstop: 0.035, shake: 14, zoom: 1.035, flashColor: '#38BDF8', flashAlpha: 0.28 });
+      this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY - 120, '#38BDF8', 24, 0.7);
+      this.spawnShockwave('#38BDF8', 220, 7);
+      this.spawnFloatingScore('护盾抵挡!', '#38BDF8', 1.2);
       this.callbacks.onJudge?.({ tag: 'SHIELD', delta: 0, score: this.score, combo: this.combo, isFever: true });
       return;
     }
 
     this.running = false;
     this.heroSprite.play('trip', true);
-    this.triggerJuice(0.06, 18);
+    this.triggerJuice({ hitstop: 0.06, shake: 20, zoom: 1.02, flashColor: '#FF4D6D', flashAlpha: 0.26 });
     this.callbacks.onGameOver?.({
       score: this.score,
       maxCombo: this.maxCombo,
@@ -521,31 +620,62 @@ export class RhythmRopeEngine {
     });
   }
 
-  triggerJuice(hitstopSec, shakePx) {
-    this.hitstopTimer = Math.max(this.hitstopTimer, hitstopSec);
-    this.shakePower = Math.max(this.shakePower, shakePx);
+  triggerJuice({ hitstop = 0, shake = 0, zoom = 1, flashColor = '#FFFFFF', flashAlpha = 0 } = {}) {
+    this.hitstopTimer = Math.max(this.hitstopTimer, hitstop);
+    this.shakePower = Math.max(this.shakePower, shake);
+    this.cameraZoom = Math.max(this.cameraZoom, zoom);
+    if (flashAlpha >= this.flashAlpha) {
+      this.flashColor = flashColor;
+      this.flashAlpha = flashAlpha;
+    }
   }
 
   pickNextRopeMode() {
-    if (this.score < 12) return 'normal';
+    if (this.score < 10) return 'normal';
     const r = Math.random();
-    if (this.score >= 32 && r < 0.17) return 'feint';
-    if (r < 0.38) return 'double';
+    if (this.score >= 26 && r < 0.18) return 'feint';
+    if (r < 0.40) return 'double';
     return 'normal';
   }
 
   update(dt) {
-    // 粒子与背景渐变即使在微顿帧后也要平滑更新
+    // 1. 视觉过渡与粒子即使在微顿帧(Hitstop)期间也持续丝滑演进
     const feverTarget = this.isFever ? 1 : 0;
-    this.feverBlend += (feverTarget - this.feverBlend) * Math.min(1, dt * 5);
+    this.feverBlend += (feverTarget - this.feverBlend) * Math.min(1, dt * 5.5);
+
+    const feintTarget = (this.ropeMode === 'feint' && this.phase > 0.08 && this.phase < 0.38) ? 1 : 0;
+    this.feintFocusBlend += (feintTarget - this.feintFocusBlend) * Math.min(1, dt * 10);
+
+    this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 14);
+    this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
+
+    if (this.landingSquashTimer > 0) this.landingSquashTimer = Math.max(0, this.landingSquashTimer - dt);
+    if (this.doubleSpinTimer > 0) this.doubleSpinTimer = Math.max(0, this.doubleSpinTimer - dt);
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 680 * dt;
+      p.vy += (p.gravity ?? 680) * dt;
+      p.rot += (p.vRot ?? 0) * dt;
       if (p.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.life -= dt;
+      const prog = 1 - Math.max(0, sw.life / sw.maxLife);
+      sw.rx = 36 + (sw.maxRx - 36) * (1 - Math.pow(1 - prog, 2.4));
+      if (sw.life <= 0) this.shockwaves.splice(i, 1);
+    }
+
+    for (let i = this.floatingScores.length - 1; i >= 0; i--) {
+      const fs = this.floatingScores[i];
+      fs.life -= dt;
+      fs.y += fs.vy * dt;
+      fs.vy *= 0.92;
+      if (fs.life <= 0) this.floatingScores.splice(i, 1);
     }
 
     if (this.hitstopTimer > 0) {
@@ -554,7 +684,7 @@ export class RhythmRopeEngine {
     }
 
     if (this.shakePower > 0) {
-      this.shakePower = Math.max(0, this.shakePower - dt * 58);
+      this.shakePower = Math.max(0, this.shakePower - dt * 62);
     }
 
     if (this.isFever) {
@@ -566,30 +696,35 @@ export class RhythmRopeEngine {
       }
     }
 
-    // 紫绳鬼步：头顶 0.12 ~ 0.33 处明显减速悬停制造反拍爽点
+    // 2. 推进绳子相位（紫绳鬼步在头顶 0.12~0.33 区间触发子弹时间慢拍）
     let speedMult = 1.0;
     if (this.ropeMode === 'feint' && this.phase > 0.12 && this.phase < 0.33) {
-      speedMult = 0.42;
+      speedMult = 0.40;
     }
 
     const phaseDelta = (this.bpm / 60) * dt * speedMult;
     this.prevPhase = this.phase;
     this.phase += phaseDelta;
 
-    // 绳子下劈前的听觉预告（phase 经过 0.28）
-    if (!this.whooshPlayedThisRound && this.phase >= 0.28) {
+    // 记录刀光轨迹历史
+    const curveNow = this.computeRopeCurve(this.phase);
+    this.ropeHistory.push(curveNow);
+    if (this.ropeHistory.length > 6) this.ropeHistory.shift();
+
+    // 听觉预告 (0.26)
+    if (!this.whooshPlayedThisRound && this.phase >= 0.26) {
       this.whooshPlayedThisRound = true;
       this.callbacks.onBeatCue?.({ bpm: this.bpm, ropeMode: this.ropeMode, isFever: this.isFever });
     }
 
-    // 绳扫过最低点（0.48~0.54）时在圆台激起 4~6 颗奶油白微尘粒子（文档 §5.3）
-    if (this.prevPhase < 0.48 && this.phase >= 0.48 && !this.dustBurstThisRound) {
-      this.dustBurstThisRound = true;
-      this.spawnDust();
+    // 绳子抽击圆台最低点 (0.50)：音画同步触发鼓点 + 抽地脆响 + 贴地气浪烟尘
+    if (!this.slapPlayedThisRound && this.phase >= 0.495) {
+      this.slapPlayedThisRound = true;
+      this.spawnFloorSlapVfx();
+      this.callbacks.onFloorSlap?.({ bpm: this.bpm, isFever: this.isFever, skinKey: this.skinKey });
     }
-    if (this.phase < 0.10) this.dustBurstThisRound = false;
 
-    // 错过底部判定窗口则绊倒
+    // 错过底部判定区 -> 绊倒或护盾救回
     const missThreshold =
       0.5 + ((GAME_CONFIG.judge.greatMs + GAME_CONFIG.judge.forgivenessMs) / 1000) * (this.bpm / 60);
     if (!this.roundJudged && this.prevPhase <= missThreshold && this.phase > missThreshold) {
@@ -597,24 +732,28 @@ export class RhythmRopeEngine {
       return;
     }
 
-    // 完成一圈，准备下一拍
+    // 完成一整圈 -> 进入下一拍并触发头顶反拍电子律动
     if (this.phase >= 1.0) {
       this.phase -= 1.0;
       this.roundJudged = false;
       this.whooshPlayedThisRound = false;
+      this.slapPlayedThisRound = false;
       this.ropeMode = this.pickNextRopeMode();
       this.callbacks.onModePreview?.(this.ropeMode);
+      this.callbacks.onUpbeat?.({ bpm: this.bpm, combo: this.combo, isFever: this.isFever });
     }
 
-    // 抛物线跳跃物理
+    // 3. 爆发式非对称弹射跳跃物理（起跳极速蹿升、最高点清晰滞空、干脆落地回弹）
     if (this.isAirborne) {
       this.jumpTimer += dt;
       const t = Math.min(1, this.jumpTimer / this.jumpDuration);
-      const maxJumpH = this.doubleTappedInAir ? 230 : 180;
-      this.heroYOffset = -Math.sin(t * Math.PI) * maxJumpH;
+      const maxJumpH = this.doubleTappedInAir ? 236 : 186;
+      const snappyArc = Math.pow(Math.sin(t * Math.PI), 0.70);
+      this.heroYOffset = -snappyArc * maxJumpH;
       if (t >= 1) {
         this.isAirborne = false;
         this.heroYOffset = 0;
+        this.landingSquashTimer = 0.14;
         this.heroSprite.play('idle', true);
       }
     }
@@ -623,9 +762,41 @@ export class RhythmRopeEngine {
     this.callbacks.onStateChange?.(this.getSnapshot());
   }
 
-  getRopeEndpoints() {
+  /** 供外部主循环每帧调用一次，彻底消除双 rAF 覆盖 HUD 的闪烁 */
+  step(ts) {
+    if (!Number.isFinite(this.lastTs)) this.lastTs = ts;
+    const rawDt = (ts - this.lastTs) / 1000;
+    if (!Number.isFinite(rawDt) || rawDt < 0 || rawDt > 0.5) this.lastTs = ts;
+    const dt = Math.max(0, Math.min(0.05, (ts - this.lastTs) / 1000));
+    this.lastTs = ts;
+
+    if (this.running) {
+      this.update(dt);
+    } else {
+      this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 12);
+      this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
+      if (this.shakePower > 0) this.shakePower = Math.max(0, this.shakePower - dt * 62);
+      this.heroSprite.update(dt);
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += (p.gravity ?? 680) * dt;
+        p.rot += (p.vRot ?? 0) * dt;
+        if (p.life <= 0) this.particles.splice(i, 1);
+      }
+      for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+        const sw = this.shockwaves[i];
+        sw.life -= dt;
+        if (sw.life <= 0) this.shockwaves.splice(i, 1);
+      }
+    }
+  }
+
+  getRopeEndpoints(phase = this.phase) {
     const { turnerLeft, turnerRight } = GAME_CONFIG.anchors;
-    const angle = this.phase * Math.PI * 2;
+    const angle = phase * Math.PI * 2;
     const handRadius = 24;
     return {
       lx: turnerLeft.x + turnerLeft.handOffsetX + Math.sin(angle) * handRadius * 0.5,
@@ -636,87 +807,152 @@ export class RhythmRopeEngine {
     };
   }
 
-  drawProceduralRope(ctx) {
+  /** 修复后的真实 3D 透视二次贝塞尔跳绳轨迹 */
+  computeRopeCurve(phase = this.phase) {
     const { groundY } = GAME_CONFIG.anchors;
-    const { lx, ly, rx, ry, angle } = this.getRopeEndpoints();
-
+    const { lx, ly, rx, ry, angle } = this.getRopeEndpoints(phase);
     const midX = (lx + rx) / 2;
     const centerHandY = (ly + ry) / 2;
-    const verticalSwing = -Math.cos(angle);
-    // 底部最低点：控制点下调到圆台表面附近（二次贝塞尔中点 = (手Y+控制点Y)/2 → 控制点需 ≈ 2*贴地Y - 手Y）
-    // phase=0.5 时绳子中点贴在 groundY 附近从双脚正下方扫过，彻底消除横切胸口的穿模感
-    const groundTouchY = groundY + 8;
-    const bottomCtrlY = (groundTouchY - centerHandY) * 2;
-    const topCtrlY = centerHandY - 330;
-    const ctrlY = centerHandY + verticalSwing * (verticalSwing > 0 ? Math.max(bottomCtrlY - centerHandY, 120) : Math.max(centerHandY - topCtrlY, 120));
+    const verticalSwing = -Math.cos(angle); // -1(头顶) .. +1(脚底)
 
-    const skin = ROPE_SKINS[this.skinKey] || ROPE_SKINS.classic;
-    let strokeColor = skin.color;
-    let glowColor = skin.glow;
-    let baseWidth = skin.width;
+    // 二次贝塞尔曲线在 t=0.5 处的中点 Y = 0.5*centerHandY + 0.5*ctrlY
+    // 因此要让最低点贴在圆台鞋底 (groundY + 7)，ctrlY 必须 = 2*(groundY + 7) - centerHandY
+    const groundTouchY = groundY + 7;
+    const bottomCtrlY = 2 * groundTouchY - centerHandY;
+    const topPeakMidY = centerHandY - 210;
+    const topCtrlY = 2 * topPeakMidY - centerHandY;
 
+    // 当绳子处于前后水平相位 (verticalSwing ≈ 0) 时叠加自然重力悬链垂度，绝不拉成死板水平直线
+    const gravitySag = (1 - Math.abs(verticalSwing)) * (phase >= 0.5 ? 58 : 34);
+
+    const ctrlY = verticalSwing >= 0
+      ? centerHandY + verticalSwing * (bottomCtrlY - centerHandY) + gravitySag
+      : centerHandY - Math.abs(verticalSwing) * (centerHandY - topCtrlY) + gravitySag;
+
+    return { lx, ly, midX, ctrlY, rx, ry, phase };
+  }
+
+  resolveRopePalette() {
     if (this.isFever) {
-      strokeColor = '#00F5D4';
-      glowColor = 'rgba(0, 245, 212, 0.9)';
-      baseWidth = 11;
-    } else if (this.ropeMode === 'double') {
-      strokeColor = '#FFD166';
-      glowColor = 'rgba(255, 209, 102, 0.95)';
-      baseWidth = 11;
-    } else if (this.ropeMode === 'feint') {
-      strokeColor = '#C77DFF';
-      glowColor = 'rgba(199, 125, 255, 0.95)';
-      baseWidth = 11;
+      const hue = Math.floor((performance.now() * 0.35) % 360);
+      return {
+        stroke: `hsl(${hue}, 100%, 65%)`,
+        glow: 'rgba(0, 245, 212, 0.95)',
+        blade: 'rgba(0, 245, 212, 0.24)',
+        width: 12,
+      };
     }
+    if (this.ropeMode === 'double') {
+      return { stroke: '#FFD166', glow: 'rgba(255, 196, 0, 0.96)', blade: 'rgba(255, 209, 102, 0.28)', width: 12 };
+    }
+    if (this.ropeMode === 'feint') {
+      return { stroke: '#D08BFF', glow: 'rgba(199, 125, 255, 0.96)', blade: 'rgba(199, 125, 255, 0.28)', width: 12 };
+    }
+    const skin = ROPE_SKINS[this.skinKey] || ROPE_SKINS.classic;
+    // 经典绳随连击数自动进化形态：珍珠白 -> 电弧青 -> 烈焰金
+    if (this.skinKey === 'classic') {
+      if (this.combo >= 24) {
+        return { stroke: '#FFE066', glow: 'rgba(255, 183, 3, 0.92)', blade: 'rgba(255, 209, 102, 0.22)', width: 11 };
+      }
+      if (this.combo >= 10) {
+        return { stroke: '#72EFDD', glow: 'rgba(0, 245, 212, 0.88)', blade: 'rgba(0, 245, 212, 0.20)', width: 10.5 };
+      }
+    }
+    return { stroke: skin.color, glow: skin.glow, blade: 'rgba(255, 255, 255, 0.18)', width: skin.width };
+  }
 
+  drawProceduralRope(ctx) {
+    const cur = this.computeRopeCurve(this.phase);
+    const pal = this.resolveRopePalette();
     const isFront = this.phase >= 0.5;
+    const mainW = isFront ? Math.max(11, pal.width) : Math.max(6.5, pal.width * 0.68);
+
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = this.ropeMode === 'normal' && !this.isFever ? 12 : 24;
-    // 文档 §5.3：身下挥过 6px；身前下劈 11px
-    ctx.lineWidth = isFront ? Math.max(11, baseWidth) : 6;
-    ctx.strokeStyle = strokeColor;
 
-    // 身前下劈时追加 2 道更淡的运动残影弧线（略偏下），营造速度感
-    if (isFront) {
-      ctx.globalAlpha = 0.28;
-      ctx.lineWidth = Math.max(4, ctx.lineWidth * 0.55);
-      for (const k of [-0.012, 0.012]) {
-        const a2 = angle + k * 2 * Math.PI;
-        const sw2 = -Math.cos(a2);
-        const amp2 = Math.abs(ctrlY - centerHandY);
-        const cy2 = centerHandY + sw2 * amp2;
+    // 1. 破风刀光扇面残影 (利用历史帧绘制渐变挥砍弧光)
+    if (this.ropeHistory.length > 1) {
+      for (let i = 0; i < this.ropeHistory.length - 1; i++) {
+        const hCurve = this.ropeHistory[i];
+        // 只在同层（同为身前或同为身后）绘制残影，防止跨层穿模
+        if ((hCurve.phase >= 0.5) !== isFront) continue;
+        const ratio = (i + 1) / this.ropeHistory.length;
+        ctx.save();
+        ctx.globalAlpha = ratio * (this.isFever || this.ropeMode !== 'normal' ? 0.34 : 0.20);
+        ctx.strokeStyle = pal.stroke;
+        ctx.lineWidth = mainW * (0.35 + 0.5 * ratio);
         ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.quadraticCurveTo(midX, cy2, rx, ry);
+        ctx.moveTo(hCurve.lx, hCurve.ly);
+        ctx.quadraticCurveTo(hCurve.midX, hCurve.ctrlY, hCurve.rx, hCurve.ry);
         ctx.stroke();
+        ctx.restore();
       }
-      ctx.globalAlpha = 1;
     }
 
+    // 2. 魔性皮肤专属程序化造型 vs 标准发光绳
+    ctx.shadowColor = pal.glow;
+    ctx.shadowBlur = this.ropeMode === 'normal' && !this.isFever ? 14 : 26;
+
+    if (this.skinKey === 'scallion' && this.ropeMode === 'normal' && !this.isFever) {
+      // 山东大葱：两端葱白 + 中段翠绿葱叶双色渐变
+      const g = ctx.createLinearGradient(cur.lx, cur.ly, cur.rx, cur.ry);
+      g.addColorStop(0.00, '#FFFDF5');
+      g.addColorStop(0.22, '#E9F7CA');
+      g.addColorStop(0.45, '#4AD66D');
+      g.addColorStop(0.78, '#2DC653');
+      g.addColorStop(1.00, '#FFFDF5');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = mainW + 3;
+      ctx.beginPath();
+      ctx.moveTo(cur.lx, cur.ly);
+      ctx.quadraticCurveTo(cur.midX, cur.ctrlY, cur.rx, cur.ry);
+      ctx.stroke();
+    } else if (this.skinKey === 'ramen' && this.ropeMode === 'normal' && !this.isFever) {
+      // 兰州拉面：双股金黄波浪劲道面条
+      for (const offset of [-3.5, 3.5]) {
+        ctx.strokeStyle = offset < 0 ? '#FFE17D' : '#FFF3C4';
+        ctx.lineWidth = mainW * 0.58;
+        ctx.beginPath();
+        ctx.moveTo(cur.lx, cur.ly);
+        ctx.quadraticCurveTo(cur.midX, cur.ctrlY + offset * 2.2, cur.rx, cur.ry);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = pal.stroke;
+      ctx.lineWidth = mainW;
+      ctx.beginPath();
+      ctx.moveTo(cur.lx, cur.ly);
+      ctx.quadraticCurveTo(cur.midX, cur.ctrlY, cur.rx, cur.ry);
+      ctx.stroke();
+    }
+
+    // 3. 高亮能量芯线
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = Math.max(2.5, mainW * 0.34);
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
     ctx.beginPath();
-    ctx.moveTo(lx, ly);
-    ctx.quadraticCurveTo(midX, ctrlY, rx, ry);
+    ctx.moveTo(cur.lx, cur.ly);
+    ctx.quadraticCurveTo(cur.midX, cur.ctrlY, cur.rx, cur.ry);
     ctx.stroke();
 
-    // 高光芯线
-    ctx.shadowBlur = 0;
-    ctx.lineWidth = Math.max(2, ctx.lineWidth * 0.32);
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-    ctx.stroke();
+    // 快充数据线专属银色 Type-C 接口端头
+    if (this.skinKey === 'cable') {
+      ctx.fillStyle = '#E2E8F0';
+      ctx.beginPath(); ctx.arc(cur.lx, cur.ly, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cur.rx, cur.ry, 6, 0, Math.PI * 2); ctx.fill();
+    }
+
     ctx.restore();
   }
 
-  /** 柔和羽化软阴影：径向渐变中心 alpha 0.28 → 外缘 0（无硬边、无中心浅点） */
   drawSoftShadow(ctx, x, y, rx, ry, strength = 1, alphaCenter = 0.28) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(1, ry / rx);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
     g.addColorStop(0.00, `rgba(74, 58, 48, ${alphaCenter * strength})`);
-    g.addColorStop(0.42, `rgba(74, 58, 48, ${alphaCenter * 0.62 * strength})`);
-    g.addColorStop(0.78, `rgba(74, 58, 48, ${alphaCenter * 0.16 * strength})`);
+    g.addColorStop(0.45, `rgba(74, 58, 48, ${alphaCenter * 0.58 * strength})`);
+    g.addColorStop(0.80, `rgba(74, 58, 48, ${alphaCenter * 0.14 * strength})`);
     g.addColorStop(1.00, 'rgba(74, 58, 48, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -728,20 +964,35 @@ export class RhythmRopeEngine {
   drawGroundGuides(ctx) {
     const { heroX, groundY, turnerLeft, turnerRight } = GAME_CONFIG.anchors;
     const jumpH = Math.abs(this.heroYOffset);
-    const heightRatio = Math.max(0.30, 1 - jumpH / 300);
+    const heightRatio = Math.max(0.28, 1 - jumpH / 290);
 
-    // 1. 主角脚底软阴影（径向渐变，起跳越高越小越淡）
-    this.drawSoftShadow(ctx, heroX, groundY - 4, 58 * heightRatio, 15 * heightRatio, 1, 0.28);
+    // 注意：此处必须配对 ctx.save() 与 ctx.restore()，防止提前弹出 render() 的相机栈！
+    ctx.save();
 
-    // 1.1 左右柴犬脚底软阴影（固定贴地）
-    this.drawSoftShadow(ctx, turnerLeft.x, turnerLeft.y - 4, 46, 12, 0.82, 0.28);
-    this.drawSoftShadow(ctx, turnerRight.x, turnerRight.y - 4, 46, 12, 0.82, 0.28);
+    // 1. 软阴影
+    this.drawSoftShadow(ctx, heroX, groundY - 3, 60 * heightRatio, 15 * heightRatio, 1, 0.29);
+    this.drawSoftShadow(ctx, turnerLeft.x, turnerLeft.y - 3, 46, 12, 0.84, 0.28);
+    this.drawSoftShadow(ctx, turnerRight.x, turnerRight.y - 3, 46, 12, 0.84, 0.28);
 
-    // 2. 节拍收缩光环（静音也能精准卡点）
-    if (this.phase > 0.14 && this.phase < 0.62) {
+    // 2. 贴地扩散音爆冲击波环
+    for (const sw of this.shockwaves) {
+      const alpha = Math.max(0, sw.life / sw.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.88;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = sw.lineWidth * alpha;
+      ctx.beginPath();
+      ctx.ellipse(sw.x, sw.y, sw.rx, sw.rx * 0.29, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. 节拍收缩卡点光环（当进入黄金窗口时高亮加粗）
+    if (this.running && this.phase > 0.14 && this.phase < 0.62) {
       const distToHit = Math.abs(0.5 - this.phase);
-      const ringRadius = 52 + distToHit * 240;
-      const alpha = Math.max(0, 1 - distToHit * 2.7);
+      const ringRadius = 52 + distToHit * 245;
+      const alpha = Math.max(0, 1 - distToHit * 2.65);
+      const inSweetSpot = distToHit < 0.06;
       ctx.strokeStyle =
         this.ropeMode === 'double'
           ? `rgba(255, 209, 102, ${alpha})`
@@ -749,22 +1000,217 @@ export class RhythmRopeEngine {
           ? `rgba(199, 125, 255, ${alpha})`
           : this.isFever
           ? `rgba(0, 245, 212, ${alpha})`
-          : `rgba(255, 255, 255, ${alpha * 0.85})`;
-      ctx.lineWidth = distToHit < 0.055 ? 6 : 3;
+          : inSweetSpot
+          ? `rgba(0, 245, 212, ${alpha})`
+          : `rgba(255, 255, 255, ${alpha * 0.88})`;
+      ctx.lineWidth = inSweetSpot ? 7 : 3.2;
       ctx.beginPath();
-      ctx.ellipse(heroX, groundY + 4, ringRadius, ringRadius * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(heroX, groundY + 3, ringRadius, ringRadius * 0.28, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+
     ctx.restore();
+  }
+
+  /** 计算主角实时弹性形变 (Squash & Stretch) 与特技微倾角 */
+  computeHeroDeform() {
+    let sx = 1.0, sy = 1.0, tilt = 0;
+    if (this.isAirborne) {
+      const t = Math.min(1, this.jumpTimer / Math.max(0.01, this.jumpDuration));
+      if (t < 0.24) {
+        // 起跳蹿升纵向拉伸
+        const k = 1 - t / 0.24;
+        sx = 1 - 0.12 * k;
+        sy = 1 + 0.15 * k;
+      } else if (t > 0.36 && t < 0.64) {
+        // 最高点轻盈舒展
+        sx = 1.04;
+        sy = 0.96;
+      } else if (t >= 0.78) {
+        // 下落预备
+        const k = (t - 0.78) / 0.22;
+        sx = 1 - 0.06 * k;
+        sy = 1 + 0.07 * k;
+      }
+      if (this.doubleSpinTimer > 0) {
+        const k = this.doubleSpinTimer / 0.28;
+        tilt = Math.sin(k * Math.PI * 2) * 0.14;
+        sx *= 1 + 0.08 * Math.sin(k * Math.PI);
+        sy *= 1 + 0.08 * Math.sin(k * Math.PI);
+      }
+    } else if (this.landingSquashTimer > 0) {
+      // 落地 Q 弹下压回弹
+      const k = this.landingSquashTimer / 0.14;
+      const spring = Math.sin(k * Math.PI);
+      sx = 1 + 0.14 * spring;
+      sy = 1 - 0.13 * spring;
+    } else if (this.running) {
+      // 待机随 BPM 节拍微呼吸
+      const beat = Math.sin(this.phase * Math.PI * 2);
+      sx = 1 + 0.018 * beat;
+      sy = 1 - 0.018 * beat;
+    }
+    return { sx, sy, tilt };
+  }
+
+  /** 绘制角色专属光环：Fever 全息音浪护盾 + 金绳滞空二连点瞄准圈 */
+  drawHeroAuras(ctx) {
+    const { heroX, groundY } = GAME_CONFIG.anchors;
+    const centerY = groundY + this.heroYOffset - 115;
+
+    // 1. Fever 音浪护盾气泡（让玩家直观看到免死金牌在线）
+    if (this.isFever && this.feverShieldAvailable) {
+      const pulse = 1 + 0.04 * Math.sin(performance.now() * 0.01);
+      const r = 112 * pulse;
+      ctx.save();
+      const g = ctx.createRadialGradient(heroX, centerY, r * 0.55, heroX, centerY, r);
+      g.addColorStop(0, 'rgba(0, 245, 212, 0)');
+      g.addColorStop(0.82, 'rgba(56, 189, 248, 0.16)');
+      g.addColorStop(1, 'rgba(0, 245, 212, 0.62)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(heroX, centerY, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(180, 255, 248, 0.78)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(heroX, centerY, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. 金绳滞空期间尚未二连点：围绕主角显示急速收缩的金色连击环，强烈暗示“立刻再点一下！”
+    if (this.running && this.isAirborne && this.ropeMode === 'double' && !this.doubleTappedInAir) {
+      const t = Math.min(1, this.jumpTimer / Math.max(0.01, this.jumpDuration));
+      const r = 148 - t * 65;
+      ctx.save();
+      ctx.strokeStyle = '#FFD166';
+      ctx.shadowColor = 'rgba(255, 200, 0, 0.9)';
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(heroX, centerY, Math.max(68, r), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = '900 24px "PingFang SC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#5C2B29';
+      ctx.strokeText('再点! +3', heroX, centerY - r - 12);
+      ctx.fillStyle = '#FFD166';
+      ctx.fillText('再点! +3', heroX, centerY - r - 12);
+      ctx.restore();
+    }
+  }
+
+  /** 绘制高连击 / Fever 边缘漫画速度线与闪烁氛围框 */
+  drawEdgeSpeedVfx(ctx, W, H) {
+    // 紫绳鬼步子弹时间：四周微暗聚焦主角
+    if (this.feintFocusBlend > 0.02) {
+      ctx.save();
+      const vg = ctx.createRadialGradient(W / 2, H * 0.56, 150, W / 2, H * 0.56, W * 0.85);
+      vg.addColorStop(0, 'rgba(25, 10, 45, 0)');
+      vg.addColorStop(1, `rgba(32, 10, 58, ${0.42 * this.feintFocusBlend})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    // 高连击 (10+) 或 Fever：四周放射漫画速度线
+    const intensity = this.isFever ? 1.0 : this.combo >= 10 ? Math.min(0.7, (this.combo - 8) / 20) : 0;
+    if (intensity > 0.02) {
+      const t = Math.floor(performance.now() / 55);
+      ctx.save();
+      ctx.translate(W / 2, H * 0.55);
+      ctx.strokeStyle = this.isFever ? 'rgba(0, 245, 212, 0.30)' : 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 2.5;
+      const rays = 22;
+      for (let i = 0; i < rays; i++) {
+        const ang = (i / rays) * Math.PI * 2 + ((t * 17 + i * 31) % 11) * 0.012;
+        const innerR = 355 + ((i * 29 + t * 13) % 55);
+        const outerR = 760;
+        ctx.globalAlpha = intensity * (0.35 + ((i + t) % 3) * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * innerR, Math.sin(ang) * innerR);
+        ctx.lineTo(Math.cos(ang) * outerR, Math.sin(ang) * outerR);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 命中瞬时边缘能量闪屏
+    if (this.flashAlpha > 0.005) {
+      ctx.save();
+      ctx.globalAlpha = this.flashAlpha;
+      const fg = ctx.createRadialGradient(W / 2, H * 0.54, 180, W / 2, H * 0.54, W * 0.85);
+      fg.addColorStop(0, 'rgba(255,255,255,0)');
+      fg.addColorStop(1, this.flashColor);
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  drawParticlesAndFloats(ctx) {
+    for (const p of this.particles) {
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot || 0);
+      ctx.fillStyle = p.color;
+
+      if (p.kind === 'star') {
+        // 四角闪耀星芒 ✦
+        const rOut = p.size * 1.35;
+        const rIn = p.size * 0.36;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? rOut : rIn;
+          const a = (i * Math.PI) / 4;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.kind === 'confetti') {
+        const w = p.size * 1.4;
+        const h = p.size * 0.65 * Math.cos(p.rot * 2);
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 角色身旁暴击加分飘字
+    for (const fs of this.floatingScores) {
+      const k = 1 - Math.max(0, fs.life / fs.maxLife);
+      const pop = (k < 0.2 ? 0.6 + (k / 0.2) * 0.65 : 1.25 - (k - 0.2) * 0.25) * fs.scale;
+      ctx.save();
+      ctx.globalAlpha = k < 0.65 ? 1 : Math.max(0, (1 - k) / 0.35);
+      ctx.translate(fs.x, fs.y);
+      ctx.scale(pop, pop);
+      ctx.font = '900 28px "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#5C2B29';
+      ctx.lineWidth = 7;
+      ctx.strokeText(fs.text, 0, 0);
+      ctx.fillStyle = fs.color;
+      ctx.fillText(fs.text, 0, 0);
+      ctx.restore();
+    }
   }
 
   drawDebugOverlay(ctx) {
     if (!this.debugAnchors) return;
-    const { heroX, groundY } = GAME_CONFIG.anchors;
+    const { heroX, groundY, turnerLeft, turnerRight } = GAME_CONFIG.anchors;
     const { lx, ly, rx, ry } = this.getRopeEndpoints();
 
     ctx.save();
-    // 地面基准红线
     ctx.strokeStyle = '#FF4D6D';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
@@ -779,10 +1225,8 @@ export class RhythmRopeEngine {
       ctx.fillStyle = color;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x - 14, y);
-      ctx.lineTo(x + 14, y);
-      ctx.moveTo(x, y - 14);
-      ctx.lineTo(x, y + 14);
+      ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y);
+      ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14);
       ctx.stroke();
       ctx.font = 'bold 14px monospace';
       ctx.fillText(label, x + 10, y - 10);
@@ -791,8 +1235,6 @@ export class RhythmRopeEngine {
     drawCross(heroX, groundY, '#FF4D6D', `Hero(${heroX},${groundY})`);
     drawCross(lx, ly, '#00F5D4', `L-Hand(${Math.round(lx)},${Math.round(ly)})`);
     drawCross(rx, ry, '#00F5D4', `R-Hand(${Math.round(rx)},${Math.round(ry)})`);
-    // 摇绳人脚底锚点
-    const { turnerLeft, turnerRight } = GAME_CONFIG.anchors;
     drawCross(turnerLeft.x, turnerLeft.y, '#FFD166', 'L-Turner');
     drawCross(turnerRight.x, turnerRight.y, '#FFD166', 'R-Turner');
     ctx.font = 'bold 16px monospace';
@@ -808,15 +1250,21 @@ export class RhythmRopeEngine {
     ctx.imageSmoothingQuality = 'high';
     ctx.save();
 
-    if (this.shakePower > 0) {
-      ctx.translate((Math.random() - 0.5) * this.shakePower, (Math.random() - 0.5) * this.shakePower);
+    // 相机节拍推镜 (Camera Beat Kick) + 全局方向震屏
+    const focusX = anchors.heroX;
+    const focusY = anchors.groundY - 110;
+    if (Math.abs(this.cameraZoom - 1.0) > 0.0005 || this.shakePower > 0) {
+      const sx = this.shakePower > 0 ? (Math.random() - 0.5) * this.shakePower : 0;
+      const sy = this.shakePower > 0 ? (Math.random() - 0.5) * this.shakePower : 0;
+      ctx.translate(focusX + sx, focusY + sy);
+      ctx.scale(this.cameraZoom, this.cameraZoom);
+      ctx.translate(-focusX, -focusY);
     }
 
-    // Layer 1: 背景 —— 一体式舞台图（全屏一张，彻底删除 sky+ground 拼接逻辑）
+    // Layer 1: 一体化舞台背景 + Fever 夜景平滑过渡
     const stageImg = this.assets.images.bgStage;
     if (stageImg) {
       ctx.drawImage(stageImg, 0, 0, W, H);
-      // Fever 时在 0.4s 内平滑叠入霓虹舞台
       if (this.feverBlend > 0.01 && this.assets.images.bgStageFever) {
         ctx.save();
         ctx.globalAlpha = this.feverBlend;
@@ -824,19 +1272,18 @@ export class RhythmRopeEngine {
         ctx.restore();
       }
     } else {
-      // 无一体图时的纯色兜底（不再提供 sky/ground 拼接）
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#ffd9c8'); grad.addColorStop(0.55, '#ffb98a'); grad.addColorStop(1, '#ff8e6a');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Layer 1.5: Fever 节拍脉冲光晕（叠加在一体式舞台之上、角色之下）
+    // Layer 1.5: Fever 舞台脉冲聚光
     if (this.feverBlend > 0.01) {
       ctx.save();
-      ctx.globalAlpha = this.feverBlend * 0.5;
-      const glow = ctx.createRadialGradient(W / 2, H * 0.52, 40, W / 2, H * 0.52, W * 0.75);
-      const pulse = 0.35 + 0.3 * Math.abs(Math.sin(this.phase * Math.PI * 2));
+      ctx.globalAlpha = this.feverBlend * 0.52;
+      const glow = ctx.createRadialGradient(W / 2, H * 0.54, 40, W / 2, H * 0.54, W * 0.75);
+      const pulse = 0.36 + 0.30 * Math.abs(Math.sin(this.phase * Math.PI * 2));
       glow.addColorStop(0, `rgba(0, 245, 212, ${pulse})`);
       glow.addColorStop(0.45, 'rgba(56, 189, 248, 0.16)');
       glow.addColorStop(1, 'rgba(199, 125, 255, 0)');
@@ -845,55 +1292,44 @@ export class RhythmRopeEngine {
       ctx.restore();
     }
 
-    // Layer 4: 地面阴影与节拍光环
+    // Layer 2: 地面软阴影、音爆环与节拍收缩光环
     this.drawGroundGuides(ctx);
 
-    // Layer 5: 左右摇绳人（严格锁死绳子旋转相位）
-    this.leftTurner.draw(ctx, anchors.turnerLeft.x, anchors.turnerLeft.y, anchors.turnerScale, this.phase);
-    // 右侧摇绳人（图集为左柴犬水平镜像，颜色保持一致）
-    this.rightTurner.draw(ctx, anchors.turnerRight.x, anchors.turnerRight.y, anchors.turnerScale, this.phase);
+    // Layer 3: 左右柴犬（带节拍弹性律动）
+    const turnerBeat = this.running ? Math.sin(this.phase * Math.PI * 2) : 0;
+    const tSx = 1 - 0.025 * turnerBeat;
+    const tSy = 1 + 0.032 * turnerBeat;
+    this.leftTurner.draw(ctx, anchors.turnerLeft.x, anchors.turnerLeft.y, anchors.turnerScale, this.phase, tSx, tSy);
+    this.rightTurner.draw(ctx, anchors.turnerRight.x, anchors.turnerRight.y, anchors.turnerScale, this.phase, tSx, tSy);
 
-    // Layer 6: 绳子在身后时先渲染
+    // Layer 4: 绳子在角色身后 (phase < 0.5)
     const ropeBehindHero = this.phase < 0.5;
     if (ropeBehindHero) this.drawProceduralRope(ctx);
 
-    // Layer 7: 主角序列帧
-    this.heroSprite.draw(ctx, anchors.heroX, anchors.groundY + this.heroYOffset, anchors.heroScale);
+    // Layer 5: 主角（带实时挤压拉伸与护盾/金绳连击光环）
+    const { sx, sy, tilt } = this.computeHeroDeform();
+    this.heroSprite.draw(ctx, anchors.heroX, anchors.groundY + this.heroYOffset, anchors.heroScale, null, sx, sy, tilt);
+    this.drawHeroAuras(ctx);
 
-    // Layer 8: 绳子在身前时盖在主角前方
+    // Layer 6: 绳子在角色身前 (phase >= 0.5)
     if (!ropeBehindHero) this.drawProceduralRope(ctx);
 
-    // Layer 9: 打击粒子
-    for (const p of this.particles) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    // Layer 7: 星芒/彩带粒子与角色旁加分暴击字
+    this.drawParticlesAndFloats(ctx);
 
-    // Layer 10: 锚点调试辅助线
+    // Layer 8: 调试锚点
     this.drawDebugOverlay(ctx);
 
     ctx.restore();
+
+    // Layer 9: 屏幕边缘速度线与闪屏氛围（不受相机位移裁切）
+    this.drawEdgeSpeedVfx(ctx, W, H);
   }
 
   loop(ts) {
-    // 若 rAF 被系统挂起（切后台/长时间卡顿后恢复），ts 与 lastTs 差过大 → 重置基准，避免一次性大跳相位
-    const rawDt = (ts - this.lastTs) / 1000;
-    if (!Number.isFinite(rawDt) || rawDt < 0 || rawDt > 0.5) this.lastTs = ts;
-    const dt = Math.max(0, Math.min(0.05, (ts - this.lastTs) / 1000));
-    this.lastTs = ts;
-    if (this.running) {
-      this.update(dt);
-    } else if (this.shakePower > 0 || this.particles.length > 0) {
-      this.shakePower = Math.max(0, this.shakePower - dt * 58);
-      this.heroSprite.update(dt);
-    }
+    this.step(ts);
     this.render();
-    if (this.running || this.shakePower > 0 || this.particles.length > 0) {
+    if (!this.externalLoop && (this.running || this.shakePower > 0 || this.particles.length > 0)) {
       this.rafId = requestAnimationFrame((nextTs) => this.loop(nextTs));
     }
   }
