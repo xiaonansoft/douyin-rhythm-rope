@@ -705,9 +705,13 @@ export class RhythmRopeEngine {
       return;
     }
 
-    // 0. 开局预备缓冲：点击 = 立刻结束缓冲、按当前 phase 正常起跳（不再吞点击）
+    // 0. 开局预备缓冲：点击 = 立刻开跳（顺手把绳子相位推进到可判定区间，不再吞点击）
     const wasTutorialSlow = this.tutorialSlowActive;
-    if (this.warmupTimer > 0) this.warmupTimer = 0;
+    if (this.warmupTimer > 0) {
+      this.warmupTimer = 0;
+      // 暖场期绳子还没转到节点：直接把相位推到 0.42，让这一次点击算一次正常的起跳
+      if (this.phase < 0.42) { this.phase = 0.42; this.prevPhase = 0.42; }
+    }
     if (wasTutorialSlow) {
       this.tutorialSlowActive = false;
       this.tutorialSlowTime = 0;
@@ -964,12 +968,15 @@ export class RhythmRopeEngine {
     }
 
     // 2. 推进绳子相位（紫绳鬼步在头顶 0.12~0.33 区间触发子弹时间慢拍）
-    // 2.0 开局预备缓冲：柴犬先做 0.45s 预备摇绳蓄力，不推进致命判定
+    // 2.0 开局预备缓冲：柴犬先做 0.45s 预备摇绳蓄力，不推进致命判定；
+    // 但暖场期间允许玩家直接点击起跳（见 onTap），所以这里只做倒计时，不冻结输入响应
     if (this.warmupTimer > 0) {
       this.warmupTimer = Math.max(0, this.warmupTimer - dt);
-      this.heroSprite.update(dt);
-      this.callbacks.onStateChange?.(this.getSnapshot());
-      return;
+      if (this.warmupTimer > 0) {
+        this.heroSprite.update(dt);
+        this.callbacks.onStateChange?.(this.getSnapshot());
+        return;
+      }
     }
 
     let speedMult = 1.0;
