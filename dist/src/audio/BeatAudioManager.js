@@ -1,25 +1,264 @@
 /**
- * 抖音小站打包版音频桩：小站容器禁止运行时音频合成（createOscillator/createBuffer 等），
- * 保留全部公开方法为安全空实现，避免静态扫描报错。
+ * 抖音小站版 · 静态音频播放管理器（零运行时合成）
+ * =====================================================
+ * 小站容器禁止运行时音频合成（createOscillator / createBuffer / AudioContext 等），
+ * 这里统一用 `dy.createInnerAudioContext()` 播放离线生成的静态 MP3（assets/audio/*.mp3），
+ * 浏览器/主工程回退 `new Audio()`。
+ *
+ * 结构：
+ *   - 双轨 BGM：bgmGroove(loop, vol .46) / bgmFever(loop, vol .56)
+ *   - SFX 轮询池：音阶池 4 个并发（防 Fever 狂点吞音）+ 节拍池 2 个 + 单发池（超车/护盾/入场/绊倒）
+ *   - 所有发声都受 `unlocked` 门控：Feed 预览态 / 未点击前严禁自动出声
  */
+
+const SRC = {
+  bgmGroove: 'assets/audio/bgm_groove.mp3',
+  bgmFever: 'assets/audio/bgm_fever.mp3',
+  whoosh: 'assets/audio/sfx_whoosh.mp3',
+  slap: 'assets/audio/sfx_slap.mp3',
+  cueDouble: 'assets/audio/sfx_cue_double.mp3',
+  cueFeint: 'assets/audio/sfx_cue_feint.mp3',
+  overtake: 'assets/audio/sfx_overtake.mp3',
+  feverStart: 'assets/audio/sfx_fever_start.mp3',
+  shield: 'assets/audio/sfx_shield.mp3',
+  trip: 'assets/audio/sfx_trip.mp3',
+  notes: [
+    'assets/audio/sfx_note_1.mp3', 'assets/audio/sfx_note_2.mp3',
+    'assets/audio/sfx_note_3.mp3', 'assets/audio/sfx_note_4.mp3',
+    'assets/audio/sfx_note_5.mp3', 'assets/audio/sfx_note_6.mp3',
+    'assets/audio/sfx_note_7.mp3', 'assets/audio/sfx_note_8.mp3',
+  ],
+};
+
+const BGM_VOL = { groove: 0.46, fever: 0.56 };
+const POOL = { note: 4, beat: 2, once: 2 };
+
+/** 统一的 InnerAudio 实例工厂：小站走 SDK，浏览器回退原生 <audio> */
+function createAudioThing(src) {
+  let a = null;
+  try {
+    const dyObj = (typeof window !== 'undefined' && window.dy) || (typeof dy !== 'undefined' ? dy : null);
+    if (dyObj && typeof dyObj.createInnerAudioContext === 'function') {
+      a = dyObj.createInnerAudioContext();
+    }
+  } catch (_) { a = null; }
+  if (!a) {
+    try { a = new Audio(src); } catch (_) { a = null; }
+  }
+  if (!a) return null;
+  try { a.src = src; } catch (_) {}
+  try { if ('volume' in a) a.volume = 1; } catch (_) {}
+  try { a.onError && a.onError(() => {}); } catch (_) {}
+  return a;
+}
+
+function safe(fn) { try { fn(); } catch (_) {} }
+
 export class BeatAudioManager {
   constructor() {
-    this.ctx = null;
     this.muted = false;
-    this.masterGain = null;
+    this.unlocked = false;      // 仅在用户首次真实触摸后置 true（Feed 静默门控）
+    this.bgmPlaying = false;
+    this.bgmMode = 'groove';    // 'groove' | 'fever'
+    this.feverActive = false;
+    this._lastFrenzyAt = 0;
+    this._lastSlapAt = 0;
+
+    this.bgmGroove = createAudioThing(SRC.bgmGroove);
+    this.bgmFever = createAudioThing(SRC.bgmFever);
+    for (const a of [this.bgmGroove, this.bgmFever]) {
+      if (!a) continue;
+      safe(() => { a.loop = true; });
+      safe(() => { a.autoplay = false; });
+    }
+    if (this.bgmGroove) safe(() => { try { this.bgmGroove.volume = BGM_VOL.groove; } catch (_) {} });
+    if (this.bgmFever) safe(() => { try { this.bgmFever.volume = BGM_VOL.fever; } catch (_) {} });
+
+    // SFX 池
+    this.notePool = SRC.notes.map((src) => this._makePool(src, POOL.note));
+    this.beatPool = {
+      whoosh: this._makePool(SRC.whoosh, POOL.beat),
+      slap: this._makePool(SRC.slap, POOL.beat),
+      double: this._makePool(SRC.cueDouble, POOL.beat),
+      feint: this._makePool(SRC.cueFeint, POOL.beat),
+    };
+    this.oncePool = {
+      overtake: this._makePool(SRC.overtake, 1),
+      feverStart: this._makePool(SRC.feverStart, 1),
+      shield: this._makePool(SRC.shield, POOL.once),
+      trip: this._makePool(SRC.trip, 1),
+    };
+  }
+
+  /** 建一个可轮询的播放池（每组固定 N 个实例，round-robin） */
+  _makePool(src, n) {
+    const list = [];
+    for (let i = 0; i < n; i++) list.push({ a: createAudioThing(src), idx: i });
+    return { list, cursor: 0, src };
+  }
+
+  /** 从池里取下一个实例并从头播放（超时/未加载不抛错） */
+  _fire(pool, volume = 1) {
+    if (!pool || !pool.list || !pool.list.length) return;
+    const item = pool.list[pool.cursor % pool.list.length];
+    pool.cursor = (pool.cursor + 1) % pool.list.length;
+    const a = item && item.a;
+    if (!a) return;
+    const v = Math.max(0, Math.min(1, volume));
+    safe(() => { if ('volume' in a) a.volume = v; });
+    safe(() => { a.currentTime = 0; });
+    safe(() => { const p = a.play && a.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
+  }
+
+  // ───────────────────────── 生命周期 ─────────────────────────
+  unlock() { this.unlocked = true; }
+
+  setMuted(m) {
+    this.muted = Boolean(m);
+    if (this.muted) {
+      this._pauseBgm();
+      this.feverActive = false;
+    }
+  }
+
+  /** 设置 BGM 播放速率（静态 MP3 不支持变速；保留接口兼容 main.js 调用） */
+  setBgmRate() {}
+
+  _startGroove() {
+    if (!this.unlocked || this.muted) return;
+    const g = this.bgmGroove, f = this.bgmFever;
+    if (f) safe(() => { f.pause && f.pause(); });
+    if (g) {
+      safe(() => { g.loop = true; });
+      safe(() => { if ('volume' in g) g.volume = BGM_VOL.groove; });
+      safe(() => { const p = g.play && g.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
+    }
+    this.bgmPlaying = true;
+    this.bgmMode = 'groove';
+    this.feverActive = false;
+  }
+
+  _startFever() {
+    if (!this.unlocked || this.muted) return;
+    const g = this.bgmGroove, f = this.bgmFever;
+    if (g) safe(() => { g.pause && g.pause(); });
+    if (f) {
+      safe(() => { f.loop = true; });
+      safe(() => { if ('volume' in f) f.volume = BGM_VOL.fever; });
+      safe(() => { f.currentTime = 0; });
+      safe(() => { const p = f.play && f.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
+    }
+    this.bgmPlaying = true;
+    this.bgmMode = 'fever';
+    this.feverActive = true;
+  }
+
+  _pauseBgm() {
+    const g = this.bgmGroove, f = this.bgmFever;
+    if (g) safe(() => { g.pause && g.pause(); });
+    if (f) safe(() => { f.pause && f.pause(); });
     this.bgmPlaying = false;
   }
-  unlock() {}
-  setMuted(muted) { this.muted = Boolean(muted); }
-  startBgm() { this.bgmPlaying = true; }
-  setBgmRate() {}
-  stopBgm() { this.bgmPlaying = false; }
+
+  /** 开局 / 继续：播放 groove 主循环（若正在 Fever 则不打断） */
+  startBgm() {
+    if (this.feverActive) return;
+    this._startGroove();
+  }
+
+  /** 结算 / 离开：停掉全部 BGM */
+  stopBgm() {
+    this._pauseBgm();
+    this.bgmMode = 'groove';
+    this.feverActive = false;
+  }
+
+  /** 进入 Fever（true）切到高燃曲 + 闪耀和弦；退出（false）回 groove */
+  setFeverMode(active) {
+    if (active) {
+      this._startFever();
+      this.playFeverStart();
+    } else {
+      this.feverActive = false;
+      if (this.bgmPlaying) this._startGroove();
+    }
+  }
+
+  /** 切后台静音 / 回前台恢复 */
+  setPageVisible(visible) {
+    if (!visible) {
+      this._pauseBgm();
+    } else if (this.unlocked && !this.muted && this.bgmPlaying) {
+      if (this.bgmMode === 'fever') this._startFever(); else this._startGroove();
+    }
+  }
+
+  // ───────────────────────── SFX 播放 ─────────────────────────
+  /** 逐级节拍提示（0.26 触发）：破风扫频 + 金绳/紫绳预警 */
+  playBeatCue(info = {}) {
+    if (!this.unlocked || this.muted) return;
+    this._fire(this.beatPool.whoosh, 0.55);
+    const mode = info && info.ropeMode;
+    if (mode === 'double') this._fire(this.beatPool.double, 0.6);
+    else if (mode === 'feint') this._fire(this.beatPool.feint, 0.6);
+  }
+
+  /** 绳子抽地（0.50 毫秒级对齐）：底鼓 + 抽地声，玩家听觉卡点锚点 */
+  playFloorSlap() {
+    if (!this.unlocked || this.muted) return;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (now - this._lastSlapAt < 90) return; // 极端保护，防同一帧双触发
+    this._lastSlapAt = now;
+    this._fire(this.beatPool.slap, 0.78);
+  }
+
+  /**
+   * 判定音效：
+   *   PERFECT / DOUBLE / FEINT / FRENZY → 按 (combo-1)%8 播 sfx_note_1..8 逐级升调
+   *   SHIELD → sfx_shield
+   */
+  playJudge(ev = {}) {
+    if (!this.unlocked || this.muted) return;
+    const tag = ev && ev.tag;
+    if (tag === 'SHIELD') { this.playShield(); return; }
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (tag === 'FRENZY') {
+      // 狂点：65ms 内超密点击轻微节流防爆音
+      if (now - this._lastFrenzyAt < 65) return;
+      this._lastFrenzyAt = now;
+    }
+    const combo = Number(ev && ev.combo) || 1;
+    const idx = ((combo - 1) % 8 + 8) % 8;
+    const pool = this.notePool[idx];
+    if (pool) this._fire(pool, tag === 'FRENZY' ? 0.55 : 0.78);
+  }
+
+  playShield() {
+    if (!this.unlocked || this.muted) return;
+    this._fire(this.oncePool.shield, 0.75);
+  }
+
+  playOvertake() {
+    if (!this.unlocked || this.muted) return;
+    this._fire(this.oncePool.overtake, 0.75);
+  }
+
+  playFeverStart() {
+    if (!this.unlocked || this.muted) return;
+    this._fire(this.oncePool.feverStart, 0.85);
+  }
+
+  playTrip() {
+    if (!this.unlocked || this.muted) return;
+    this._fire(this.oncePool.trip, 0.8);
+  }
+
+  /** 旧接口：界面点按的轻音（复用木琴 5/6 阶） */
+  playTone() {
+    if (!this.unlocked || this.muted) return;
+    const p = this.notePool[4] || this.notePool[0];
+    if (p) this._fire(p, 0.45);
+  }
+
   playUpbeatGroove() {}
-  playBeatCue() {}
-  playFloorSlap() {}
-  playJudge() {}
-  playOvertake() {}
-  playFeverStart() {}
-  playTrip() {}
-  playTone() {}
 }

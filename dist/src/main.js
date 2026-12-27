@@ -76,9 +76,13 @@ const engine = new RhythmRopeEngine(canvas, {
     if (active) {
       UI.nextGhostIdx = GLOBAL_GHOSTS.filter((g) => g.score <= (engine.score || 0)).length;
       UI.prevGhostScore = UI.nextGhostIdx > 0 ? GLOBAL_GHOSTS[UI.nextGhostIdx - 1].score : 0;
-      audio.playFeverStart();
+      // 进入 Fever：暂停 groove → 从头播放 bgmFever + 闪耀和弦
+      audio.setFeverMode(true);
       store.vibrateLong();
       UI.popups.push({ text: 'FEVER 暴走 ×2 !', tag: 'FEVER', at: performance.now() });
+    } else {
+      // 退出 Fever：停 bgmFever → 恢复 bgmGroove
+      audio.setFeverMode(false);
     }
   },
   onJudge: (ev) => {
@@ -124,8 +128,8 @@ const engine = new RhythmRopeEngine(canvas, {
   },
   onGameOver: ({ score, bpm, maxCombo }) => {
     UI.lastRun = { score, bpm, maxCombo: maxCombo || 0 };
-    audio.playTrip();
     audio.stopBgm();
+    audio.playTrip();
     store.vibrateLong();
     const { best, newlyUnlocked, isNewRecord } = store.submitScore(score, CHARACTER_ROSTER);
     UI.best = best;
@@ -1150,6 +1154,7 @@ function startNewRun() {
   engine.setSkin(currentSkinKey());
 
   audio.unlock();
+  audio.stopBgm();          // 先复位（上一局可能停在 fever 模式），再起 groove 主循环
   audio.startBgm();
 
   UI.scene = 'playing';
@@ -1213,6 +1218,8 @@ function handleTapPoint(p) {
   const hit = hitTest(p);
 
   if (UI.scene === 'showcase') {
+    // 用户在选人橱窗的首次真实触摸：允许音频发声（Feed 预览态未点击前保持静音）
+    audio.unlock();
     // 前 2 跳教学慢动作提示「点击屏幕起跳！」期间：点击整屏任意位置 = 立即起跳
     if (engine.running && engine.tutorialSlowActive) {
       audio.unlock();
