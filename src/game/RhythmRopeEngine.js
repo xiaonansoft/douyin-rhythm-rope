@@ -376,6 +376,7 @@ export class RhythmRopeEngine {
 
     // 开局预备缓冲 + 前 2 跳教学慢动作 + 开局元气护盾
     this.warmupTimer = 0.45;
+    this.jumpBufferTimer = 0;      // 落地前 110ms 预输入缓冲（手感飞跃）
     this.tutorialSlowActive = false;
     this.tutorialSlowTime = 0;
     this.starterShieldAvailable = true;
@@ -692,7 +693,17 @@ export class RhythmRopeEngine {
       return;
     }
 
-    if (this.isAirborne) return;
+    // 防跨圈空跳：本圈已成功跳过、绳子在身后回摆阶段（phase > 0.5）→ 忽略多余点击，
+    // 严禁在错相位提前起跳锁死下一圈
+    if (!this.isAirborne && this.roundJudged && this.phase > 0.50) return;
+
+    if (this.isAirborne) {
+      // 落地前 110ms 预输入缓冲：跳跃进度 >= 70% 时的点击不丢弃，落地瞬间自动起跳
+      if (this.isFever) return;
+      const prog = this.jumpTimer / Math.max(0.01, this.jumpDuration);
+      if (prog >= 0.70) this.jumpBufferTimer = 0.11;
+      return;
+    }
 
     // 0. 开局预备缓冲：点击 = 立刻结束缓冲、按当前 phase 正常起跳（不再吞点击）
     const wasTutorialSlow = this.tutorialSlowActive;
@@ -803,6 +814,8 @@ export class RhythmRopeEngine {
 
   enterFever() {
     this.isFever = true;
+    this.ropeMode = 'normal';          // 暴走期不混入金绳/紫绳
+    this.feintFocusBlend = 0;
     this.feverLeftSec = GAME_CONFIG.feverDurationSec;
     this.feverShieldAvailable = true;
     this.triggerJuice({ hitstop: 0.042, shake: 16, zoom: 1.048, flashColor: '#00F5D4', flashAlpha: 0.32 });
@@ -824,19 +837,21 @@ export class RhythmRopeEngine {
       return;
     }
 
-    // 开局赠送的 1 次元气护盾：首次漏跳不判死，重置到 0.05 继续
+    // 开局赠送的 1 次元气护盾：首次漏跳不判死，保持当前 phase 顺滑旋转（不再瞬移跳帧）+ 主角轻盈金色小弹跳
     if (this.starterShieldAvailable) {
       this.starterShieldAvailable = false;
       this.roundJudged = true;
-      this.phase = 0.05;
-      this.prevPhase = 0.05;
-      this.whooshPlayedThisRound = false;
-      this.slapPlayedThisRound = false;
-      this.isAirborne = false;
-      this.heroYOffset = 0;
-      this.triggerJuice({ hitstop: 0.035, shake: 12, zoom: 1.03, flashColor: '#FFD166', flashAlpha: 0.24 });
-      this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY - 120, '#FFD166', 20, 0.7);
-      this.spawnShockwave('#FFD166', 210, 6);
+      // 保持当前 phase / prevPhase 继续顺滑旋转，消除柴犬与绳子瞬移跳帧
+      this.isAirborne = true;
+      this.jumpTimer = 0;
+      this.jumpDuration = 0.28;
+      this.landingSquashTimer = 0;
+      this.doubleTappedInAir = false;
+      this.jumpBufferTimer = 0;
+      this.heroSprite.play('jump', true);
+      this.triggerJuice({ hitstop: 0.03, shake: 10, zoom: 1.028, flashColor: '#FFD166', flashAlpha: 0.22 });
+      this.spawnParticles(GAME_CONFIG.anchors.heroX, GAME_CONFIG.anchors.groundY - 120, '#FFD166', 18, 0.7);
+      this.spawnShockwave('#FFD166', 200, 6);
       this.spawnFloatingScore('元气护盾救场！', '#FFD166', 1.3);
       this.callbacks.onJudge?.({ tag: 'SHIELD', delta: 0, score: this.score, combo: this.combo, isFever: this.isFever });
       return;
@@ -863,6 +878,7 @@ export class RhythmRopeEngine {
   }
 
   pickNextRopeMode() {
+    if (this.isFever) return 'normal';             // Fever 纯粹狂欢：暴走期只跑普通绳
     if (this.score < 15) return 'normal';          // 前期只跑普通绳，给新手留出稳定节奏
     const r = Math.random();
     if (this.score >= 35 && r < 0.18) return 'feint'; // 紫绳鬼步延后到 35 分
@@ -881,6 +897,7 @@ export class RhythmRopeEngine {
     this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 14);
     this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
 
+    if (this.jumpBufferTimer > 0) this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     if (this.landingSquashTimer > 0) this.landingSquashTimer = Math.max(0, this.landingSquashTimer - dt);
     if (this.frenzyPopTimer > 0) this.frenzyPopTimer = Math.max(0, this.frenzyPopTimer - dt);
     if (this.doubleSpinTimer > 0) this.doubleSpinTimer = Math.max(0, this.doubleSpinTimer - dt);
@@ -1090,6 +1107,11 @@ export class RhythmRopeEngine {
         this.heroYOffset = 0;
         this.landingSquashTimer = 0.14;
         this.heroSprite.play('idle', true);
+        // 落地瞬间消化预输入缓冲：无缝起跳（Fever 期由自动连跳接管，不走这里）
+        if (this.jumpBufferTimer > 0 && !this.isFever) {
+          this.jumpBufferTimer = 0;
+          this.onTap();
+        }
       }
     }
 
@@ -1215,7 +1237,8 @@ export class RhythmRopeEngine {
     const hLen = this._ropeHistoryLen || 0;
     if (hLen > 1) {
       for (let i = 0; i < hLen - 1; i++) {
-        const hCurve = this.ropeHistory[i];
+        // 环形缓冲按时间从旧到新读取（_ropeHistoryNext 指向最旧槽位）
+        const hCurve = this.ropeHistory[(this._ropeHistoryNext + i) % hLen];
         if (!hCurve) continue;
         // 只在同层（同为身前或同为身后）绘制残影，防止跨层穿模
         if ((hCurve.phase >= 0.5) !== isFront) continue;
@@ -1296,6 +1319,13 @@ export class RhythmRopeEngine {
       ctx.beginPath(); ctx.arc(cur.lx, cur.ly, 6, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(cur.rx, cur.ry, 6, 0, Math.PI * 2); ctx.fill();
     }
+
+    // 双手握绳端点 6.5px 暖白描边小握把圆点，增强柴犬握绳连接感
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(92,43,41,0.55)';
+    ctx.fillStyle = '#FFF6E4';
+    ctx.beginPath(); ctx.arc(cur.lx, cur.ly, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cur.rx, cur.ry, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
     ctx.restore();
   }

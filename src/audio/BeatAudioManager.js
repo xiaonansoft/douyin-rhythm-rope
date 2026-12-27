@@ -73,6 +73,7 @@ export class BeatAudioManager {
     this.feverActive = false;
     this._lastFrenzyAt = 0;
     this._lastSlapAt = 0;
+    this.perfectStreak = 0;      // PERFECT 连音爬梯计数（GREAT/CLOSE 归零）
     this._poolReady = false;    // 惰性建池：首帧画完 60ms 后 / 首次 unlock 时才创建 InnerAudio 实例
     this._interruptionBound = false;
 
@@ -205,6 +206,7 @@ export class BeatAudioManager {
   /** 开局 / 继续：标记需要 BGM 并播放 groove 主循环（若正在 Fever 则不打断） */
   startBgm() {
     this.bgmWanted = true;
+    this.perfectStreak = 0;        // 新一局：连音爬梯归零
     if (this.feverActive) return;
     this._startGroove();
   }
@@ -266,16 +268,35 @@ export class BeatAudioManager {
     if (!this.unlocked || this.muted) return;
     const tag = ev && ev.tag;
     if (tag === 'SHIELD') { this.playShield(); return; }
-    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+
+    // ① PERFECT 家族：独享高音爬梯（按 perfectStreak 逐级升调，饱满 0.86 音量）
+    if (tag === 'PERFECT' || tag === 'DOUBLE' || tag === 'FEINT') {
+      this.perfectStreak += 1;
+      const idx = ((this.perfectStreak - 1) % 8 + 8) % 8;
+      const pool = this.notePool[idx];
+      if (pool) this._fire(pool, 0.86);
+      return;
+    }
+
+    // ② GREAT / CLOSE：归零连音、固定低音 + 压低音量（不震动），一眼听出「只算跳过」
+    if (tag === 'GREAT' || tag === 'CLOSE') {
+      this.perfectStreak = 0;
+      const pool = this.notePool[0];
+      if (pool) this._fire(pool, 0.36);
+      return;
+    }
+
+    // ③ FRENZY（Fever 狂点）：仍按 (combo-1)%8 升调，65ms 节流防爆音
     if (tag === 'FRENZY') {
-      // 狂点：65ms 内超密点击轻微节流防爆音
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
       if (now - this._lastFrenzyAt < 65) return;
       this._lastFrenzyAt = now;
+      const combo = Number(ev && ev.combo) || 1;
+      const idx = ((combo - 1) % 8 + 8) % 8;
+      const pool = this.notePool[idx];
+      if (pool) this._fire(pool, 0.58);
+      return;
     }
-    const combo = Number(ev && ev.combo) || 1;
-    const idx = ((combo - 1) % 8 + 8) % 8;
-    const pool = this.notePool[idx];
-    if (pool) this._fire(pool, tag === 'FRENZY' ? 0.55 : 0.78);
   }
 
   playShield() {
@@ -294,6 +315,7 @@ export class BeatAudioManager {
   }
 
   playTrip() {
+    this.perfectStreak = 0;
     if (!this.unlocked || this.muted) return;
     this._fire(this.oncePool.trip, 0.8);
   }

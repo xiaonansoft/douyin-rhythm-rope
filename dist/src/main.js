@@ -421,16 +421,64 @@ function drawShowcaseHero(ch, unlocked, t) {
 }
 
 // ───────────────────────── 局内高爽感纯 Canvas HUD ─────────────────────────
+function drawAudioToggle(now) {
+  // 左上角安全区极简半透明圆形音量开关（避开顶栏胶囊与抖音右上角宿主按钮；热区 88x88）
+  const bx = 54, by = safeTop + 108, br = 27;
+  const muted = Boolean(audio.muted);
+  ctx.save();
+  ctx.fillStyle = 'rgba(20, 14, 30, 0.42)';
+  ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.62)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.stroke();
+  // 喇叭图标（纯矢量）
+  ctx.fillStyle = '#FFFDF5';
+  ctx.beginPath();
+  ctx.moveTo(bx - 13, by - 5); ctx.lineTo(bx - 6, by - 5); ctx.lineTo(bx + 2, by - 12);
+  ctx.lineTo(bx + 2, by + 12); ctx.lineTo(bx - 6, by + 5); ctx.lineTo(bx - 13, by + 5);
+  ctx.closePath(); ctx.fill();
+  if (muted) {
+    // 静音斜杠
+    ctx.strokeStyle = '#FF6B6B'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(bx - 14, by - 14); ctx.lineTo(bx + 14, by + 14); ctx.stroke();
+  } else {
+    // 声波弧线
+    ctx.strokeStyle = 'rgba(255,253,245,0.92)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(bx + 3, by, 7, -0.75, 0.75); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx + 3, by, 12, -0.7, 0.7); ctx.stroke();
+  }
+  ctx.restore();
+  UI.hit.audioToggle = { x: bx - 44, y: by - 44, w: 88, h: 88 };
+}
+
 function drawHUD(now) {
   const st = UI.state || engine.getSnapshot();
   const cx = W / 2;
   const topY = safeTop + 14;
+  drawAudioToggle(now);
 
   // ── 1) 顶部全球追逐超车胶囊栏（带实时追赶进度底色 + 临近超车红金闪烁压迫感）
   const ghost = GLOBAL_GHOSTS[UI.nextGhostIdx] || null;
   const diff = ghost ? Math.max(0, ghost.score - (st.score || 0)) : 0;
   const almostThere = ghost && diff > 0 && diff <= 3;
-  const pulse = almostThere ? 1 + 0.018 * Math.sin(now * 0.018) : 1;
+  const curScore = st.score || 0;
+
+  // 超车成功提示：1.5s 内顶栏原位变青蓝流光底（不再在画面中央额外挂横幅）
+  const overtakeToast = UI.toast;
+  const toastAge = overtakeToast ? (now - overtakeToast.at) / 1000 : 99;
+  const showOvertake = toastAge >= 0 && toastAge <= 1.5;
+  if (UI.toast && toastAge > 1.5) UI.toast = null;
+
+  // 临门一脚钩子：距离下一只未解锁潮玩只差 1~5 分 → 顶栏优先金色闪烁
+  let nearUnlock = null;
+  for (const c of CHARACTER_ROSTER) {
+    if (c.unlockScore > 0 && !isUnlocked(c.id)) {
+      const d = c.unlockScore - curScore;
+      if (d >= 1 && d <= 5) { nearUnlock = { ch: c, d }; break; }
+    }
+  }
+
+  const barPulse = (almostThere || nearUnlock) ? 1 + 0.018 * Math.sin(now * 0.018) : 1;
+  const pulse = barPulse;
 
   const barW = 668, barH = 52, barX = (W - barW) / 2, barY = topY;
   ctx.save();
@@ -445,11 +493,24 @@ function drawHUD(now) {
   ctx.fillStyle = '#000000';
   ctx.fillStyle = bsg;
   rr(ctx, barX + 10, barY + barH - 8, barW - 20, 22, 11); ctx.fill();
-  ctx.fillStyle = almostThere ? 'rgba(255, 244, 214, 0.95)' : 'rgba(255, 250, 240, 0.88)';
-  rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
+  if (showOvertake) {
+    // 超车瞬间：顶栏青蓝流光底
+    ctx.fillStyle = '#000000';
+    const og = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    og.addColorStop(0, '#00E8D0'); og.addColorStop(0.55, '#38BDF8'); og.addColorStop(1, '#7C9BFF');
+    ctx.fillStyle = '#000000';
+    ctx.fillStyle = og;
+    rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
+  } else if (nearUnlock) {
+    ctx.fillStyle = 'rgba(255, 236, 179, 0.97)';
+    rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
+  } else {
+    ctx.fillStyle = almostThere ? 'rgba(255, 244, 214, 0.95)' : 'rgba(255, 250, 240, 0.88)';
+    rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
+  }
 
-  // 追赶进度内衬填充
-  if (ghost) {
+  // 追赶进度内衬填充（超车提示 / 临门一脚时让位于整条底色）
+  if (ghost && !showOvertake && !nearUnlock) {
     const span = Math.max(1, ghost.score - UI.prevGhostScore);
     const prog = Math.max(0, Math.min(1, ((st.score || 0) - UI.prevGhostScore) / span));
     if (prog > 0.02) {
@@ -461,16 +522,18 @@ function drawHUD(now) {
     }
   }
 
-  ctx.strokeStyle = almostThere ? '#FF8A3D' : 'rgba(255,255,255,0.88)';
-  ctx.lineWidth = almostThere ? 3 : 2;
+  ctx.strokeStyle = showOvertake ? 'rgba(255,255,255,0.95)' : nearUnlock ? '#FFB300' : almostThere ? '#FF8A3D' : 'rgba(255,255,255,0.88)';
+  ctx.lineWidth = (almostThere || nearUnlock) ? 3 : 2;
   rr(ctx, barX, barY, barW, barH, 26); ctx.stroke();
 
-  const ghostText = ghost
-    ? (almostThere ? `⚡ 再拿 ${diff} 分即刻超车【${ghost.name}】！` : `距超越【${ghost.name}】还差 ${diff} 分`)
-    : '★ 已登顶【全球实时榜首】！';
+  let ghostText;
+  if (showOvertake) ghostText = `★ ${overtakeToast.text}`;
+  else if (nearUnlock) ghostText = `🔥 再拿 ${nearUnlock.d} 分立即解锁新潮玩【${nearUnlock.ch.name}】！`;
+  else if (ghost) ghostText = almostThere ? `⚡ 再拿 ${diff} 分即刻超车【${ghost.name}】！` : `距超越【${ghost.name}】还差 ${diff} 分`;
+  else ghostText = '★ 已登顶【全球实时榜首】！';
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.font = '800 22px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
-  ctx.fillStyle = almostThere ? '#C83E1D' : '#5C2B29';
+  ctx.fillStyle = showOvertake ? '#FFFFFF' : nearUnlock ? '#8A4B00' : almostThere ? '#C83E1D' : '#5C2B29';
   ctx.fillText(ghostText, barX + 24, barY + barH / 2 + 1);
 
   // 右侧 BPM 节拍脉冲胶囊
@@ -603,15 +666,15 @@ function drawHUD(now) {
     ctx.restore();
   }
 
-  // ── 4) 花式跳绳高醒目实时操作预警条（修复此前 UI.modePreview 未绘制的问题！）
+  // ── 4) 花式跳绳高醒目实时操作预警条（仅非 Fever 时显示；上移至连击徽章下方 scoreY+104）
   const activeMode = st.ropeMode || UI.modePreview;
-  if (activeMode === 'double' || activeMode === 'feint') {
+  if (!st.isFever && (activeMode === 'double' || activeMode === 'feint')) {
     const isDouble = activeMode === 'double';
     const bannerText = isDouble
       ? '⚡ 金绳双摇：起跳滞空再点 1 下 (+3)'
       : '✦ 紫绳鬼步：头顶慢拍，稳住再跳 (+5)';
     const bPulse = 1 + 0.03 * Math.sin(now * 0.02);
-    const by = scoreY + (st.isFever ? 170 : 152);
+    const by = scoreY + 104;
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(bPulse, bPulse);
@@ -638,10 +701,12 @@ function drawHUD(now) {
     SHIELD:  '#38BDF8',
     FEVER:   '#00F5D4',
   };
-  const popBaseY = scoreY + 102;
+  // 判定大飘字：移到主角脚底靶心正下方（y ≈ 937），不再糊在腾空角色脸上；教学慢动作期间隐藏防重叠
+  const popBaseY = GAME_CONFIG.anchors.groundY + 72;
+  if (engine.tutorialSlowActive) { UI.popups.length = 0; }
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  for (let i = UI.popups.length - 1; i >= 0; i--) {
+  for (let i = UI.popups.length - 1; i >= 0 && !engine.tutorialSlowActive; i--) {
     const pp = UI.popups[i];
     const age = (now - pp.at) / 1000;
     if (age > 0.85) { UI.popups.splice(i, 1); continue; }
@@ -660,42 +725,6 @@ function drawHUD(now) {
   }
   ctx.restore();
 
-  drawOvertakeToast(now);
-}
-
-function drawOvertakeToast(now) {
-  const toast = UI.toast;
-  if (!toast) return;
-  const age = (now - toast.at) / 1000;
-  if (age > 1.9) { UI.toast = null; return; }
-  const enter = Math.min(1, age / 0.16);
-  const fade = age < 1.5 ? 1 : Math.max(0, (1.9 - age) / 0.4);
-  const y = safeTop + 422 - (1 - enter) * 18;
-  const scale = 0.85 + 0.15 * enter;
-
-  ctx.save();
-  ctx.globalAlpha = fade;
-  ctx.translate(W / 2, y);
-  ctx.scale(scale, scale);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '900 23px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
-  const w = ctx.measureText(toast.text).width + 52;
-  const g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
-  g.addColorStop(0, '#00F5D4');
-  g.addColorStop(1, '#38BDF8');
-  // 发光外圈（多层半透明描边，避免 shadowBlur）
-  ctx.strokeStyle = 'rgba(0, 245, 212, 0.28)'; ctx.lineWidth = 8;
-  rr(ctx, -w / 2, -23, w, 46, 23); ctx.stroke();
-  ctx.strokeStyle = 'rgba(0, 245, 212, 0.42)'; ctx.lineWidth = 4;
-  rr(ctx, -w / 2, -23, w, 46, 23); ctx.stroke();
-  ctx.fillStyle = '#000000';
-  ctx.fillStyle = g;
-  rr(ctx, -w / 2, -23, w, 46, 23); ctx.fill();
-  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5;
-  rr(ctx, -w / 2, -23, w, 46, 23); ctx.stroke();
-  ctx.fillStyle = '#061A23';
-  ctx.fillText(toast.text, 0, 1);
-  ctx.restore();
 }
 
 // ───────────────────────── 结算战报（含“差几分超车”不甘心重开钩子） ─────────────────────────
@@ -836,9 +865,17 @@ function drawGameOver(now) {
 }
 
 // ───────────────────────── 高分战报海报（纯 Canvas 全屏 9:16，合规荣誉展示） ─────────────────────────
-function posterRankInfo(score) {
-  if (score >= 100) return { name: '全球神速传说', color: '#FFD166', bg: 'rgba(90,58,6,0.78)' };
-  if (score >= 50)  return { name: '幻影双摇绳王', color: '#C77DFF', bg: 'rgba(46,20,80,0.78)' };
+function posterRankInfo(score, skinKey) {
+  const SKIN_RANK = {
+    scallion: '葱省幻影绳王',
+    ramen: '拉面甩绳宗师',
+    laser: '赛博光剑绳王',
+    cable: '闪充神速快脚',
+    classic: '幻影双摇绳王',
+  };
+  const skinName = SKIN_RANK[skinKey] || SKIN_RANK.classic;
+  if (score >= 100) return { name: '全球传说·' + skinName, color: '#FFD166', bg: 'rgba(90,58,6,0.78)' };
+  if (score >= 50)  return { name: skinName, color: '#C77DFF', bg: 'rgba(46,20,80,0.78)' };
   if (score >= 20)  return { name: '卡点节奏达人', color: '#00F5D4', bg: 'rgba(0,60,55,0.78)' };
   return { name: '街头跳绳萌新', color: '#FFE4B5', bg: 'rgba(70,40,20,0.78)' };
 }
@@ -968,7 +1005,7 @@ function drawPoster(now) {
   ctx.restore();
 
   // 荣誉段位印章
-  const rank = posterRankInfo(score);
+  const rank = posterRankInfo(score, (engine.getSnapshot ? engine.getSnapshot().skinKey : null));
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
@@ -1055,7 +1092,7 @@ function drawPoster(now) {
   const sp = engine.assets.sprites;
   const s = sp[`${heroId}_idle`];
   const scale = A.heroScale * 1.13;
-  const heroY = A.groundY + 62;
+  const heroY = A.groundY + 78;
   engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
   if (s && s.img) {
     const fw = 384, fh = 384;
@@ -1070,7 +1107,7 @@ function drawPoster(now) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '800 23px "PingFang SC",system-ui,sans-serif';
   const cw2 = ctx.measureText(capText).width + 56;
-  const capY = heroY + 22;
+  const capY = heroY + 20;
   ctx.fillStyle = 'rgba(12,18,34,0.82)';
   rr(ctx, cx - cw2 / 2, capY - 25, cw2, 50, 25); ctx.fill();
   ctx.strokeStyle = 'rgba(0,245,212,0.85)'; ctx.lineWidth = 2.5;
@@ -1281,6 +1318,9 @@ function handleTapPoint(p) {
     exitPoster();
     return;
   }
+
+  // 局内左上角音量开关（热区 88x88）
+  if (hit(UI.hit.audioToggle)) { audio.setMuted(!audio.muted); return; }
 
   audio.unlock();
   engine.onTap(p.x, p.y);
