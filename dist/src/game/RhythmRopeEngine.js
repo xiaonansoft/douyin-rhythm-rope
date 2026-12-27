@@ -36,13 +36,13 @@ export const GAME_CONFIG = {
   },
   bpmCurve: [
     [0, 76],
-    [6, 84],
-    [15, 94],
-    [28, 106],
-    [45, 118],
-    [62, 100],          // 波浪喘息段
-    [80, 128],
-    [110, 142],
+    [5, 84],
+    [12, 94],
+    [22, 106],
+    [35, 118],
+    [48, 100],          // 波浪喘息段
+    [62, 128],
+    [85, 142],
   ],
   feverTargetEnergy: 10, // 约 7 次 Perfect 即可进首波 Fever，新手也能很快体验高潮
   feverDurationSec: 10,
@@ -51,8 +51,8 @@ export const GAME_CONFIG = {
 export const CHARACTER_ROSTER = [
   { id: 'girl',  name: '元气少女·小汐', unlockScore: 0,  theme: '#FF7EB3' },
   { id: 'boy',   name: '滑板少年·阿燃', unlockScore: 0,  theme: '#3A86FF' },
-  { id: 'panda', name: '国潮少女·桃桃', unlockScore: 30, theme: '#2EC4B6' },
-  { id: 'duck',  name: '酷盖潮鸭·嘎嘎', unlockScore: 60, theme: '#FF9F1C' },
+  { id: 'panda', name: '国潮少女·桃桃', unlockScore: 35, theme: '#2EC4B6' },
+  { id: 'duck',  name: '酷盖潮鸭·嘎嘎', unlockScore: 75, theme: '#FF9F1C' },
 ];
 export const CHARACTERS = CHARACTER_ROSTER;
 
@@ -292,6 +292,16 @@ export class RhythmRopeEngine {
     this.tutorialSlowTime = 0;
     this.starterShieldAvailable = true;
 
+    // 过绳圈数（BPM 曲线按它查表，狂点加分不增加 paceClears）
+    this.paceClears = 0;
+    // Fever 2.0：全自动连跳 + 狂点解压
+    this.feverTapCount = 0;
+    this.feverAutoJumpCount = 0;
+    this.frenzyPopTimer = 0;
+    this._feverTapAt = 0;
+    this._feverVibeAt = 0;
+    this.postFeverGraceRopes = 0;
+
     this.ropeMode = 'normal';
     this.ropeHistory = [];
 
@@ -372,6 +382,11 @@ export class RhythmRopeEngine {
       isFever: this.isFever,
       feverShieldAvailable: this.feverShieldAvailable,
       starterShieldAvailable: this.starterShieldAvailable,
+      paceClears: this.paceClears,
+      feverTapCount: this.feverTapCount,
+      feverAutoJumpCount: this.feverAutoJumpCount,
+      feverLeftSec: this.feverLeftSec,
+      postFeverGraceRopes: this.postFeverGraceRopes,
       warmup: this.warmupTimer > 0,
       warmupTimer: this.warmupTimer,
       tutorialSlow: this.tutorialSlowActive,
@@ -381,12 +396,46 @@ export class RhythmRopeEngine {
     };
   }
 
-  getTargetBPM(score) {
+  getTargetBPM(clears) {
+    // 按实际过绳圈数 paceClears 查表（狂点加分不会把 BPM 推飞）
     let target = GAME_CONFIG.bpmCurve[0][1];
     for (const [threshold, bpm] of GAME_CONFIG.bpmCurve) {
-      if (score >= threshold) target = bpm;
+      if (clears >= threshold) target = bpm;
     }
     return target;
+  }
+
+  /** 在指定坐标飘出暴击字（Fever 指尖烟花用） */
+  spawnFloatingScoreAt(text, x, y, color = '#FFF3C4', scale = 1.0) {
+    this.floatingScores.push({
+      text, x, y, vy: -115, color, scale, life: 0.70, maxLife: 0.70,
+    });
+  }
+
+  /** Fever 狂点指尖烟花：10 颗彩色星芒/礼花 + 扩散小光环 */
+  spawnFrenzyBurst(x, y) {
+    const palette = ['#FF5E7E', '#FFD166', '#00F5D4', '#38BDF8', '#C77DFF', '#FF9F5C'];
+    for (let i = 0; i < 10; i++) {
+      const ang = (Math.random() - 0.5) * Math.PI * 2;
+      const speed = 120 + Math.random() * 260;
+      this.particles.push({
+        kind: i % 2 === 0 ? 'star' : 'confetti',
+        x, y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed - 40,
+        gravity: 420,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 12,
+        life: 0.34 + Math.random() * 0.18,
+        maxLife: 0.52,
+        size: 2.6 + Math.random() * 2.4,
+        color: palette[i % palette.length],
+      });
+    }
+    this.shockwaves.push({
+      x, y, rx: 10, maxRx: 54, lineWidth: 2.6,
+      color: 'rgba(255,255,255,0.9)', life: 0.26, maxLife: 0.26,
+    });
   }
 
   /** 爆发星芒 / 火花粒子 */
@@ -494,9 +543,36 @@ export class RhythmRopeEngine {
     this.spawnShockwave(this.isFever ? '#00F5D4' : 'rgba(255,255,255,0.75)', 125, 3.5);
   }
 
-  /** 玩家点击屏幕 / 按空格 */
-  onTap() {
+  /** 玩家点击屏幕 / 按空格（tapX/tapY 为 750x1334 逻辑坐标，Fever 狂点烟花用） */
+  onTap(tapX, tapY) {
     if (!this.running) return;
+
+    // 0. Fever 2.0 狂点解压：暴走期任意位置点击（不受 isAirborne 限制，80ms 最小间隔防多指误触爆栈）
+    if (this.isFever) {
+      const busy = (typeof performance !== 'undefined' && performance.now)
+        ? performance.now()
+        : Date.now();
+      if (this._feverVibeAt > 0 && (busy - this._feverVibeAt) < 80) return;
+      this._feverVibeAt = busy;
+      this.feverTapCount += 1;
+      this.combo += 1;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+      this.score += 1;
+      this.frenzyPopTimer = 0.14;
+      this.cameraZoom = Math.max(this.cameraZoom, 1.016);
+      const fx = Number.isFinite(tapX) ? tapX : (GAME_CONFIG.anchors.heroX + 90);
+      const fy = Number.isFinite(tapY) ? tapY : (GAME_CONFIG.anchors.groundY - 220);
+      this.spawnFrenzyBurst(fx, fy);
+      this.spawnFloatingScoreAt('+1', fx + 26, fy - 34, '#FFF3C4', 1.1);
+      this.callbacks.onJudge?.({ tag: 'FRENZY', delta: 1, score: this.score, combo: this.combo, bpm: Math.round(this.bpm), isFever: true, x: fx, y: fy });
+      // 短震动按 110ms 节流，高频连点震感清脆不糊
+      if (this._feverTapAt === 0 || (busy - this._feverTapAt) >= 110) {
+        this._feverTapAt = busy;
+        this.callbacks.onFeverVibe?.();
+      }
+      this.callbacks.onStateChange?.(this.getSnapshot());
+      return; // Fever 期间不做普通起跳判定，连跳交给自动托底
+    }
 
     // 1. 滞空二连点：金绳极速双摇 (+3 / Fever +6)
     if (this.isAirborne && this.ropeMode === 'double' && !this.doubleTappedInAir) {
@@ -567,6 +643,7 @@ export class RhythmRopeEngine {
   handleSuccess(grade) {
     this.combo += 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.paceClears += 1;
 
     const isFeint = this.ropeMode === 'feint';
     const baseAdd = isFeint ? 5 : 1;
@@ -609,7 +686,7 @@ export class RhythmRopeEngine {
 
   addScore(points, tag) {
     this.score += points;
-    this.bpm += (this.getTargetBPM(this.score) - this.bpm) * 0.18;
+    this.bpm += (this.getTargetBPM(this.paceClears) - this.bpm) * 0.18;
     this.callbacks.onJudge?.({
       tag,
       delta: points,
@@ -701,6 +778,7 @@ export class RhythmRopeEngine {
     this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
 
     if (this.landingSquashTimer > 0) this.landingSquashTimer = Math.max(0, this.landingSquashTimer - dt);
+    if (this.frenzyPopTimer > 0) this.frenzyPopTimer = Math.max(0, this.frenzyPopTimer - dt);
     if (this.doubleSpinTimer > 0) this.doubleSpinTimer = Math.max(0, this.doubleSpinTimer - dt);
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -741,8 +819,15 @@ export class RhythmRopeEngine {
     if (this.isFever) {
       this.feverLeftSec -= dt;
       if (this.feverLeftSec <= 0) {
+        // 出 Fever 软着陆：相位回到 0.02 并给 1 圈“余韵护体”，防止惯性连点早跳/漏跳被判死
         this.isFever = false;
         this.feverEnergy = 0;
+        this.phase = 0.02;
+        this.prevPhase = 0.02;
+        this.roundJudged = false;
+        this.whooshPlayedThisRound = false;
+        this.slapPlayedThisRound = false;
+        this.postFeverGraceRopes = 1;
         this.callbacks.onFeverChange?.(false);
       }
     }
@@ -760,6 +845,7 @@ export class RhythmRopeEngine {
     if (this.ropeMode === 'feint' && this.phase > 0.12 && this.phase < 0.33) {
       speedMult = 0.40;
     }
+    if (this.isFever) speedMult *= 1.22; // Fever 2.0：彩虹刀光全速旋转
 
     // 2.1 前 2 跳智能子弹时间托底：新手在 0.40~0.50 还没起跳 → 0.18x 慢动作，最长 1.0s
     if (this.score < 2 && !this.roundJudged && !this.isAirborne && this.phase >= 0.40 && this.phase <= 0.50) {
@@ -804,9 +890,50 @@ export class RhythmRopeEngine {
       this.handleSuccess('GREAT');
     }
 
-    // 2.6 Fever 金身自动托底：暴走期玩家没点，绳子到 0.48 时引擎自动起跳安全过绳（GREAT +2，不暴毙断流）
-    if (this.isFever && !this.roundJudged && !this.isAirborne && this.phase >= 0.48 && this.phase < 0.50) {
-      this.onTap();
+    // 2.6 Fever 2.0 自动连跳：绳子到 0.42 且本圈未判 → 引擎自动高跳；每第 3 跳播 'double' 360° 炫技 + 金色音爆环
+    if (this.isFever && !this.roundJudged && this.phase >= 0.42) {
+      if (this.isAirborne) {
+        // 已起跳但本圈还没判（例如起跳点早于 0.42）：到 0.42 直接判本圈 ++
+        if (!this.roundJudged) {
+          this.roundJudged = true;
+          this.feverAutoJumpCount += 1;
+          this.handleSuccess('GREAT');
+        }
+      } else {
+        this.feverAutoJumpCount += 1;
+        const fancy = (this.feverAutoJumpCount % 3 === 0);
+        this.isAirborne = true;
+        this.doubleTappedInAir = false;
+        this.doubleSpinTimer = fancy ? 0.30 : 0;
+        this.landingSquashTimer = 0;
+        this.jumpDuration = Math.max(0.22, Math.min(0.42, (60 / this.bpm) * 0.58));
+        this.jumpTimer = 0;
+        this.heroSprite.play(fancy ? 'double' : 'jump', true);
+        if (fancy) {
+          this.triggerJuice({ shake: 10, zoom: 1.030, flashColor: '#FFD166', flashAlpha: 0.16 });
+          this.spawnShockwave('#FFD166', 230, 7);
+        }
+        this.roundJudged = true;
+        this.handleSuccess('GREAT');
+      }
+    }
+
+    // 2.6.5 出 Fever 后第 1 圈的余韵护体：惯性连点早跳或漏跳都自动安全跃过，不判绊倒
+    if (!this.isFever && this.postFeverGraceRopes > 0 && !this.roundJudged) {
+      const beatSecG = 60 / this.bpm;
+      const earlyPhase = 0.5 - ((GAME_CONFIG.judge.greatMs + GAME_CONFIG.judge.forgivenessMs + 40) / 1000) / beatSecG;
+      if (!this.isAirborne && this.phase >= earlyPhase) {
+        // 漏跳到安全线：自动起跳兜底
+        this.isAirborne = true;
+        this.jumpTimer = 0;
+        this.jumpDuration = Math.max(0.22, Math.min(0.42, beatSecG * 0.58));
+        this.heroSprite.play('jump', true);
+      }
+      if (this.isAirborne && (this.phase >= 0.48 || this.prevPhase < 0.5 && this.phase >= 0.48)) {
+        this.postFeverGraceRopes -= 1;
+        this.roundJudged = true;
+        this.handleSuccess('GREAT');
+      }
     }
 
     // 错过底部判定区 -> 绊倒或护盾救回
@@ -1162,6 +1289,13 @@ export class RhythmRopeEngine {
       const beat = Math.sin(this.phase * Math.PI * 2);
       sx = 1 + 0.018 * beat;
       sy = 1 - 0.018 * beat;
+    }
+    if (this.frenzyPopTimer > 0) {
+      // Fever 狂点欢呼 Q 弹脉冲
+      const k = this.frenzyPopTimer / 0.14;
+      const pop = Math.sin(k * Math.PI);
+      sx *= 1 + 0.10 * pop;
+      sy *= 1 + 0.08 * pop;
     }
     return { sx, sy, tilt };
   }

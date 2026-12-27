@@ -29,15 +29,15 @@ let safeTop = 0;
 
 const GLOBAL_GHOSTS = [
   { name: '东京·Kenji',   score: 5,   rankPct: '前 75%' },
-  { name: '首尔·Mina',    score: 12,  rankPct: '前 58%' },
-  { name: '成都·阿杰',    score: 22,  rankPct: '前 42%' },
-  { name: '巴黎·Lucas',   score: 35,  rankPct: '前 28%' },
-  { name: '纽约·Chloe',   score: 52,  rankPct: '前 18%' },
-  { name: '上海·电音手',  score: 70,  rankPct: '前 10%' },
-  { name: '伦敦·Oliver',  score: 92,  rankPct: '前 5%' },
-  { name: '台北·闪电脚',  score: 118, rankPct: '前 2%' },
-  { name: '柏林·Max',     score: 150, rankPct: '前 0.5%' },
-  { name: '全球榜首·神速', score: 220, rankPct: '全球第 1' },
+  { name: '首尔·Mina',    score: 14,  rankPct: '前 58%' },
+  { name: '成都·阿杰',    score: 28,  rankPct: '前 42%' },
+  { name: '巴黎·Lucas',   score: 48,  rankPct: '前 28%' },
+  { name: '纽约·Chloe',   score: 72,  rankPct: '前 18%' },
+  { name: '上海·电音手',  score: 100, rankPct: '前 10%' },
+  { name: '伦敦·Oliver',  score: 135, rankPct: '前 5%' },
+  { name: '台北·闪电脚',  score: 175, rankPct: '前 2%' },
+  { name: '柏林·Max',     score: 225, rankPct: '前 0.5%' },
+  { name: '全球榜首·神速', score: 300, rankPct: '全球第 1' },
 ];
 
 const UI = {
@@ -62,6 +62,7 @@ const UI = {
 
 const engine = new RhythmRopeEngine(canvas, {
   onUpbeat: (info) => audio.playUpbeatGroove(info),
+  onFeverVibe: () => { store.vibrateShort(); },
   onBeatCue: (info) => audio.playBeatCue(info),
   onFloorSlap: (info) => audio.playFloorSlap(info),
   onModePreview: (mode) => { UI.modePreview = mode; },
@@ -89,8 +90,9 @@ const engine = new RhythmRopeEngine(canvas, {
       DOUBLE:  `金绳双摇 +${ev.delta || 3}`,
       FEINT:   `鬼步神接 +${ev.delta || 5}`,
       SHIELD:  '音浪护盾救场!',
+      FRENZY:  '狂点免费体验 +1',
     };
-    if (labelMap[ev.tag]) {
+    if (labelMap[ev.tag] && ev.tag !== 'FRENZY') {
       UI.popups.push({ text: labelMap[ev.tag], tag: ev.tag, at: now });
     }
 
@@ -363,7 +365,7 @@ function drawShowcase(now) {
     }
     ctx.restore();
     UI.hit.play = { x: cx - btnW / 2 - 16, y: cy - btnH / 2 - 10, w: btnW + 32, h: btnH + 36 };
-  } else {
+  } else if (isFeedPreview && UI.scene === 'showcase') {
     UI.hit.play = { x: 0, y: 0, w: W, h: H };
   }
 }
@@ -560,6 +562,35 @@ function drawHUD(now) {
     ctx.restore();
   }
 
+  // ── 3.6) Fever 2.0 狂欢横幅（连击徽章下方实时展示狂点连击数 + 倒计时）
+  if (st.isFever) {
+    const tapCount = st.feverTapCount || 0;
+    const leftSec = Math.max(0, st.feverLeftSec || 0);
+    const showCountdown = leftSec <= 2.0;
+    const bannerText = showCountdown
+      ? `⏳ 暴走倒计时 ${Math.ceil(leftSec)}s · 准备接拍`
+      : `⚡ 自动暴走中 · 连击狂欢 +${tapCount} ⚡`;
+    const tapPop = tapCount > 0 ? 1 + 0.05 * Math.sin(Math.min(1, tapCount / 12) * Math.PI) : 1;
+    const bPulse = 1 + 0.028 * Math.sin(now * 0.02);
+    const by = scoreY + 118;
+    ctx.save();
+    ctx.translate(cx, by);
+    ctx.scale(bPulse * tapPop, bPulse * tapPop);
+    ctx.font = '900 24px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+    const bw = ctx.measureText(bannerText).width + 54;
+    const bg = ctx.createLinearGradient(-bw / 2, 0, bw / 2, 0);
+    bg.addColorStop(0, '#00F5D4'); bg.addColorStop(1, '#C77DFF');
+    ctx.fillStyle = '#000000';
+    ctx.fillStyle = bg;
+    rr(ctx, -bw / 2, -22, bw, 44, 22); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 2.5;
+    rr(ctx, -bw / 2, -22, bw, 44, 22); ctx.stroke();
+    ctx.fillStyle = '#08202a';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(bannerText, 0, 1);
+    ctx.restore();
+  }
+
   // ── 4) 花式跳绳高醒目实时操作预警条（修复此前 UI.modePreview 未绘制的问题！）
   const activeMode = st.ropeMode || UI.modePreview;
   if (activeMode === 'double' || activeMode === 'feint') {
@@ -568,7 +599,7 @@ function drawHUD(now) {
       ? '⚡ 金绳双摇：起跳滞空再点 1 下 (+3)'
       : '✦ 紫绳鬼步：头顶慢拍，稳住再跳 (+5)';
     const bPulse = 1 + 0.03 * Math.sin(now * 0.02);
-    const by = scoreY + 152;
+    const by = scoreY + (st.isFever ? 170 : 152);
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(bPulse, bPulse);
@@ -841,7 +872,7 @@ let lastTapAt = 0;
 function handleTapPoint(p) {
   if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
   const now = performance.now();
-  if (now - lastTapAt < 45) return;
+  if (now - lastTapAt < 25) return; // 25ms 去重：支持双指/高频连点
   lastTapAt = now;
 
   const hit = hitTest(p);
@@ -850,7 +881,7 @@ function handleTapPoint(p) {
     // 前 2 跳教学慢动作提示「点击屏幕起跳！」期间：点击整屏任意位置 = 立即起跳
     if (engine.running && engine.tutorialSlowActive) {
       audio.unlock();
-      engine.onTap();
+      engine.onTap(p.x, p.y);
       return;
     }
     if (engine.running && engine.warmupTimer > 0) {
@@ -873,28 +904,18 @@ function handleTapPoint(p) {
     return;
   }
 
-  // 开局预备缓冲 / 教学慢动作阶段：点击屏幕 = 立即起跳（由 engine.onTap 内部恢复 1.0x 原速并判 PERFECT）
   audio.unlock();
-  engine.onTap();
+  engine.onTap(p.x, p.y);
 }
 
-function onPointerDown(ev) {
-  if (ev && ev.cancelable) ev.preventDefault();
-  handleTapPoint(toLogical(ev));
-}
-
-if (window.PointerEvent) {
-  canvas.addEventListener('pointerdown', onPointerDown);
-} else {
-  canvas.addEventListener('touchstart', onPointerDown, { passive: false });
-  canvas.addEventListener('mousedown', onPointerDown);
-}
-
+// 输入源统一：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
+// 不再在 canvas 上重复绑定 pointerdown/touchstart/mousedown（避免双事件竞争与 TouchEvent clientX NaN）。
+// 键盘 Space/ArrowUp 仅保留供本地浏览器调试。
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'ArrowUp') {
     e.preventDefault();
     if (UI.scene === 'showcase') startNewRun();
-    else if (UI.scene === 'playing') { audio.unlock(); engine.onTap(); }
+    else if (UI.scene === 'playing') { audio.unlock(); engine.onTap(W / 2, H * 0.55); }
     else if (UI.scene === 'gameover') startNewRun();
   }
 });
