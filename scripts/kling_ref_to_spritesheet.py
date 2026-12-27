@@ -16,17 +16,17 @@ RAW = os.path.join(P, "assets", "raw_kling")
 OUT = os.path.join(P, "assets", "sprites")
 
 def cutout(bgr):
-    """绿幕 -> RGBA（HSV 抠像 + 边缘收缩 + 去溢色）"""
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    mask = cv2.inRange(hsv, (35, 45, 45), (85, 255, 255))
-    k = np.ones((5, 5), np.uint8)
-    mask = cv2.dilate(mask, k, 1)          # 向外扩 1~2px 清绿边
-    mask = cv2.GaussianBlur(mask, (5, 5), 0)
-    alpha = 255 - mask
-    b, g, r = cv2.split(bgr)
-    rb = np.maximum(r, b)
-    g2 = np.where((g > rb) & (alpha < 250), rb, g)  # edge despill
-    return cv2.merge([b, g2, r, alpha])  # BGRA
+    """绿幕 -> BGRA：复用 kling_to_spritesheet v2 的两步法（防深色衣物穿孔）"""
+    try:
+        from kling_to_spritesheet import remove_green_screen
+    except Exception:
+        import importlib.util, os as _os
+        spec = importlib.util.spec_from_file_location(
+            "kts2", _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "kling_to_spritesheet.py"))
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        remove_green_screen = mod.remove_green_screen
+    rgba = remove_green_screen(bgr)  # BGRA
+    return rgba
 
 def bbox_union(frames, thr=24):
     mnx, mny, mxx, mxy = 10**9, 10**9, 0, 0
@@ -119,24 +119,24 @@ def main():
     shiba = cutout(cv2.imread(os.path.join(RAW, "turner_left_ref.png"))[:, :, :3])
 
     # hero_idle 8帧：沿节拍做轻微下蹲律动（脚底不动）
-    make_sheet(hero, "hero_idle", 8, 512, lambda i, n, p: (1 + 0.02*np.sin(p), 1 - 0.04*(0.5 - 0.5*np.cos(p*2)), 0.0, 0.0, 0.0))
+    make_sheet(hero, "hero_idle", 8, 384, lambda i, n, p: (1 + 0.02*np.sin(p), 1 - 0.04*(0.5 - 0.5*np.cos(p*2)), 0.0, 0.0, 0.0))
     # hero_jump 6帧：原地收腿（整体抬升 + 轻度上缩）
-    make_sheet(hero, "hero_jump", 6, 512, lambda i, n, p: (0.97, 0.95 + 0.02*np.cos(p), 0.0, 0.0, -18*np.sin(p*0.5)))
+    make_sheet(hero, "hero_jump", 6, 384, lambda i, n, p: (0.97, 0.95 + 0.02*np.cos(p), 0.0, 0.0, -18*np.sin(p*0.5)))
     # hero_double 8帧：凌空转体（左右扭转）
-    make_sheet(hero, "hero_double", 8, 512, lambda i, n, p: (0.96 + 0.03*np.cos(p), 0.97, 7*np.sin(p), 0.0, -10.0))
+    make_sheet(hero, "hero_double", 8, 384, lambda i, n, p: (0.96 + 0.03*np.cos(p), 0.97, 7*np.sin(p), 0.0, -10.0))
     # hero_trip 6帧：前倾踉跄（前 3 帧倾斜增加，后 3 帧保持）
     def trip(i, n, p):
         q = min(1.0, i / (n - 1) / 0.55)
         return (1.0, 1 - 0.14*q, -16*q, 0.0, 0.0)
-    make_sheet(hero, "hero_trip", 6, 512, trip)
+    make_sheet(hero, "hero_trip", 6, 384, trip)
     # turner_left 8帧：摇绳手臂小幅起伏（整体轻微上下弹动）
-    make_sheet(shiba, "turner_left", 8, 512, lambda i, n, p: (1.0, 1 + 0.018*np.sin(p*2), 0.0, 0.0, 0.0))
+    make_sheet(shiba, "turner_left", 8, 384, lambda i, n, p: (1.0, 1 + 0.018*np.sin(p*2), 0.0, 0.0, 0.0))
     # turner_right：水平镜像
     def mir(i, n, p):
         return (1.0, 1 + 0.018*np.sin(p*2), 0.0, 0.0, 0.0)
     # 镜像 shiba（左右翻转）
     mirrored = cv2.flip(shiba, 1)
-    make_sheet(mirrored, "turner_right", 8, 512, mir)
+    make_sheet(mirrored, "turner_right", 8, 384, mir)
 
 if __name__ == "__main__":
     main()

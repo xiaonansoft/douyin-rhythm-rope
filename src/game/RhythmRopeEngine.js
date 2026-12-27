@@ -17,14 +17,13 @@ export const GAME_CONFIG = {
   designHeight: 1334,
   // 场景锚点（替换可灵美术图后，开启调试模式按实际情况微调即可）
   anchors: {
-    groundY: 930,          // 主角脚底落点（舞台圆盘中心）
+    // 文档 §5.3：主角渲染高度约 260px、左右摇绳配角约 225px；主角 Y=960、配角 Y=945
+    groundY: 960,          // 主角脚底落点（舞台圆盘中心）
     heroX: 375,
-    heroScale: 0.84,       // 512 帧图集缩放
-    turnerScale: 0.66,
-    // 手心锚点：柴犬图集(512帧, 缩放0.66)伸出的前爪在帧内约 (376,247) → 相对脚底锚点
-    // dx=(376-256)*0.66≈79, dy=(501-247)*0.66≈168（向上）
-    turnerLeft:  { x: 150, y: 998, handOffsetX: 80,  handOffsetY: -170 },
-    turnerRight: { x: 600, y: 998, handOffsetX: -80, handOffsetY: -170 },
+    heroScale: 0.68,       // 384 帧图集缩放 → 可见高度约 260px
+    turnerScale: 0.63,     // 360 帧图集缩放 → 可见高度约 225px
+    turnerLeft:  { x: 118, y: 945, handOffsetX: 53,  handOffsetY: -113 },
+    turnerRight: { x: 632, y: 945, handOffsetX: -53, handOffsetY: -113 },
   },
   // 判定毫秒窗口
   judge: {
@@ -46,21 +45,53 @@ export const GAME_CONFIG = {
   feverDurationSec: 10,
 };
 
+// 可选主角列表（策划案 §二.2）；每名角色 4 套动作：idle / jump / double / trip
+export const CHARACTERS = [
+  { id: 'girl',  name: '元气少女 · 小汐', unlockScore: 0,  tagline: '双马尾 · 蜜桃粉棒球服' },
+  { id: 'boy',   name: '滑板少年 · 阿燃', unlockScore: 0,  tagline: '反戴帽 · 克莱因蓝卫衣' },
+  { id: 'panda', name: '国潮少女 · 桃桃', unlockScore: 30, tagline: '熊猫发饰 · 薄荷绿短袄' },
+  { id: 'duck',  name: '酷盖潮鸭 · 嘎嘎', unlockScore: 60, tagline: '墨镜金链 · 红色篮球背心' },
+];
+
+// 角色动作：源图集命名 <char>_<action>；兼容旧占位 hero_*（girl 默认回退到 hero_*）
+const ACTION_KEYS = ['idle', 'jump', 'double', 'trip'];
+const ACTION_CFG = {
+  idle:   { frames: 8, fps: 12, loop: true },
+  jump:   { frames: 6, fps: 16, loop: false },
+  double: { frames: 8, fps: 22, loop: false },
+  trip:   { frames: 6, fps: 14, loop: false },
+};
+
+export function buildSpriteManifest() {
+  const sprites = {};
+  for (const ch of CHARACTERS) {
+    for (const act of ACTION_KEYS) {
+      const cfg = ACTION_CFG[act];
+      // 统一 <id>_<act>（girl_idle.png 等）；加载不到时 SpritePlayer 自动回退 hero_* 旧占位
+      sprites[`${ch.id}_${act}`] = {
+        url: `assets/sprites/${ch.id}_${act}.png`,
+        frames: cfg.frames, fw: 384, fh: 384, fps: cfg.fps, loop: cfg.loop,
+      };
+    }
+  }
+  // 摇绳配角（柴犬 / 三花猫）
+  sprites.turnerLeft  = { url: 'assets/sprites/turner_left.png',  frames: 8, fw: 360, fh: 360, fps: 12, loop: true };
+  sprites.turnerRight = { url: 'assets/sprites/turner_right.png', frames: 8, fw: 360, fh: 360, fps: 12, loop: true };
+  return sprites;
+}
+
 export const ASSET_MANIFEST = {
   images: {
+    // 一体式舞台图（优先）：全屏绘制，彻底消除 sky/ground 水平拼接断层
+    bgStage: 'assets/bg/stage_normal.png',
+    bgStageFever: 'assets/bg/stage_fever.png',
+    // 旧分层素材（仅在没有一体式舞台图时回退使用）
     bgSky: 'assets/bg/sky.png',
     bgMid: 'assets/bg/midground.png',
     bgGround: 'assets/bg/ground.png',
     bgFeverSky: 'assets/bg/fever_sky.png',
   },
-  sprites: {
-    heroIdle:    { url: 'assets/sprites/hero_idle.png',    frames: 8, fw: 512, fh: 512, fps: 12, loop: true },
-    heroJump:    { url: 'assets/sprites/hero_jump.png',    frames: 6, fw: 512, fh: 512, fps: 16, loop: false },
-    heroDouble:  { url: 'assets/sprites/hero_double.png',  frames: 8, fw: 512, fh: 512, fps: 22, loop: false },
-    heroTrip:    { url: 'assets/sprites/hero_trip.png',    frames: 6, fw: 512, fh: 512, fps: 14, loop: false },
-    turnerLeft:  { url: 'assets/sprites/turner_left.png',  frames: 8, fw: 512, fh: 512, fps: 12, loop: true },
-    turnerRight: { url: 'assets/sprites/turner_right.png', frames: 8, fw: 512, fh: 512, fps: 12, loop: true },
-  },
+  sprites: buildSpriteManifest(),
 };
 
 export class AssetLoader {
@@ -102,17 +133,48 @@ export class AssetLoader {
 }
 
 export class SpritePlayer {
-  constructor(assets) {
+  constructor(assets, prefix = 'girl') {
     this.assets = assets;
-    this.currentKey = 'heroIdle';
+    this.prefix = prefix;         // 角色 id：girl / boy / panda / duck
+    this.currentAction = 'idle';
     this.time = 0;
   }
 
-  play(key, reset = false) {
-    if (this.currentKey !== key || reset) {
-      this.currentKey = key;
+  /** 设置角色（切人） */
+  setCharacter(prefix) {
+    if (!prefix || prefix === this.prefix) return;
+    this.prefix = prefix;
+    this.time = 0;
+  }
+
+  play(actionOrKey, reset = false) {
+    // 兼容两种调用：play('heroIdle') 旧式 / play('idle') 新式
+    let action = actionOrKey;
+    if (/^(hero|girl|boy|panda|duck)_?(Idle|Jump|Double|Trip)$/.test(actionOrKey)) {
+      action = actionOrKey.replace(/^(hero|girl|boy|panda|duck)_?(Idle|Jump|Double|Trip)$/, '$2').toLowerCase();
+    }
+    if (action === 'heroIdle' || action === 'heroJump' || action === 'heroDouble' || action === 'heroTrip') {
+      action = action.replace('hero', '').toLowerCase();
+    }
+    if (this.currentAction !== action || reset) {
+      this.currentAction = action;
       this.time = 0;
     }
+  }
+
+  get currentKey() {
+    // 主角：<char>_<action>；配角（turnerLeft / turnerRight）：直接作为 key
+    if (this.currentAction === 'turnerLeft' || this.currentAction === 'turnerRight') return this.currentAction;
+    return `${this.prefix}_${this.currentAction}`;
+  }
+
+  /** 当前 sprite 资源（找不到时回退 hero_* 兼容旧占位） */
+  resolveSprite() {
+    const sp = this.assets.sprites[this.currentKey];
+    if (sp && sp.img) return sp;
+    const legacy = this.assets.sprites[`hero_${this.currentAction === 'trip' ? 'Trip' : this.currentAction[0].toUpperCase() + this.currentAction.slice(1)}`]
+      || this.assets.sprites[`hero_${this.currentAction}`];
+    return legacy || sp;
   }
 
   update(dt) {
@@ -120,7 +182,7 @@ export class SpritePlayer {
   }
 
   draw(ctx, x, y, scale = 1, syncPhase = null) {
-    const sp = this.assets.sprites[this.currentKey];
+    const sp = this.resolveSprite();
     if (!sp || !sp.img) {
       // 资产尚未生成时的清爽线框占位（方便先验收节奏手感与锚点）
       const boxW = 150 * scale;
@@ -169,11 +231,14 @@ export class RhythmRopeEngine {
     this.callbacks = callbacks;
     this.assets = new AssetLoader();
 
-    this.heroSprite = new SpritePlayer(this.assets);
+    this.heroSprite = new SpritePlayer(this.assets, 'girl');
     this.leftTurner = new SpritePlayer(this.assets);
     this.rightTurner = new SpritePlayer(this.assets);
-    this.leftTurner.play('turnerLeft');
-    this.rightTurner.play('turnerRight');
+    this.leftTurner.currentAction = 'turnerLeft';
+    this.rightTurner.currentAction = 'turnerRight';
+    // 角色与皮肤
+    this.heroId = 'girl';
+    this.heroSprite.prefix = 'girl';
 
     this.skinKey = 'classic';
     this.debugAnchors = false;
@@ -190,6 +255,14 @@ export class RhythmRopeEngine {
     const status = await this.assets.loadAll();
     this.render();
     return status;
+  }
+
+  /** 切换主角（girl / boy / panda / duck） */
+  setHero(heroId) {
+    if (!heroId) return;
+    this.heroId = heroId;
+    this.heroSprite.setCharacter(heroId);
+    if (!this.running) this.render();
   }
 
   setSkin(skinKey) {
@@ -220,6 +293,7 @@ export class RhythmRopeEngine {
     this.prevPhase = 0.0;
     this.roundJudged = false;
     this.whooshPlayedThisRound = false;
+    this.dustBurstThisRound = false;
 
     // 当前轮次花式：normal | double(金绳双摇) | feint(紫绳慢拍)
     this.ropeMode = 'normal';
@@ -243,7 +317,7 @@ export class RhythmRopeEngine {
     this.shakePower = 0;
     this.particles = [];
 
-    this.heroSprite.play('heroIdle', true);
+    this.heroSprite.play('idle', true);
   }
 
   start() {
@@ -266,7 +340,7 @@ export class RhythmRopeEngine {
     this.ropeMode = 'normal';
     this.isAirborne = false;
     this.heroYOffset = 0;
-    this.heroSprite.play('heroIdle', true);
+    this.heroSprite.play('idle', true);
     this.lastTs = performance.now();
     this.callbacks.onJudge?.({ tag: 'REVIVED', combo: this.combo, isFever: this.isFever });
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));
@@ -311,6 +385,25 @@ export class RhythmRopeEngine {
     }
   }
 
+  /** 绳扫过脚底最低点时，圆台 4~6 颗奶油白微尘粒子 */
+  spawnDust() {
+    const { heroX, groundY } = GAME_CONFIG.anchors;
+    const n = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const dir = i % 2 === 0 ? -1 : 1;
+      this.particles.push({
+        x: heroX + (Math.random() - 0.5) * 120,
+        y: groundY - 2 + Math.random() * 4,
+        vx: dir * (40 + Math.random() * 90),
+        vy: -(30 + Math.random() * 60),
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.55,
+        size: 3 + Math.random() * 4,
+        color: 'rgba(255, 248, 225, 0.95)',
+      });
+    }
+  }
+
   /** 玩家点击屏幕 / 按空格键时触发 */
   onTap() {
     if (!this.running) return;
@@ -318,7 +411,7 @@ export class RhythmRopeEngine {
     // 1. 滞空二连点：金绳极速双摇 (+3 / Fever +6)
     if (this.isAirborne && this.ropeMode === 'double' && !this.doubleTappedInAir) {
       this.doubleTappedInAir = true;
-      this.heroSprite.play('heroDouble', true);
+      this.heroSprite.play('double', true);
       const bonus = this.isFever ? 6 : 3;
       this.addScore(bonus, 'DOUBLE');
       this.triggerJuice(0.025, 11);
@@ -342,7 +435,7 @@ export class RhythmRopeEngine {
     this.doubleTappedInAir = false;
     this.jumpDuration = Math.max(0.22, Math.min(0.42, beatSec * 0.58));
     this.jumpTimer = 0;
-    this.heroSprite.play('heroJump', true);
+    this.heroSprite.play('jump', true);
 
     const { perfectMs, greatMs, forgivenessMs } = GAME_CONFIG.judge;
     if (errorMs <= perfectMs) {
@@ -418,7 +511,7 @@ export class RhythmRopeEngine {
     }
 
     this.running = false;
-    this.heroSprite.play('heroTrip', true);
+    this.heroSprite.play('trip', true);
     this.triggerJuice(0.06, 18);
     this.callbacks.onGameOver?.({
       score: this.score,
@@ -488,6 +581,13 @@ export class RhythmRopeEngine {
       this.callbacks.onBeatCue?.({ bpm: this.bpm, ropeMode: this.ropeMode, isFever: this.isFever });
     }
 
+    // 绳扫过最低点（0.48~0.54）时在圆台激起 4~6 颗奶油白微尘粒子（文档 §5.3）
+    if (this.prevPhase < 0.48 && this.phase >= 0.48 && !this.dustBurstThisRound) {
+      this.dustBurstThisRound = true;
+      this.spawnDust();
+    }
+    if (this.phase < 0.10) this.dustBurstThisRound = false;
+
     // 错过底部判定窗口则绊倒
     const missThreshold =
       0.5 + ((GAME_CONFIG.judge.greatMs + GAME_CONFIG.judge.forgivenessMs) / 1000) * (this.bpm / 60);
@@ -514,7 +614,7 @@ export class RhythmRopeEngine {
       if (t >= 1) {
         this.isAirborne = false;
         this.heroYOffset = 0;
-        this.heroSprite.play('heroIdle', true);
+        this.heroSprite.play('idle', true);
       }
     }
 
@@ -570,8 +670,25 @@ export class RhythmRopeEngine {
     ctx.lineCap = 'round';
     ctx.shadowColor = glowColor;
     ctx.shadowBlur = this.ropeMode === 'normal' && !this.isFever ? 12 : 24;
-    ctx.lineWidth = isFront ? baseWidth : Math.max(5, baseWidth * 0.65);
+    // 文档 §5.3：身下挥过 6px；身前下劈 11px
+    ctx.lineWidth = isFront ? Math.max(11, baseWidth) : 6;
     ctx.strokeStyle = strokeColor;
+
+    // 身前下劈时追加 2 道更淡的运动残影弧线（略偏下），营造速度感
+    if (isFront) {
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = Math.max(4, ctx.lineWidth * 0.55);
+      for (const k of [-0.012, 0.012]) {
+        const a2 = angle + k * 2 * Math.PI;
+        const sw2 = -Math.cos(a2);
+        const cy2 = centerHandY + sw2 * swingAmp;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.quadraticCurveTo(midX, cy2, rx, ry);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
 
     ctx.beginPath();
     ctx.moveTo(lx, ly);
@@ -590,11 +707,11 @@ export class RhythmRopeEngine {
     const { heroX, groundY } = GAME_CONFIG.anchors;
     const heightRatio = Math.max(0.25, 1 - Math.abs(this.heroYOffset) / 260);
 
-    // 1. 动态地面投影
+    // 1. 贴地动态投影（文档 §5.3：紧贴鞋底中心 groundY-6，初始 64×18）
     ctx.save();
     ctx.fillStyle = `rgba(0, 0, 0, ${0.34 * heightRatio})`;
     ctx.beginPath();
-    ctx.ellipse(heroX, groundY + 4, 62 * heightRatio, 17 * heightRatio, 0, 0, Math.PI * 2);
+    ctx.ellipse(heroX, groundY - 6, 64 * heightRatio, 18 * heightRatio, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 2. 节拍收缩光环（静音也能精准卡点）
@@ -670,45 +787,73 @@ export class RhythmRopeEngine {
       ctx.translate((Math.random() - 0.5) * this.shakePower, (Math.random() - 0.5) * this.shakePower);
     }
 
-    // Layer 1: 天空背景 + Fever 平滑渐变叠加
-    if (this.assets.images.bgSky) {
-      ctx.drawImage(this.assets.images.bgSky, 0, 0, W, H);
+    // Layer 1: 背景 —— 优先「一体式舞台图」(全屏一张，无拼接断层)
+    const stageImg = this.assets.images.bgStage;
+    if (stageImg) {
+      ctx.drawImage(stageImg, 0, 0, W, H);
+      // Fever 时平滑叠加霓虹一体图
+      if (this.feverBlend > 0.01 && this.assets.images.bgStageFever) {
+        ctx.save();
+        ctx.globalAlpha = this.feverBlend;
+        ctx.drawImage(this.assets.images.bgStageFever, 0, 0, W, H);
+        ctx.restore();
+      }
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#1D2238');
-      grad.addColorStop(0.65, '#333859');
-      grad.addColorStop(1, '#191C2B');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-    }
-
-    if (this.feverBlend > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = this.feverBlend;
-      if (this.assets.images.bgFeverSky) {
-        ctx.drawImage(this.assets.images.bgFeverSky, 0, 0, W, H);
+      // 回退旧分层逻辑
+      if (this.assets.images.bgSky) {
+        ctx.drawImage(this.assets.images.bgSky, 0, 0, W, H);
       } else {
-        const fGrad = ctx.createLinearGradient(0, 0, 0, H);
-        fGrad.addColorStop(0, '#140B33');
-        fGrad.addColorStop(0.55, '#3B1161');
-        fGrad.addColorStop(1, '#120924');
-        ctx.fillStyle = fGrad;
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, '#1D2238');
+        grad.addColorStop(0.65, '#333859');
+        grad.addColorStop(1, '#191C2B');
+        ctx.fillStyle = grad;
         ctx.fillRect(0, 0, W, H);
       }
-      ctx.restore();
+
+      if (this.feverBlend > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = this.feverBlend;
+        if (this.assets.images.bgFeverSky) {
+          ctx.drawImage(this.assets.images.bgFeverSky, 0, 0, W, H);
+        } else {
+          const fGrad = ctx.createLinearGradient(0, 0, 0, H);
+          fGrad.addColorStop(0, '#140B33');
+          fGrad.addColorStop(0.55, '#3B1161');
+          fGrad.addColorStop(1, '#120924');
+          ctx.fillStyle = fGrad;
+          ctx.fillRect(0, 0, W, H);
+        }
+        ctx.restore();
+      }
+
+      if (this.assets.images.bgMid) {
+        const pulse = 1 + Math.sin(this.phase * Math.PI * 2) * 0.006;
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(pulse, pulse);
+        ctx.drawImage(this.assets.images.bgMid, -W / 2, -H / 2, W, H);
+        ctx.restore();
+      }
+
+      if (this.assets.images.bgGround) {
+        ctx.drawImage(this.assets.images.bgGround, 0, H - 700, W, 700);
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(0, anchors.groundY - 26, W, H - anchors.groundY + 26);
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, anchors.groundY - 26);
+        ctx.lineTo(W, anchors.groundY - 26);
+        ctx.stroke();
+      }
     }
 
-    // Layer 1.5: Fever 期间叠加节拍脉冲光晕与边缘霓虹（增强暴走氛围）
+    // Layer 1.5: Fever 节拍脉冲光晕（叠加在一体式舞台之上、角色之下）
     if (this.feverBlend > 0.01) {
-      // 整体压暗偏紫：让白天场景“熄灯”进入电音节氛围
       ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = `rgba(150, 90, 255, ${0.55 * this.feverBlend})`;
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
-
-      ctx.save();
-      ctx.globalAlpha = this.feverBlend * 0.55;
+      ctx.globalAlpha = this.feverBlend * 0.5;
       const glow = ctx.createRadialGradient(W / 2, H * 0.52, 40, W / 2, H * 0.52, W * 0.75);
       const pulse = 0.35 + 0.3 * Math.abs(Math.sin(this.phase * Math.PI * 2));
       glow.addColorStop(0, `rgba(0, 245, 212, ${pulse})`);
@@ -719,36 +864,16 @@ export class RhythmRopeEngine {
       ctx.restore();
     }
 
-    // Layer 2: 中景（随节拍做轻微律动；仅随节奏呼吸，不遮住角色区）
-    if (this.assets.images.bgMid) {
-      const pulse = 1 + Math.sin(this.phase * Math.PI * 2) * 0.006;
-      ctx.save();
-      ctx.translate(W / 2, H / 2);
-      ctx.scale(pulse, pulse);
-      ctx.drawImage(this.assets.images.bgMid, -W / 2, -H / 2, W, H);
-      ctx.restore();
-    }
-
-    // Layer 3: 地面舞台
-    if (this.assets.images.bgGround) {
-      ctx.drawImage(this.assets.images.bgGround, 0, H - 700, W, 700);
-    } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fillRect(0, anchors.groundY - 26, W, H - anchors.groundY + 26);
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, anchors.groundY - 26);
-      ctx.lineTo(W, anchors.groundY - 26);
-      ctx.stroke();
-    }
-
     // Layer 4: 地面阴影与节拍光环
     this.drawGroundGuides(ctx);
 
     // Layer 5: 左右摇绳人（严格锁死绳子旋转相位）
     this.leftTurner.draw(ctx, anchors.turnerLeft.x, anchors.turnerLeft.y, anchors.turnerScale, this.phase);
+    // 右侧摇绳人：先用轻微暖色滤镜区分（若已有独立 turner_right 图集则自然生效）
+    ctx.save();
+    ctx.filter = 'hue-rotate(-18deg) saturate(1.25) brightness(1.03)';
     this.rightTurner.draw(ctx, anchors.turnerRight.x, anchors.turnerRight.y, anchors.turnerScale, this.phase);
+    ctx.restore();
 
     // Layer 6: 绳子在身后时先渲染
     const ropeBehindHero = this.phase < 0.5;

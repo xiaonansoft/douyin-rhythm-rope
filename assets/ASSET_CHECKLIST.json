@@ -9,82 +9,184 @@
   },
   "backgrounds": [
     {
-      "key": "bgSky",
-      "path": "assets/bg/sky.png",
+      "key": "stage_normal",
+      "path": "assets/bg/stage_normal.png",
       "size": "1080x1920",
       "required": true,
-      "status": "done"
+      "status": "done",
+      "note": "一体式舞台图（主用）"
     },
     {
-      "key": "bgMid",
-      "path": "assets/bg/midground.png",
-      "size": "1080x1920",
-      "required": false,
-      "status": "done（透明中景已拼入同构图）"
-    },
-    {
-      "key": "bgGround",
-      "path": "assets/bg/ground.png",
-      "size": "1080x700",
-      "required": true,
-      "status": "done"
-    },
-    {
-      "key": "bgFeverSky",
-      "path": "assets/bg/fever_sky.png",
+      "key": "stage_fever",
+      "path": "assets/bg/stage_fever.png",
       "size": "1080x1920",
       "required": true,
-      "status": "done"
+      "status": "pending(需图生图0.48重绘)",
+      "note": "由 stage_normal 图生图重绘霓虹夜景"
     }
   ],
   "sprites": [
     {
-      "key": "heroIdle",
-      "path": "assets/sprites/hero_idle.png",
+      "key": "girl_idle",
+      "path": "assets/sprites/girl_idle.png",
       "frames": 8,
-      "frameSize": "512x512",
+      "frameSize": "384x384",
       "required": true,
-      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+      "status": "done(placeholder)",
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
     },
     {
-      "key": "heroJump",
-      "path": "assets/sprites/hero_jump.png",
+      "key": "girl_jump",
+      "path": "assets/sprites/girl_jump.png",
       "frames": 6,
-      "frameSize": "512x512",
+      "frameSize": "384x384",
       "required": true,
-      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+      "status": "done(placeholder)",
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
     },
     {
-      "key": "heroDouble",
-      "path": "assets/sprites/hero_double.png",
+      "key": "girl_double",
+      "path": "assets/sprites/girl_double.png",
       "frames": 8,
-      "frameSize": "512x512",
+      "frameSize": "384x384",
       "required": true,
-      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+      "status": "done(placeholder)",
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
     },
     {
-      "key": "heroTrip",
-      "path": "assets/sprites/hero_trip.png",
+      "key": "girl_trip",
+      "path": "assets/sprites/girl_trip.png",
       "frames": 6,
-      "frameSize": "512x512",
+      "frameSize": "384x384",
       "required": true,
-      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+      "status": "done(placeholder)",
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
+    },
+    {
+      "key": "boy_idle",
+      "path": "assets/sprites/boy_idle.png",
+      "frames": 8,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "boy_jump",
+      "path": "assets/sprites/boy_jump.png",
+      "frames": 6,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "boy_double",
+      "path": "assets/sprites/boy_double.png",
+      "frames": 8,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "boy_trip",
+      "path": "assets/sprites/boy_trip.png",
+      "frames": 6,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "panda_idle",
+      "path": "assets/sprites/panda_idle.png",
+      "frames": 8,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "panda_jump",
+      "path": "assets/sprites/panda_jump.png",
+      "frames": 6,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "panda_double",
+      "path": "assets/sprites/panda_double.png",
+      "frames": 8,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "panda_trip",
+      "path": "assets/sprites/panda_trip.png",
+      "frames": 6,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "duck_idle",
+      "path": "assets/sprites/duck_idle.png",
+      "frames": 8,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "duck_jump",
+      "path": "assets/sprites/duck_jump.png",
+      "frames": 6,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "duck_double",
+      "path": "assets/sprites/duck_double.png",
+      "frames": 8,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
+    },
+    {
+      "key": "duck_trip",
+      "path": "assets/sprites/duck_trip.png",
+      "frames": 6,
+      "frameSize": "384x384",
+      "required": false,
+      "status": "pending",
+      "pendingReason": "待可灵图生视频"
     },
     {
       "key": "turnerLeft",
       "path": "assets/sprites/turner_left.png",
       "frames": 8,
-      "frameSize": "512x512",
+      "frameSize": "360x360",
       "required": true,
-      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+      "status": "done(placeholder)",
+      "pendingReason": "柴犬待按新版重做"
     },
     {
       "key": "turnerRight",
       "path": "assets/sprites/turner_right.png",
       "frames": 8,
-      "frameSize": "512x512",
+      "frameSize": "360x360",
       "required": true,
-      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+      "status": "done(placeholder)",
+      "pendingReason": "三花猫待按新版重做"
     }
   ],
   "audioOptionalOverrides": [
@@ -104,5 +206,5 @@
       "note": "完美起跳反馈"
     }
   ],
-  "note": "占位序列帧由 scripts/kling_ref_to_spritesheet.py 从 assets/raw_kling 的定妆图生成；可灵绿幕 mp4 到位后运行 scripts/kling_to_spritesheet.py --batch 覆盖。"
+  "note": "v2: 使用一体式舞台图 stage_normal/stage_fever（废除上下拼接）；主角图为 <char>_<action>.png；girl 已用定妆图生成占位。"
 }

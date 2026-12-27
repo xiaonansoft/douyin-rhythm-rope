@@ -3,17 +3,18 @@
  * 负责驱动分数、连击、BPM、Fever 进度条、实时超车横幅与判定飘字
  */
 
+// 文档 §5.2：去掉国旗 Emoji（部分安卓机型显示豆腐块），统一用城市徽章文本
 const GLOBAL_GHOSTS = [
-  { name: '东京·Kenji',   flag: '🇯🇵', score: 8 },
-  { name: '首尔·Mina',    flag: '🇰🇷', score: 16 },
-  { name: '成都·阿杰',    flag: '🇨🇳', score: 26 },
-  { name: '巴黎·Lucas',   flag: '🇫🇷', score: 38 },
-  { name: '纽约·Chloe',   flag: '🇺🇸', score: 52 },
-  { name: '上海·电音手',  flag: '🇨🇳', score: 70 },
-  { name: '伦敦·Oliver',  flag: '🇬🇧', score: 92 },
-  { name: '台北·闪电脚',  flag: '🇨🇳', score: 118 },
-  { name: '柏林·Max',     flag: '🇩🇪', score: 150 },
-  { name: '全球榜首·神速', flag: '🏆', score: 220 },
+  { name: '东京·Kenji',   city: '东京', score: 8 },
+  { name: '首尔·Mina',    city: '首尔', score: 16 },
+  { name: '成都·阿杰',    city: '成都', score: 26 },
+  { name: '巴黎·Lucas',   city: '巴黎', score: 38 },
+  { name: '纽约·Chloe',   city: '纽约', score: 52 },
+  { name: '上海·电音手',  city: '上海', score: 70 },
+  { name: '伦敦·Oliver',  city: '伦敦', score: 92 },
+  { name: '台北·闪电脚',  city: '台北', score: 118 },
+  { name: '柏林·Max',     city: '柏林', score: 150 },
+  { name: '全球榜首·神速', city: '全球', score: 220 },
 ];
 
 export class HudOverlay {
@@ -53,22 +54,22 @@ export class HudOverlay {
   updateGhostTarget(score) {
     while (this.nextGhostIdx < GLOBAL_GHOSTS.length && score >= GLOBAL_GHOSTS[this.nextGhostIdx].score) {
       const passed = GLOBAL_GHOSTS[this.nextGhostIdx];
-      this.showOvertakeToast(`已超越 ${passed.flag} ${passed.name}！`);
+      this.showOvertakeToast(`已超越【${passed.name}】！`);
       this.nextGhostIdx++;
     }
     const target = GLOBAL_GHOSTS[this.nextGhostIdx];
     if (target) {
       const diff = target.score - score;
-      this.dom.ghostText.textContent = `距超越 ${target.flag} ${target.name} 还差 ${diff} 分`;
+      this.dom.ghostText.textContent = `距超越【${target.name}】还差 ${diff} 分`;
     } else {
-      this.dom.ghostText.textContent = '🏆 已登顶全球实时榜首！';
+      this.dom.ghostText.textContent = '已登顶【全球榜首】！';
     }
   }
 
   getNextGhostInfo(score) {
     const target = GLOBAL_GHOSTS.find((g) => g.score > score);
     if (!target) return '你已经刷新全球最高纪录！';
-    return `再拿 ${target.score - score} 分就能超越 ${target.flag} ${target.name}`;
+    return `再拿 ${target.score - score} 分就能超越【${target.name}】`;
   }
 
   showOvertakeToast(msg) {

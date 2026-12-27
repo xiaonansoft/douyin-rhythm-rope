@@ -156,6 +156,7 @@
       font-size: 11px;
       color: #cbd5e1;
     }
+    .dev-bar[hidden] { display: none !important; }
     .dev-bar label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
     .dev-bar select, .dev-bar input[type="range"] { accent-color: #00f5d4; }
     .dev-bar select {
@@ -166,11 +167,24 @@
       padding: 2px 6px;
       font-size: 11px;
     }
+    /* 潮玩橱窗首屏：透明浮层（画面由 canvas 画），只承接点击 */
+    .showcase {
+      position: absolute;
+      inset: 0;
+      display: block;
+      background: transparent;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .showcase.hidden { display: none; }
+    #showcaseCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .showcase-hit { position: absolute; inset: 0; pointer-events: none; }
+
     .modal {
       position: absolute;
       inset: 0;
-      background: rgba(9, 12, 22, 0.72);
-      backdrop-filter: blur(8px);
+      background: rgba(9, 12, 22, 0.62);
+      backdrop-filter: blur(6px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -219,7 +233,7 @@
 
     <div class="hud-top">
       <div class="ghost-bar">
-        <span id="ghostText">距超越 🇯🇵 东京·Kenji 还差 8 分</span>
+        <span id="ghostText">距超越【东京·Kenji】还差 8 分</span>
         <span class="bpm-pill" id="hudBpm">92 BPM</span>
       </div>
       <div class="fever-track"><div class="fever-fill" id="feverFill"></div></div>
@@ -233,21 +247,17 @@
     <div class="overtake-toast" id="overtakeToast"></div>
     <div class="judge-popup" id="judgePopup"></div>
 
-    <div class="dev-bar">
+    <!-- 调试栏：仅 ?debug=1 时由 main.js 显示 -->
+    <div class="dev-bar" id="devBar" hidden>
       <label><input type="checkbox" id="debugToggle" /> 锚点(D)</label>
       <label>延迟 <input type="range" id="offsetSlider" min="-150" max="250" value="0" style="width:64px" /> <span id="offsetVal">0ms</span></label>
       <select id="skinSelect" aria-label="跳绳皮肤"></select>
     </div>
 
-    <div class="modal" id="startPanel">
-      <div class="card">
-        <h1>节奏跳绳王</h1>
-        <p>绳子扫到脚底瞬间点击屏幕起跳<br/>金绳滞空再点一下 +3 · 紫绳头顶慢拍 +5<br/>连击攒满 Fever 自动暴走 10 秒（得分×2 + 护盾）</p>
-        <div class="status-chip" id="assetStatus">正在检查可灵美术资产...</div>
-        <div class="btn-row">
-          <button class="btn btn-primary" id="startBtn">开始试玩 / 联调</button>
-        </div>
-      </div>
+    <!-- 潮玩橱窗选人首屏（纯 Canvas 绘制，这里只放透明点击层） -->
+    <div class="showcase" id="startPanel" role="button" aria-label="开始">
+      <canvas id="showcaseCanvas"></canvas>
+      <div class="showcase-hit"></div>
     </div>
 
     <div class="modal hidden" id="gameOverPanel">
