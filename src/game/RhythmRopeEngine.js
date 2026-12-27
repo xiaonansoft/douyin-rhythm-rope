@@ -442,8 +442,9 @@ export class RhythmRopeEngine {
     const { heroX, groundY } = GAME_CONFIG.anchors;
     this.floatingScores.push({
       text,
-      x: heroX + (Math.random() - 0.5) * 44,
-      y: groundY + this.heroYOffset - 175,
+      // 飘字起始于角色右肩上方天空区（避开背景栅栏/涂鸦墙，天空背景更干净）
+      x: heroX + 78 + (Math.random() - 0.5) * 24,
+      y: groundY + this.heroYOffset - 235,
       vy: -115,
       color,
       scale,
