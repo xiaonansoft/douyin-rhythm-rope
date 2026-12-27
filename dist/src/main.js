@@ -507,7 +507,7 @@ function drawHUD(now) {
     const comboText = st.isFever
       ? `★ ${combo} COMBO · 得分×2 ★`
       : combo >= 20
-      ? `🔥 ${combo} SUPER COMBO`
+      ? `⚡ ${combo} SUPER COMBO`
       : `${combo} COMBO`;
     ctx.save();
     ctx.translate(cx, scoreY + 46);
