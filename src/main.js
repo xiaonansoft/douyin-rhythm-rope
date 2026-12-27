@@ -28,10 +28,10 @@ const SKIN_KEYS = Object.keys(ROPE_SKINS);
 let safeTop = 0;
 
 const GLOBAL_GHOSTS = [
-  { name: '东京·Kenji',   score: 8,   rankPct: '前 75%' },
-  { name: '首尔·Mina',    score: 16,  rankPct: '前 58%' },
-  { name: '成都·阿杰',    score: 26,  rankPct: '前 42%' },
-  { name: '巴黎·Lucas',   score: 38,  rankPct: '前 28%' },
+  { name: '东京·Kenji',   score: 5,   rankPct: '前 75%' },
+  { name: '首尔·Mina',    score: 12,  rankPct: '前 58%' },
+  { name: '成都·阿杰',    score: 22,  rankPct: '前 42%' },
+  { name: '巴黎·Lucas',   score: 35,  rankPct: '前 28%' },
   { name: '纽约·Chloe',   score: 52,  rankPct: '前 18%' },
   { name: '上海·电音手',  score: 70,  rankPct: '前 10%' },
   { name: '伦敦·Oliver',  score: 92,  rankPct: '前 5%' },
@@ -847,6 +847,17 @@ function handleTapPoint(p) {
   const hit = hitTest(p);
 
   if (UI.scene === 'showcase') {
+    // 前 2 跳教学慢动作提示「点击屏幕起跳！」期间：点击整屏任意位置 = 立即起跳
+    if (engine.running && engine.tutorialSlowActive) {
+      audio.unlock();
+      engine.onTap();
+      return;
+    }
+    if (engine.running && engine.warmupTimer > 0) {
+      // 开局预备缓冲期间点击 = 跳过预备直接开始
+      engine.warmupTimer = 0;
+      return;
+    }
     if (hit(UI.hit.left)) { nextChar(-1); return; }
     if (hit(UI.hit.right)) { nextChar(1); return; }
     if (hit(UI.hit.skin)) { cycleSkin(); return; }
@@ -862,6 +873,7 @@ function handleTapPoint(p) {
     return;
   }
 
+  // 开局预备缓冲 / 教学慢动作阶段：点击屏幕 = 立即起跳（由 engine.onTap 内部恢复 1.0x 原速并判 PERFECT）
   audio.unlock();
   engine.onTap();
 }
