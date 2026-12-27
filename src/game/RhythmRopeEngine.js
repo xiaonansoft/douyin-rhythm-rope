@@ -85,8 +85,9 @@ export function buildSpriteManifest() {
 export const ASSET_MANIFEST = {
   images: {
     // 一体式舞台图：全屏绘制，彻底消除 sky/ground 水平拼接断层
-    bgStage: 'assets/bg/stage_normal.png',
-    bgStageFever: 'assets/bg/stage_fever.png',
+    // 精修：全屏不透明背景存高质量 JPG（整包体积远低于抖音小站 50MiB 上限）
+    bgStage: 'assets/bg/stage_normal.jpg',
+    bgStageFever: 'assets/bg/stage_fever.jpg',
   },
   sprites: buildSpriteManifest(),
 };
@@ -385,18 +386,20 @@ export class RhythmRopeEngine {
   /** 绳扫过脚底最低点时，圆台 4~6 颗奶油白微尘粒子 */
   spawnDust() {
     const { heroX, groundY } = GAME_CONFIG.anchors;
-    const n = 4 + Math.floor(Math.random() * 3);
+    // 从双脚左右两侧向外飘散（左侧向左、右侧向右），中间留空避免遮挡脚底阴影
+    const n = 5;
     for (let i = 0; i < n; i++) {
-      const dir = i % 2 === 0 ? -1 : 1;
+      const side = i % 2 === 0 ? -1 : 1;
+      const spread = 34 + Math.random() * 26;        // 脚掌两侧起始位置
       this.particles.push({
-        x: heroX + (Math.random() - 0.5) * 120,
-        y: groundY - 2 + Math.random() * 4,
-        vx: dir * (40 + Math.random() * 90),
-        vy: -(30 + Math.random() * 60),
-        life: 0.35 + Math.random() * 0.25,
-        maxLife: 0.55,
-        size: 3 + Math.random() * 4,
-        color: 'rgba(255, 248, 225, 0.95)',
+        x: heroX + side * spread,
+        y: groundY - 6 + Math.random() * 8,
+        vx: side * (70 + Math.random() * 110),        // 向外飘散
+        vy: -(18 + Math.random() * 46),
+        life: 0.34 + Math.random() * 0.22,
+        maxLife: 0.52,
+        size: 2.5 + Math.random() * 3.5,
+        color: 'rgba(255, 248, 225, 0.92)',
       });
     }
   }
@@ -606,7 +609,7 @@ export class RhythmRopeEngine {
     if (this.isAirborne) {
       this.jumpTimer += dt;
       const t = Math.min(1, this.jumpTimer / this.jumpDuration);
-      const maxJumpH = this.doubleTappedInAir ? 215 : 160;
+      const maxJumpH = this.doubleTappedInAir ? 230 : 180;
       this.heroYOffset = -Math.sin(t * Math.PI) * maxJumpH;
       if (t >= 1) {
         this.isAirborne = false;
@@ -639,9 +642,12 @@ export class RhythmRopeEngine {
     const midX = (lx + rx) / 2;
     const centerHandY = (ly + ry) / 2;
     const verticalSwing = -Math.cos(angle);
-    // 底部最高点略低于主角脚底，形成“绳子扫过脚底”的判定视觉；顶部抬高到主角头顶之上
-    const swingAmp = verticalSwing > 0 ? (groundY - centerHandY + 34) : (centerHandY - 150);
-    const ctrlY = centerHandY + verticalSwing * Math.max(swingAmp, 120);
+    // 底部最低点：控制点下调到圆台表面附近（二次贝塞尔中点 = (手Y+控制点Y)/2 → 控制点需 ≈ 2*贴地Y - 手Y）
+    // phase=0.5 时绳子中点贴在 groundY 附近从双脚正下方扫过，彻底消除横切胸口的穿模感
+    const groundTouchY = groundY + 8;
+    const bottomCtrlY = (groundTouchY - centerHandY) * 2;
+    const topCtrlY = centerHandY - 330;
+    const ctrlY = centerHandY + verticalSwing * (verticalSwing > 0 ? Math.max(bottomCtrlY - centerHandY, 120) : Math.max(centerHandY - topCtrlY, 120));
 
     const skin = ROPE_SKINS[this.skinKey] || ROPE_SKINS.classic;
     let strokeColor = skin.color;
@@ -678,7 +684,8 @@ export class RhythmRopeEngine {
       for (const k of [-0.012, 0.012]) {
         const a2 = angle + k * 2 * Math.PI;
         const sw2 = -Math.cos(a2);
-        const cy2 = centerHandY + sw2 * swingAmp;
+        const amp2 = Math.abs(ctrlY - centerHandY);
+        const cy2 = centerHandY + sw2 * amp2;
         ctx.beginPath();
         ctx.moveTo(lx, ly);
         ctx.quadraticCurveTo(midX, cy2, rx, ry);
@@ -700,16 +707,34 @@ export class RhythmRopeEngine {
     ctx.restore();
   }
 
-  drawGroundGuides(ctx) {
-    const { heroX, groundY } = GAME_CONFIG.anchors;
-    const heightRatio = Math.max(0.25, 1 - Math.abs(this.heroYOffset) / 260);
-
-    // 1. 贴地接触阴影（文档 Phase 4.1：深暖棕椭圆，紧贴鞋底，起跳缩小变淡）
+  /** 柔和羽化软阴影：径向渐变中心 alpha 0.28 → 外缘 0（无硬边、无中心浅点） */
+  drawSoftShadow(ctx, x, y, rx, ry, strength = 1, alphaCenter = 0.28) {
     ctx.save();
-    ctx.fillStyle = `rgba(58, 34, 20, ${0.38 * heightRatio})`;
+    ctx.translate(x, y);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0.00, `rgba(74, 58, 48, ${alphaCenter * strength})`);
+    g.addColorStop(0.42, `rgba(74, 58, 48, ${alphaCenter * 0.62 * strength})`);
+    g.addColorStop(0.78, `rgba(74, 58, 48, ${alphaCenter * 0.16 * strength})`);
+    g.addColorStop(1.00, 'rgba(74, 58, 48, 0)');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(heroX, groundY - 4, 52 * heightRatio, 14 * heightRatio, 0, 0, Math.PI * 2);
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  drawGroundGuides(ctx) {
+    const { heroX, groundY, turnerLeft, turnerRight } = GAME_CONFIG.anchors;
+    const jumpH = Math.abs(this.heroYOffset);
+    const heightRatio = Math.max(0.30, 1 - jumpH / 300);
+
+    // 1. 主角脚底软阴影（径向渐变，起跳越高越小越淡）
+    this.drawSoftShadow(ctx, heroX, groundY - 4, 58 * heightRatio, 15 * heightRatio, 1, 0.28);
+
+    // 1.1 左右柴犬脚底软阴影（固定贴地）
+    this.drawSoftShadow(ctx, turnerLeft.x, turnerLeft.y - 4, 46, 12, 0.82, 0.28);
+    this.drawSoftShadow(ctx, turnerRight.x, turnerRight.y - 4, 46, 12, 0.82, 0.28);
 
     // 2. 节拍收缩光环（静音也能精准卡点）
     if (this.phase > 0.14 && this.phase < 0.62) {
@@ -778,6 +803,8 @@ export class RhythmRopeEngine {
   render() {
     const ctx = this.ctx;
     const { designWidth: W, designHeight: H, anchors } = GAME_CONFIG;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.save();
 
     if (this.shakePower > 0) {
@@ -822,11 +849,8 @@ export class RhythmRopeEngine {
 
     // Layer 5: 左右摇绳人（严格锁死绳子旋转相位）
     this.leftTurner.draw(ctx, anchors.turnerLeft.x, anchors.turnerLeft.y, anchors.turnerScale, this.phase);
-    // 右侧摇绳人：先用轻微暖色滤镜区分（若已有独立 turner_right 图集则自然生效）
-    ctx.save();
-    ctx.filter = 'hue-rotate(-18deg) saturate(1.25) brightness(1.03)';
+    // 右侧摇绳人（图集为左柴犬水平镜像，颜色保持一致）
     this.rightTurner.draw(ctx, anchors.turnerRight.x, anchors.turnerRight.y, anchors.turnerScale, this.phase);
-    ctx.restore();
 
     // Layer 6: 绳子在身后时先渲染
     const ropeBehindHero = this.phase < 0.5;

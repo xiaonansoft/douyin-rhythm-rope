@@ -10,19 +10,19 @@
   "backgrounds": [
     {
       "key": "stage_normal",
-      "path": "assets/bg/stage_normal.png",
+      "path": "assets/bg/stage_normal.jpg",
       "size": "1080x1920",
       "required": true,
       "status": "done",
-      "note": "一体式舞台图（主用）"
+      "note": "一体式舞台图（全屏不透明，高质量 JPG）"
     },
     {
       "key": "stage_fever",
-      "path": "assets/bg/stage_fever.png",
+      "path": "assets/bg/stage_fever.jpg",
       "size": "1080x1920",
       "required": true,
       "status": "done",
-      "note": "由 stage_normal 图生图重绘霓虹夜景"
+      "note": "霓虹夜祭一体式舞台图（高质量 JPG）"
     }
   ],
   "sprites": [
@@ -33,7 +33,8 @@
       "frameSize": "384x384",
       "required": true,
       "status": "done",
-      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "girl_jump",
@@ -42,7 +43,8 @@
       "frameSize": "384x384",
       "required": true,
       "status": "done",
-      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "girl_double",
@@ -51,7 +53,8 @@
       "frameSize": "384x384",
       "required": true,
       "status": "done",
-      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "girl_trip",
@@ -60,7 +63,8 @@
       "frameSize": "384x384",
       "required": true,
       "status": "done",
-      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换"
+      "pendingReason": "由 girl_v2 定妆图占位生成，待可灵动作视频替换",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "boy_idle",
@@ -69,7 +73,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "boy_jump",
@@ -78,7 +83,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "boy_double",
@@ -87,7 +93,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "boy_trip",
@@ -96,7 +103,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "panda_idle",
@@ -105,7 +113,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "panda_jump",
@@ -114,7 +123,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "panda_double",
@@ -123,7 +133,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "panda_trip",
@@ -132,7 +143,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "duck_idle",
@@ -141,7 +153,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "duck_jump",
@@ -150,7 +163,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "duck_double",
@@ -159,7 +173,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "duck_trip",
@@ -168,7 +183,8 @@
       "frameSize": "384x384",
       "required": false,
       "status": "done",
-      "pendingReason": "待可灵图生视频"
+      "pendingReason": "待可灵图生视频",
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "turnerLeft",
@@ -178,7 +194,7 @@
       "required": true,
       "status": "done",
       "pendingReason": "柴犬待按新版重做",
-      "note": "柴犬摇绳（右侧为镜像）"
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     },
     {
       "key": "turnerRight",
@@ -188,7 +204,7 @@
       "required": true,
       "status": "done",
       "pendingReason": "三花猫待按新版重做",
-      "note": "柴犬摇绳（右侧为镜像）"
+      "note": "32-bit 真彩无损 RGBA（软绿幕抠像 + 边缘 3px Despill）"
     }
   ],
   "audioOptionalOverrides": [
@@ -208,5 +224,5 @@
       "note": "完美起跳反馈"
     }
   ],
-  "note": "v2 已全部用可灵 4.5 视频转图集：girl/boy/panda/duck 各 4 套 + 柴犬摇绳×2 + stage 一体图×2"
+  "note": "v3 精修：全彩无损透明图集（无 256 色量化）+ 软抠像；stage_* 为高质量 JPG；整包远低于 50MiB"
 }

@@ -1,3 +1,12 @@
+"""
+可灵图生视频(纯绿幕 mp4) -> 32-bit 真彩无损 RGBA 透明序列帧图集
+v3 精修版：
+  1. 取消 256 色 quantize，直接输出全彩无损 PNG（保留 3D 盲盒细腻肤色）
+  2. 软抠像 Soft Chroma Key：整个绿色色相区（含视频底部暗绿地面阴影，HSV H 35~90 S>32 V>20）
+     全部纳入背景剔除；边缘 1.5~2px 用色差连续过渡计算柔和 Alpha，不再硬二值
+  3. Despill 严格限制在边缘 3px 半透明轮廓环（0 < alpha < 245），不改脸部/嘴巴/衣服内部
+  4. 脚底软阴影残留块清理：底部区域的低饱和绿灰连通块一并剔除
+"""
 import os
 import glob
 import json
@@ -6,46 +15,89 @@ import cv2
 import numpy as np
 from PIL import Image
 
+# ---------------- 可调参数 ----------------
+HUE_LO, HUE_HI = 35, 105     # OpenCV HSV H（0~179），含暗绿阴影色相(~53~60)
+SAT_MIN = 32
+VAL_MIN = 20
+SOFT_BAND = 1.8              # 边缘柔和抗锯齿带宽度（px，1.5~2px）
 
-def remove_green_floodfill(frame_bgr: np.ndarray) -> np.ndarray:
-    """外边界连通域绿幕剥离：彻底保护角色身体内部深色/中性色衣物不被误抠穿孔"""
+
+def soft_chroma_key(frame_bgr: np.ndarray) -> np.ndarray:
+    """返回 BGRA（uint8）真彩透明帧。顺序：先蒙版后去溢色，内部像素原样保留。"""
     h, w = frame_bgr.shape[:2]
-    b, g, r = cv2.split(frame_bgr)
-    b_i, g_i, r_i = b.astype(np.int16), g.astype(np.int16), r.astype(np.int16)
+    bgr_f = frame_bgr.astype(np.float32)
+    b, g, r = bgr_f[:, :, 0], bgr_f[:, :, 1], bgr_f[:, :, 2]
+    rb_max = np.maximum(r, b)
 
-    # 1. 高置信纯绿像素候选：(G 明显高于 R 与 B)
-    rb_max = np.maximum(r_i, b_i)
-    green_cand = ((g_i > 85) & ((g_i - rb_max) > 28)).astype(np.uint8)
+    hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
+    Hc, Sc, Vc = [hsv[:, :, i].astype(np.float32) for i in range(3)]
+    green_hue = (Hc >= HUE_LO) & (Hc <= HUE_HI) & (Sc > SAT_MIN) & (Vc > VAL_MIN)
+    green_excess = g - rb_max                       # >0 偏绿（色差）
 
-    # 2. 连通域分析：仅剥离与画布四条边界相连的外部背景绿幕，以及面积 > 180px 的高亮闭合绿洞（如双腿/腋下缝隙）
-    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(green_cand, connectivity=8)
-    border_labels = set(labels[0, :]) | set(labels[h - 1, :]) | set(labels[:, 0]) | set(labels[:, w - 1])
-    border_labels.discard(0)
-
-    bg_mask = np.zeros((h, w), dtype=np.uint8)
-    for lbl in range(1, num_labels):
-        if lbl in border_labels:
-            bg_mask[labels == lbl] = 255
+    # 1) 强背景种子：外部连通纯绿 + 被身体围住的闭合亮绿洞（腿缝/腋下）+ 暗绿阴影
+    strong = (green_excess > 26) & (g > 80) & green_hue
+    num, labels, stats, _ = cv2.connectedComponentsWithStats(strong.astype(np.uint8), connectivity=8)
+    border = set(labels[0].tolist()) | set(labels[h - 1].tolist()) | set(labels[:, 0].tolist()) | set(labels[:, w - 1].tolist())
+    border.discard(0)
+    bg = np.zeros((h, w), np.uint8)
+    for lbl in range(1, num):
+        if lbl in border:
+            bg[labels == lbl] = 255
         else:
-            # 腋下或双腿之间的纯亮绿闭合孔洞
-            area = stats[lbl, cv2.CC_STAT_AREA]
-            if area > 180:
-                region_g_diff = (g_i - rb_max)[labels == lbl].mean()
-                if region_g_diff > 55:
-                    bg_mask[labels == lbl] = 255
+            if stats[lbl, cv2.CC_STAT_AREA] > 180 and green_excess[labels == lbl].mean() > 55:
+                bg[labels == lbl] = 255
+    bg[green_hue & (green_excess > 14)] = 255      # 暗绿地面阴影
 
-    # 3. 边缘 1px 轻度腐蚀 + 高斯羽化消除白边/绿锯齿
-    kernel = np.ones((3, 3), np.uint8)
-    bg_mask = cv2.dilate(bg_mask, kernel, iterations=1)
-    alpha = 255 - cv2.GaussianBlur(bg_mask, (3, 3), 0)
+    # 2) 底部区域：低饱和绿灰影（鞋底倒角/软阴影）连通块
+    band_y = int(h * 0.86)
+    hb, sb, vb = hsv[band_y:, :, 0], hsv[band_y:, :, 1], hsv[band_y:, :, 2]
+    bottom_greenish = ((hb >= 28) & (hb <= 110) & (sb > 28) & (vb > 18) & (green_excess[band_y:] > 8)).astype(np.uint8)
+    n2, lab2, st2, _ = cv2.connectedComponentsWithStats(bottom_greenish, connectivity=8)
+    bh, bw = bottom_greenish.shape
+    for lbl in range(1, n2):
+        x0, yy0 = st2[lbl, cv2.CC_STAT_LEFT], st2[lbl, cv2.CC_STAT_TOP]
+        ww, hh = st2[lbl, cv2.CC_STAT_WIDTH], st2[lbl, cv2.CC_STAT_HEIGHT]
+        area2 = st2[lbl, cv2.CC_STAT_AREA]
+        touches = x0 <= 2 or yy0 + hh >= bh - 2 or x0 + ww >= bw - 2
+        if area2 > 60 and (touches or area2 > 200):
+            bg[band_y:][lab2 == lbl] = 255
+    # 鞋底最底 3px 残留的绿灰半透明边：若其色相偏绿且饱和不低 → 直接归背景
+    tail = np.zeros((h, w), bool)
+    tail[h - 40:, :] = True
+    tail &= ((Hc >= 35) & (Hc <= 110) & (Sc > 26) & (Vc > 18) & (green_excess > 6))
+    bg[tail] = 255
 
-    # 4. 边缘去绿溢色 (Despill)：抑制半透明边缘的绿光反射
-    edge_zone = (alpha > 0) & (alpha < 252)
+    bg = cv2.morphologyEx(bg, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    bg = cv2.dilate(bg, np.ones((3, 3), np.uint8), iterations=1)   # 1px 内收盖住绿边
+
+    # 3) 软 Alpha：在未去溢色的原像素上，按绿度连续过渡（高斯羽化 + 色差调制）
+    greenscore = np.clip(green_excess / 90.0, 0, 1)
+    seed = bg.astype(np.float32) / 255.0
+    blur = cv2.GaussianBlur(seed, (0, 0), SOFT_BAND)             # 0..1 背景概率（~1.8px 羽化）
+    alpha = 1.0 - blur
+    far_edge = (blur > 0.02) & (blur < 0.98)
+    alpha = np.where(far_edge, np.clip(1.0 - blur * np.clip(0.7 + greenscore * 0.6, 0, 1.1), 0, 1), alpha)
+    alpha[seed > 0.5] = 0.0
+    alpha = np.clip(alpha, 0, 1)
+    a255 = alpha * 255.0
+
+    # 4) Despill：仅对边缘 3px 半透明轮廓环（0 < alpha < 245）做去绿，绝不改内部不透明像素
+    edge_ring = (a255 > 0) & (a255 < 245)
+    ring = cv2.dilate(edge_ring.astype(np.uint8), np.ones((7, 7), np.uint8), iterations=1).astype(bool) & edge_ring
     g_clean = g.copy()
-    rb_avg = ((r_i + b_i) // 2).astype(np.uint8)
-    g_clean = np.where(edge_zone & (g > rb_max), rb_avg, g_clean)
+    rb_avg = (r + b) * 0.5
+    g_clean = np.where(ring & (g > rb_avg), rb_avg, g_clean)
 
-    return cv2.merge([r, g_clean, b, alpha])
+    # 5) 极小半透明噪点归零
+    alpha[a255 < 3.0] = 0.0
+    out_a = (alpha * 255.0 + 0.5).astype(np.uint8)
+    return np.dstack([bgr_f[:, :, 0].astype(np.uint8), np.clip(g_clean, 0, 255).astype(np.uint8),
+                      bgr_f[:, :, 2].astype(np.uint8), out_a])
+
+
+def _fix_bgra_order(rgba: np.ndarray) -> np.ndarray:
+    """本函数输出 BGRA；PIL 需要 RGBA → 这里统一做一次通道交换"""
+    return cv2.cvtColor(rgba, cv2.COLOR_BGRA2RGBA) if False else np.dstack([rgba[:, :, 2], rgba[:, :, 1], rgba[:, :, 0], rgba[:, :, 3]])
 
 
 def convert_video(video_path: str, out_dir: str, name: str, num_frames: int = 8, frame_size: int = 384):
@@ -61,7 +113,7 @@ def convert_video(video_path: str, out_dir: str, name: str, num_frames: int = 8,
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(idx))
         ok, bgr = cap.read()
         if ok:
-            frames_rgba.append(remove_green_floodfill(bgr))
+            frames_rgba.append(_fix_bgra_order(soft_chroma_key(bgr)))
     cap.release()
 
     if not frames_rgba:
@@ -95,9 +147,8 @@ def convert_video(video_path: str, out_dir: str, name: str, num_frames: int = 8,
 
     os.makedirs(out_dir, exist_ok=True)
     png_path = os.path.join(out_dir, f"{name}.png")
-    # RGBA 256 色自适应量化，大幅压缩抖音小站包体
-    quantized = sheet.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    quantized.save(png_path, "PNG", optimize=True)
+    # 直接输出 32-bit 真彩无损 RGBA（不量化）
+    sheet.save(png_path, "PNG", optimize=True)
 
     meta = {
         "name": name,
@@ -106,10 +157,11 @@ def convert_video(video_path: str, out_dir: str, name: str, num_frames: int = 8,
         "frameHeight": frame_size,
         "frameCount": len(frames_rgba),
         "anchor": {"x": 0.5, "y": 0.984},
+        "colorMode": "32bit-rgba-lossless",
     }
     with open(os.path.join(out_dir, f"{name}.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
-    print(f"[OK] 导出优化图集: {png_path} ({os.path.getsize(png_path) // 1024} KB)")
+    print(f"[OK] 导出无损图集: {png_path} ({os.path.getsize(png_path) // 1024} KB)")
 
 
 if __name__ == "__main__":
