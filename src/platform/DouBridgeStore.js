@@ -21,30 +21,85 @@ export class DouBridgeStore {
     this.archive = { ...DEFAULT_ARCHIVE, unlockedIds: [...DEFAULT_ARCHIVE.unlockedIds] };
     this._lifecycleBound = false;
     this._lifecycleCb = null;
+    this.loaded = false;          // 本地缓存（或云端快照）是否已就绪
+    this._cloudSettled = false;   // 云端 loadArchive 是否已成功返回（含确认不存在）
+    this._cloudTimer = null;
+    this._cloudDeadline = 0;
+    this.onLateArchive = null;    // 云端晚到回调：main.js 用它刷新 UI.best
+  }
+
+  _applyCloud(raw, late = false) {
+    if (!raw) return false;
+    let data = raw;
+    if (raw && typeof raw === 'object' && 'archive' in raw) {
+      if (raw.ok === false || raw.exist === false) return false;
+      data = raw.archive;
+    }
+    if (typeof data === 'string') {
+      try { data = JSON.parse(data); } catch (_) { return false; }
+    }
+    if (!data || typeof data !== 'object') return false;
+    const cloud = this._merge(data);
+    if (late) {
+      // 晚到：bestScore 取最大、unlockedIds 取并集，避免弱网下云端旧档覆盖本地新进度
+      this.archive.bestScore = Math.max(this.archive.bestScore || 0, cloud.bestScore || 0);
+      this.archive.unlockedIds = Array.from(new Set([...(this.archive.unlockedIds || []), ...(cloud.unlockedIds || [])]));
+      if (cloud.selectedCharId && this.archive.selectedCharId === DEFAULT_ARCHIVE.selectedCharId) this.archive.selectedCharId = cloud.selectedCharId;
+      if (cloud.ropeSkin && this.archive.ropeSkin === DEFAULT_ARCHIVE.ropeSkin) this.archive.ropeSkin = cloud.ropeSkin;
+      this._persistLocal();
+      try { this.onLateArchive && this.onLateArchive(this.archive); } catch (_) {}
+    } else {
+      this.archive = cloud;
+    }
+    return true;
   }
 
   async init() {
-    if (hasDy() && typeof window.dy.loadArchive === 'function') {
-      try {
-        const raw = await new Promise((resolve) => {
-          let settled = false;
-          const done = (val) => { if (!settled) { settled = true; resolve(val); } };
-          const ret = window.dy.loadArchive((res) => done(res));
-          if (ret && typeof ret.then === 'function') ret.then(done).catch(() => done(null));
-          setTimeout(() => done(null), 600);
-        });
-        if (raw) {
-          const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          this.archive = this._merge(data);
-          return this.archive;
-        }
-      } catch (_) {}
-    }
+    // 1) 本地缓存先行（同步，立即可用）
+    let localOk = false;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) this.archive = this._merge(JSON.parse(saved));
+      if (saved) { this.archive = this._merge(JSON.parse(saved)); localOk = true; }
     } catch (_) {}
+    this.loaded = true;
+
+    // 2) SDK 3.0 合同：dy.loadArchive() 无参调用、返回 Promise<{ ok, exist, archive } | raw>
+    //    800ms 内没回来就先用本地继续跑；原始 Promise 的晚到结果仍会合并（最长保护 2.5s 内禁止覆盖云端）
+    if (hasDy() && typeof window.dy.loadArchive === 'function') {
+      try {
+        const ret = window.dy.loadArchive();
+        const pr = Promise.resolve(ret);
+        this._cloudTimer = setTimeout(() => {
+          if (!this._cloudSettled) {
+            this._cloudSettled = true; // 给足 2.5s 仍没回来 → 视为云端不可用，允许后续正常写云
+            this._cloudTimer = null;
+          }
+        }, 2500);
+        pr.then((raw) => {
+          const fresh = this._applyCloud(raw, localOk);
+          this._cloudSettled = true;
+          if (this._cloudTimer) { clearTimeout(this._cloudTimer); this._cloudTimer = null; }
+          if (fresh) {
+            this._persistLocal();
+            try { this.onLateArchive && this.onLateArchive(this.archive); } catch (_) {}
+          }
+        }).catch(() => {
+          this._cloudSettled = true;
+          if (this._cloudTimer) { clearTimeout(this._cloudTimer); this._cloudTimer = null; }
+        });
+        // 只看 800ms：等不到就直接进入游戏（云端结果在后台合并）
+        await Promise.race([pr.catch(() => null), new Promise((resolve) => setTimeout(() => resolve(null), 800))]);
+      } catch (_) {
+        this._cloudSettled = true;
+      }
+    } else {
+      this._cloudSettled = true;
+    }
     return this.archive;
+  }
+
+  _persistLocal() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.archive)); } catch (_) {}
   }
 
   _merge(data = {}) {
@@ -58,10 +113,11 @@ export class DouBridgeStore {
 
   save() {
     const payload = JSON.stringify(this.archive);
-    if (hasDy() && typeof window.dy.saveArchive === 'function') {
-      try { window.dy.saveArchive(payload); } catch (_) {}
+    // 云端首读未 settled 前只写本地缓存，绝不覆盖云端（防弱网下把云端好档写成默认空档）
+    if (this._cloudSettled && hasDy() && typeof window.dy.saveArchive === 'function') {
+      try { const pr = window.dy.saveArchive(payload); if (pr && typeof pr.catch === 'function') pr.catch(() => {}); } catch (_) {}
     }
-    try { localStorage.setItem(STORAGE_KEY, payload); } catch (_) {}
+    this._persistLocal();
   }
 
   get bestScore() { return this.archive.bestScore; }

@@ -1,13 +1,19 @@
 /**
- * 抖音小站（douyin-interact-bridge-sdk 3.0）容器内音频占位实现。
- * 小站容器禁止运行时 WebAudio 合成（common.runtime-audio 静态校验），因此这里全部为空实现，
- * 由宿主小程序统一负责背景音乐与音效；接口与完整版 BeatAudioManager 保持一致，main.js 无需改动。
+ * 抖音小站打包版音频桩：小站容器禁止运行时音频合成（createOscillator/createBuffer 等），
+ * 保留全部公开方法为安全空实现，避免静态扫描报错。
  */
 export class BeatAudioManager {
-  constructor() { this.muted = false; this.unlocked = false; }
-  unlock() { this.unlocked = true; }
-  setMuted(v) { this.muted = Boolean(v); }
-  stopBgm() {}
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.masterGain = null;
+    this.bgmPlaying = false;
+  }
+  unlock() {}
+  setMuted(muted) { this.muted = Boolean(muted); }
+  startBgm() { this.bgmPlaying = true; }
+  setBgmRate() {}
+  stopBgm() { this.bgmPlaying = false; }
   playUpbeatGroove() {}
   playBeatCue() {}
   playFloorSlap() {}
@@ -15,5 +21,5 @@ export class BeatAudioManager {
   playOvertake() {}
   playFeverStart() {}
   playTrip() {}
-  playUi() {}
+  playTone() {}
 }

@@ -890,9 +890,19 @@ export class RhythmRopeEngine {
       }
     }
 
-    // 2. 魔性皮肤专属程序化造型 vs 标准发光绳
-    ctx.shadowColor = pal.glow;
-    ctx.shadowBlur = this.ropeMode === 'normal' && !this.isFever ? 14 : 26;
+    // 2. 魔性皮肤专属程序化造型 vs 标准发光绳（发光用外层宽描边模拟，不用 shadowBlur）
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    const isRamenLook = this.skinKey === 'ramen' && this.ropeMode === 'normal' && !this.isFever;
+    // 外层光晕：普通/金绳/紫绳/Fever 都画（拉面造型除外），强弱按状态区分
+    if (!isRamenLook) {
+      ctx.save();
+      ctx.globalAlpha = (this.isFever || this.ropeMode !== 'normal') ? 0.30 : 0.20;
+      ctx.strokeStyle = pal.glow; ctx.lineWidth = mainW + 10;
+      ctx.beginPath(); ctx.moveTo(cur.lx, cur.ly);
+      ctx.quadraticCurveTo(cur.midX, cur.ctrlY, cur.rx, cur.ry); ctx.stroke();
+      ctx.restore();
+    }
 
     if (this.skinKey === 'scallion' && this.ropeMode === 'normal' && !this.isFever) {
       // 山东大葱：两端葱白 + 中段翠绿葱叶双色渐变
@@ -927,14 +937,16 @@ export class RhythmRopeEngine {
       ctx.stroke();
     }
 
-    // 3. 高亮能量芯线
-    ctx.shadowBlur = 0;
-    ctx.lineWidth = Math.max(2.5, mainW * 0.34);
-    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-    ctx.beginPath();
-    ctx.moveTo(cur.lx, cur.ly);
-    ctx.quadraticCurveTo(cur.midX, cur.ctrlY, cur.rx, cur.ry);
-    ctx.stroke();
+    // 3. 高亮能量芯线（拉面双股面条造型不画中轴白芯）
+    ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+    if (!isRamenLook) {
+      ctx.lineWidth = Math.max(2.5, mainW * 0.34);
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath();
+      ctx.moveTo(cur.lx, cur.ly);
+      ctx.quadraticCurveTo(cur.midX, cur.ctrlY, cur.rx, cur.ry);
+      ctx.stroke();
+    }
 
     // 快充数据线专属银色 Type-C 接口端头
     if (this.skinKey === 'cable') {
@@ -955,6 +967,7 @@ export class RhythmRopeEngine {
     g.addColorStop(0.45, `rgba(74, 58, 48, ${alphaCenter * 0.58 * strength})`);
     g.addColorStop(0.80, `rgba(74, 58, 48, ${alphaCenter * 0.14 * strength})`);
     g.addColorStop(1.00, 'rgba(74, 58, 48, 0)');
+    ctx.fillStyle = '#000000';
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -1068,6 +1081,7 @@ export class RhythmRopeEngine {
       g.addColorStop(0, 'rgba(0, 245, 212, 0)');
       g.addColorStop(0.82, 'rgba(56, 189, 248, 0.16)');
       g.addColorStop(1, 'rgba(0, 245, 212, 0.62)');
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(heroX, centerY, r, 0, Math.PI * 2);
@@ -1086,9 +1100,14 @@ export class RhythmRopeEngine {
       const t = Math.min(1, this.jumpTimer / Math.max(0.01, this.jumpDuration));
       const r = 148 - t * 65;
       ctx.save();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      // 外圈柔光（11px 半透明）先画，再叠 5px 金色内环
+      ctx.strokeStyle = 'rgba(255,200,0,0.35)'; ctx.lineWidth = 11;
+      ctx.beginPath();
+      ctx.arc(heroX, centerY, Math.max(68, r), 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = '#FFD166';
-      ctx.shadowColor = 'rgba(255, 200, 0, 0.9)';
-      ctx.shadowBlur = 16;
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.arc(heroX, centerY, Math.max(68, r), 0, Math.PI * 2);
@@ -1112,6 +1131,7 @@ export class RhythmRopeEngine {
       const vg = ctx.createRadialGradient(W / 2, H * 0.56, 150, W / 2, H * 0.56, W * 0.85);
       vg.addColorStop(0, 'rgba(25, 10, 45, 0)');
       vg.addColorStop(1, `rgba(32, 10, 58, ${0.42 * this.feintFocusBlend})`);
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
@@ -1146,6 +1166,7 @@ export class RhythmRopeEngine {
       const fg = ctx.createRadialGradient(W / 2, H * 0.54, 180, W / 2, H * 0.54, W * 0.85);
       fg.addColorStop(0, 'rgba(255,255,255,0)');
       fg.addColorStop(1, this.flashColor);
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = fg;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
@@ -1275,6 +1296,7 @@ export class RhythmRopeEngine {
     } else {
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#ffd9c8'); grad.addColorStop(0.55, '#ffb98a'); grad.addColorStop(1, '#ff8e6a');
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
@@ -1288,6 +1310,7 @@ export class RhythmRopeEngine {
       glow.addColorStop(0, `rgba(0, 245, 212, ${pulse})`);
       glow.addColorStop(0.45, 'rgba(56, 189, 248, 0.16)');
       glow.addColorStop(1, 'rgba(199, 125, 255, 0)');
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();

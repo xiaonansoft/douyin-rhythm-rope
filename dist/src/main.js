@@ -21,13 +21,11 @@ const W = 750, H = 1334;
 const audio = new BeatAudioManager();
 const store = new DouBridgeStore();
 const params = new URLSearchParams(location.search);
-const isDebug = params.get('debug') === '1';
 const isFeedPreview = params.get('feed') === '1' || (typeof window !== 'undefined' && window.__RR_FEED__ === true);
 
 const SKIN_KEYS = Object.keys(ROPE_SKINS);
 
 let safeTop = 0;
-try { safeTop = store.getSafeTop() || 0; } catch (_) { safeTop = 0; }
 
 const GLOBAL_GHOSTS = [
   { name: '东京·Kenji',   score: 8,   rankPct: '前 75%' },
@@ -72,7 +70,7 @@ const engine = new RhythmRopeEngine(canvas, {
   },
   onFeverChange: (active) => {
     if (active) {
-      UI.nextGhostIdx = GLOBAL_GHOSTS.filter((g) => g.score <= (UI.state?.score || 0)).length;
+      UI.nextGhostIdx = GLOBAL_GHOSTS.filter((g) => g.score <= (engine.score || 0)).length;
       UI.prevGhostScore = UI.nextGhostIdx > 0 ? GLOBAL_GHOSTS[UI.nextGhostIdx - 1].score : 0;
       audio.playFeverStart();
       store.vibrateLong();
@@ -221,6 +219,7 @@ function drawShowcase(now) {
   tg.addColorStop(0, '#FFFDF4');
   tg.addColorStop(0.55, '#FFF4C2');
   tg.addColorStop(1, '#FFD766');
+  ctx.fillStyle = '#000000';
   ctx.fillStyle = tg;
   ctx.fillText('节奏跳绳王', W / 2, titleY);
   ctx.restore();
@@ -246,10 +245,15 @@ function drawShowcase(now) {
   if (!isFeedPreview) {
     const drawArrow = (cx, dir) => {
       ctx.save();
-      ctx.shadowColor = 'rgba(92,43,41,0.28)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4;
+      // 软阴影用「多层下移椭圆渐变」代替 shadowBlur（移动端 2D 更快）
+      ctx.fillStyle = 'rgba(255,250,240,0.94)';   // 先以不透明/浅色填充重置原生 2D 继承的半透明状态
+      const sg = ctx.createRadialGradient(cx, arrowY + 6, R * 0.3, cx, arrowY + 6, R * 1.25);
+      sg.addColorStop(0, 'rgba(92,43,41,0.30)'); sg.addColorStop(1, 'rgba(92,43,41,0)');
+      ctx.fillStyle = '#000000';
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.ellipse(cx, arrowY + 6, R * 1.25, R * 1.05, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,250,240,0.94)';
       ctx.beginPath(); ctx.arc(cx, arrowY, R, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       ctx.strokeStyle = '#FF8A5C'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(cx, arrowY, R, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#D94B30';
@@ -335,16 +339,18 @@ function drawShowcase(now) {
       rr(ctx, bx2, by2 + 8, btnW, btnH, btnH / 2); ctx.fill();
       const bg = ctx.createLinearGradient(0, by2, 0, by2 + btnH);
       bg.addColorStop(0, '#FFB27A'); bg.addColorStop(0.55, '#FF8B5C'); bg.addColorStop(1, '#FF6D4A');
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = bg;
       rr(ctx, bx2, by2, btnW, btnH, btnH / 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.32)';
       rr(ctx, bx2 + 26, by2 + 9, btnW - 52, 24, 12); ctx.fill();
       ctx.strokeStyle = '#FFF6E6'; ctx.lineWidth = 4;
       rr(ctx, bx2 + 2, by2 + 2, btnW - 4, btnH - 4, (btnH - 4) / 2); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = 'rgba(150,50,20,0.45)';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(150,50,20,0.45)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
       ctx.font = '900 42px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+      ctx.fillText('开 跳 ！', 0, 4);
+      ctx.fillStyle = '#ffffff';
       ctx.fillText('开 跳 ！', 0, 2);
     } else {
       ctx.fillStyle = '#A99F96'; rr(ctx, bx2, by2 + 8, btnW, btnH, btnH / 2); ctx.fill();
@@ -377,8 +383,23 @@ function drawShowcaseHero(ch, unlocked, t) {
     const fw = s.fw || 384, fh = s.fh || 384;
     const frameIdx = Math.floor(t * (s.fps || 12)) % (s.frames || 8);
     ctx.save();
-    if (!unlocked) ctx.filter = 'grayscale(1) brightness(0.35)';
-    ctx.drawImage(s.img, frameIdx * fw, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
+    if (unlocked) {
+      ctx.drawImage(s.img, frameIdx * fw, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
+    } else {
+      // 未解锁剪影：384x384 离屏 Canvas + source-atop 深色裁切（不用安卓易失效的 ctx.filter）
+      if (!drawShowcaseHero._silCv) drawShowcaseHero._silCv = document.createElement('canvas');
+      const sc = drawShowcaseHero._silCv;
+      if (sc.width !== fw || sc.height !== fh) { sc.width = fw; sc.height = fh; }
+      const sx = sc.getContext('2d');
+      sx.globalCompositeOperation = 'source-over';
+      sx.clearRect(0, 0, fw, fh);
+      sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+      sx.globalCompositeOperation = 'source-atop';
+      sx.fillStyle = 'rgba(30,34,48,0.78)';
+      sx.fillRect(0, 0, fw, fh);
+      sx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(sc, 0, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
+    }
     ctx.restore();
   } else {
     drawThemeSilhouette(ctx, x, y + 40, 1.0, ch.theme, !unlocked);
@@ -403,21 +424,26 @@ function drawHUD(now) {
   ctx.scale(pulse, pulse);
   ctx.translate(-cx, -(barY + barH / 2));
 
-  ctx.shadowColor = 'rgba(92,43,41,0.24)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 4;
+  // 胶囊下的柔和投影（径向渐变，避免 shadowBlur）
+  ctx.fillStyle = '#000000';   // 先重置原生 2D 继承的半透明填充状态，再切渐变
+  const bsg = ctx.createLinearGradient(0, barY + barH - 8, 0, barY + barH + 16);
+  bsg.addColorStop(0, 'rgba(92,43,41,0.20)'); bsg.addColorStop(1, 'rgba(92,43,41,0)');
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = bsg;
+  rr(ctx, barX + 10, barY + barH - 8, barW - 20, 22, 11); ctx.fill();
   ctx.fillStyle = almostThere ? 'rgba(255, 244, 214, 0.95)' : 'rgba(255, 250, 240, 0.88)';
   rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
-  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
 
   // 追赶进度内衬填充
   if (ghost) {
     const span = Math.max(1, ghost.score - UI.prevGhostScore);
     const prog = Math.max(0, Math.min(1, ((st.score || 0) - UI.prevGhostScore) / span));
     if (prog > 0.02) {
-      ctx.save();
-      rr(ctx, barX, barY, barW, barH, 26); ctx.clip();
+      // 无 clip：用圆角进度条直接绘制（宽度随进度，右端圆角自然收口）
+      const wProg = Math.max(10, barW * prog);
+      rr(ctx, barX + 2, barY + 2, wProg - 4, barH - 4, 24);
       ctx.fillStyle = almostThere ? 'rgba(255, 168, 76, 0.28)' : 'rgba(0, 210, 180, 0.14)';
-      ctx.fillRect(barX, barY, barW * prog, barH);
-      ctx.restore();
+      ctx.fill();
     }
   }
 
@@ -458,19 +484,27 @@ function drawHUD(now) {
   const fillW = Math.max(0, fw * ratio);
   if (fillW > 2) {
     ctx.save();
-    rr(ctx, fx, fy, fw, fh, fh / 2); ctx.clip();
+    const wFill = Math.max(fillW, fh);
+    ctx.fillStyle = '#000000';   // 重置半透明继承，避免 Fever 槽在安卓原生 2D 隐形
     if (st.isFever) {
-      const g = ctx.createLinearGradient(fx - 220, 0, fx + fw + 220, 0);
+      // 满格彩虹流光：整条绘制渐变 + 用相位偏移的亮带叠加（不使用 clip）
+      const g = ctx.createLinearGradient(fx, 0, fx + fw, 0);
       const cols = ['#FF5E7E', '#FFA552', '#FFE85C', '#00F5D4', '#38BDF8', '#C77DFF', '#FF5E7E', '#FFA552', '#00F5D4'];
       cols.forEach((c, i) => g.addColorStop(i / (cols.length - 1), c));
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = g;
-      const slide = ((now / 1000) * 190) % 220;
-      ctx.fillRect(fx - slide, fy, fw + 240, fh);
+      rr(ctx, fx, fy, wFill, fh, fh / 2); ctx.fill();
+      // 流光高光扫过
+      const phase = ((now / 1000) * 0.6) % 1;
+      ctx.fillStyle = `rgba(255,255,255,${0.18 + 0.22 * (1 - Math.abs(phase - 0.5) * 2)})`;
+      rr(ctx, fx + 4, fy + 2, wFill - 8, fh * 0.36, fh * 0.2); ctx.fill();
     } else {
+      ctx.fillStyle = '#000000';
       const g = ctx.createLinearGradient(fx, 0, fx + fw, 0);
       g.addColorStop(0, '#FFD166'); g.addColorStop(0.55, '#FF9F5C'); g.addColorStop(1, '#FF5E7E');
+      ctx.fillStyle = '#000000';
       ctx.fillStyle = g;
-      rr(ctx, fx, fy, Math.max(fillW, fh), fh, fh / 2); ctx.fill();
+      rr(ctx, fx, fy, wFill, fh, fh / 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.38)';
       rr(ctx, fx + 4, fy + 2, Math.max(fillW - 8, fh), fh * 0.36, fh * 0.2); ctx.fill();
     }
@@ -606,11 +640,14 @@ function drawOvertakeToast(now) {
   const g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
   g.addColorStop(0, '#00F5D4');
   g.addColorStop(1, '#38BDF8');
-  ctx.shadowColor = 'rgba(0, 245, 212, 0.45)';
-  ctx.shadowBlur = 18;
+  // 发光外圈（多层半透明描边，避免 shadowBlur）
+  ctx.strokeStyle = 'rgba(0, 245, 212, 0.28)'; ctx.lineWidth = 8;
+  rr(ctx, -w / 2, -23, w, 46, 23); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0, 245, 212, 0.42)'; ctx.lineWidth = 4;
+  rr(ctx, -w / 2, -23, w, 46, 23); ctx.stroke();
+  ctx.fillStyle = '#000000';
   ctx.fillStyle = g;
   rr(ctx, -w / 2, -23, w, 46, 23); ctx.fill();
-  ctx.shadowBlur = 0;
   ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5;
   rr(ctx, -w / 2, -23, w, 46, 23); ctx.stroke();
   ctx.fillStyle = '#061A23';
@@ -627,10 +664,11 @@ function drawGameOver(now) {
 
   const cardW = 610, cardH = 668, cx = (W - cardW) / 2, cy = (H - cardH) / 2;
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.38)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 10;
+  // 卡片投影：底部错位半透明块（避免 shadowBlur）
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  rr(ctx, cx + 6, cy + 12, cardW - 12, cardH - 6, 36); ctx.fill();
   ctx.fillStyle = 'rgba(255,252,246,0.97)';
   rr(ctx, cx, cy, cardW, cardH, 36); ctx.fill();
-  ctx.shadowColor = 'transparent';
   ctx.strokeStyle = 'rgba(255,140,90,0.5)'; ctx.lineWidth = 3;
   rr(ctx, cx, cy, cardW, cardH, 36); ctx.stroke();
   ctx.restore();
@@ -648,6 +686,7 @@ function drawGameOver(now) {
   ctx.font = '900 94px "PingFang SC",system-ui,sans-serif';
   const sg = ctx.createLinearGradient(0, y - 72, 0, y + 14);
   sg.addColorStop(0, '#ff9a5c'); sg.addColorStop(1, '#ff4d2e');
+  ctx.fillStyle = '#000000';
   ctx.fillStyle = sg;
   ctx.fillText(String(score), W / 2, y);
   y += 46;
@@ -695,6 +734,7 @@ function drawGameOver(now) {
     const g = ctx.createLinearGradient(0, by, 0, by + bh);
     if (primary) { g.addColorStop(0, '#ffb07a'); g.addColorStop(1, '#ff6d4a'); }
     else { g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#f2e6da'); }
+    ctx.fillStyle = '#000000';
     ctx.fillStyle = g;
     rr(ctx, bx, by, bw, bh, 30); ctx.fill();
     ctx.strokeStyle = primary ? '#FFF6E6' : 'rgba(180,150,130,0.6)';
@@ -783,7 +823,13 @@ function cycleSkin() {
 
 function toLogical(ev) {
   const r = canvas.getBoundingClientRect();
-  return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H };
+  // TouchEvent 下 clientX/clientY 挂在 touches[0]/changedTouches[0] 上，直接读 ev.clientX 会得到 undefined → NaN
+  const t = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]) || ev;
+  const cx = t.clientX ?? t.pageX ?? 0;
+  const cy = t.clientY ?? t.pageY ?? 0;
+  const rw = r && r.width > 0 ? r.width : (window.innerWidth || 390);
+  const rh = r && r.height > 0 ? r.height : (window.innerHeight || 844);
+  return { x: ((cx - (r ? r.left : 0)) / rw) * W, y: ((cy - (r ? r.top : 0)) / rh) * H };
 }
 
 function hitTest(p) {
@@ -791,13 +837,13 @@ function hitTest(p) {
 }
 
 let lastTapAt = 0;
-function onPointerDown(ev) {
-  if (ev.cancelable) ev.preventDefault();
+/** 统一入口：接收 750x1334 逻辑坐标（dy.onTouchStart 与本地浏览器事件都走这里） */
+function handleTapPoint(p) {
+  if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
   const now = performance.now();
-  if (now - lastTapAt < 28) return;
+  if (now - lastTapAt < 45) return;
   lastTapAt = now;
 
-  const p = toLogical(ev);
   const hit = hitTest(p);
 
   if (UI.scene === 'showcase') {
@@ -820,6 +866,11 @@ function onPointerDown(ev) {
   engine.onTap();
 }
 
+function onPointerDown(ev) {
+  if (ev && ev.cancelable) ev.preventDefault();
+  handleTapPoint(toLogical(ev));
+}
+
 if (window.PointerEvent) {
   canvas.addEventListener('pointerdown', onPointerDown);
 } else {
@@ -833,53 +884,40 @@ window.addEventListener('keydown', (e) => {
     if (UI.scene === 'showcase') startNewRun();
     else if (UI.scene === 'playing') { audio.unlock(); engine.onTap(); }
     else if (UI.scene === 'gameover') startNewRun();
-  } else if ((e.key === 'd' || e.key === 'D') && isDebug) {
-    const cb = document.getElementById('debugToggle');
-    cb.checked = !cb.checked;
-    engine.setDebugAnchors(cb.checked);
   }
 });
 
-if (isDebug) {
-  const panel = document.getElementById('debugPanel');
-  panel.classList.add('show');
-  const debugToggle = document.getElementById('debugToggle');
-  const offsetSlider = document.getElementById('offsetSlider');
-  const offsetValEl = document.getElementById('offsetVal');
-  const skinSelect = document.getElementById('skinSelect');
-  Object.entries(ROPE_SKINS).forEach(([k, cfg]) => {
-    const opt = document.createElement('option');
-    opt.value = k; opt.textContent = cfg.name;
-    skinSelect.appendChild(opt);
-  });
-  skinSelect.addEventListener('change', (e) => {
-    const idx = SKIN_KEYS.indexOf(e.target.value);
-    if (idx >= 0) UI.skinIdx = idx;
-    engine.setSkin(e.target.value);
-  });
-  offsetSlider.addEventListener('input', (e) => {
-    const v = Number(e.target.value);
-    offsetValEl.textContent = `${v}ms`;
-    engine.setAudioOffset(v);
-  });
-  debugToggle.addEventListener('change', (e) => engine.setDebugAnchors(e.target.checked));
-}
-
-store.onLifecycle((hidden) => {
-  if (hidden) { audio.setMuted(true); audio.stopBgm(); }
-  else { audio.setMuted(false); }
-});
-
 (async function boot() {
-  await store.init();
-  UI.best = store.bestScore;
-  UI.charIdx = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
-  const savedSkinIdx = SKIN_KEYS.indexOf(store.ropeSkin || 'classic');
-  UI.skinIdx = savedSkinIdx >= 0 ? savedSkinIdx : 0;
-  engine.setSkin(currentSkinKey());
+  // 并行加载：云存档 + 资源图集同时进行，缩短首帧
+  store.init().then(() => {
+    UI.best = store.bestScore;
+    UI.charIdx = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
+    const sIdx = SKIN_KEYS.indexOf(store.ropeSkin || 'classic');
+    UI.skinIdx = sIdx >= 0 ? sIdx : 0;
+    engine.setSkin(currentSkinKey());
+  }).catch(() => {});
 
+  // 云端存档晚到：刷新 UI 最佳分（不打断当前局）
+  store.onLateArchive = () => {
+    UI.best = Math.max(UI.best, store.bestScore);
+    if (UI.charIdx === 0) {
+      UI.charIdx = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
+    }
+  };
+
+  // 与 store.init() 并行加载全部图集
   const status = await engine.init();
   window.__assetState = status;
+
+  // store.init 若已先完成，这里同步一次初始状态
+  if (store.loaded) {
+    UI.best = store.bestScore;
+    const ci = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
+    if (UI.charIdx === 0) UI.charIdx = ci;
+    const sIdx = SKIN_KEYS.indexOf(store.ropeSkin || 'classic');
+    if (sIdx >= 0) UI.skinIdx = sIdx;
+    engine.setSkin(currentSkinKey());
+  }
 
   const ch = currentChar();
   if (isUnlocked(ch.id) && hasCharSprite(ch.id)) engine.setHero(ch.id);
