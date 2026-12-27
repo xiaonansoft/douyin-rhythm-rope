@@ -1,0 +1,8 @@
+# 大体积原始素材与临时文件（不纳入仓库）
+tools/raw_backup/
+*.mp4
+*.mov
+.DS_Store
+node_modules/
+__pycache__/
+*.pyc

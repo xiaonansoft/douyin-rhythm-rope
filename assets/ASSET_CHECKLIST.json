@@ -1,0 +1,108 @@
+{
+  "designResolution": {
+    "width": 750,
+    "height": 1334
+  },
+  "recommendedExportResolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "backgrounds": [
+    {
+      "key": "bgSky",
+      "path": "assets/bg/sky.png",
+      "size": "1080x1920",
+      "required": true,
+      "status": "done"
+    },
+    {
+      "key": "bgMid",
+      "path": "assets/bg/midground.png",
+      "size": "1080x1920",
+      "required": false,
+      "status": "done（透明中景已拼入同构图）"
+    },
+    {
+      "key": "bgGround",
+      "path": "assets/bg/ground.png",
+      "size": "1080x700",
+      "required": true,
+      "status": "done"
+    },
+    {
+      "key": "bgFeverSky",
+      "path": "assets/bg/fever_sky.png",
+      "size": "1080x1920",
+      "required": true,
+      "status": "done"
+    }
+  ],
+  "sprites": [
+    {
+      "key": "heroIdle",
+      "path": "assets/sprites/hero_idle.png",
+      "frames": 8,
+      "frameSize": "512x512",
+      "required": true,
+      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+    },
+    {
+      "key": "heroJump",
+      "path": "assets/sprites/hero_jump.png",
+      "frames": 6,
+      "frameSize": "512x512",
+      "required": true,
+      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+    },
+    {
+      "key": "heroDouble",
+      "path": "assets/sprites/hero_double.png",
+      "frames": 8,
+      "frameSize": "512x512",
+      "required": true,
+      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+    },
+    {
+      "key": "heroTrip",
+      "path": "assets/sprites/hero_trip.png",
+      "frames": 6,
+      "frameSize": "512x512",
+      "required": true,
+      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+    },
+    {
+      "key": "turnerLeft",
+      "path": "assets/sprites/turner_left.png",
+      "frames": 8,
+      "frameSize": "512x512",
+      "required": true,
+      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+    },
+    {
+      "key": "turnerRight",
+      "path": "assets/sprites/turner_right.png",
+      "frames": 8,
+      "frameSize": "512x512",
+      "required": true,
+      "status": "placeholder_ref（绿幕定妆图微动效占位，待可灵图生视频替换）"
+    }
+  ],
+  "audioOptionalOverrides": [
+    {
+      "key": "bgm",
+      "path": "assets/audio/bgm_loop.mp3",
+      "note": "可选，未提供时使用内置WebAudio动态鼓点"
+    },
+    {
+      "key": "whoosh",
+      "path": "assets/audio/sfx_whoosh.wav",
+      "note": "挥绳风声"
+    },
+    {
+      "key": "perfect",
+      "path": "assets/audio/sfx_perfect.wav",
+      "note": "完美起跳反馈"
+    }
+  ],
+  "note": "占位序列帧由 scripts/kling_ref_to_spritesheet.py 从 assets/raw_kling 的定妆图生成；可灵绿幕 mp4 到位后运行 scripts/kling_to_spritesheet.py --batch 覆盖。"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "turner_right",
+  "image": "turner_right.png",
+  "frameWidth": 512,
+  "frameHeight": 512,
+  "frameCount": 8,
+  "anchor": {
+    "x": 0.5,
+    "y": 0.9844
+  },
+  "source": "reference-image placeholder animation"
+}
