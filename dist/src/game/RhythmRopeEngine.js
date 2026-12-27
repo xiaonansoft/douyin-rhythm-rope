@@ -391,6 +391,8 @@ export class RhythmRopeEngine {
       warmupTimer: this.warmupTimer,
       tutorialSlow: this.tutorialSlowActive,
       ropeMode: this.ropeMode,
+      heroId: this.heroId,
+      skinKey: this.skinKey,
       isAirborne: this.isAirborne,
       doubleTappedInAir: this.doubleTappedInAir,
     };

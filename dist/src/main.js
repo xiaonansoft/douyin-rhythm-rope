@@ -17,6 +17,7 @@ const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = true;
 ctx.imageSmoothingQuality = 'high';
 const W = 750, H = 1334;
+const runtime = null; // 主工程 H5 无抖音小站 runtime（相关调用均 no-op）
 
 const audio = new BeatAudioManager();
 const store = new DouBridgeStore();
@@ -58,6 +59,8 @@ const UI = {
   comboPopAt: 0,
   popups: [],
   modePreview: 'normal',
+  posterAt: 0,
+  posterToastShown: false,
 };
 
 const engine = new RhythmRopeEngine(canvas, {
@@ -129,6 +132,8 @@ const engine = new RhythmRopeEngine(canvas, {
     UI.newlyUnlocked = newlyUnlocked;
     UI.isNewRecord = isNewRecord && score > 0;
     UI.unlockAt = performance.now();
+    UI.hit.posterBack = null; UI.hit.posterShare = null; UI.hit.feedShareCta = null;
+    try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
     if (newlyUnlocked.length || UI.isNewRecord) {
       engine.spawnConfetti(34);
     }
@@ -693,7 +698,7 @@ function drawGameOver(now) {
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 
-  const cardW = 610, cardH = 668, cx = (W - cardW) / 2, cy = (H - cardH) / 2;
+  const cardW = 610, cardH = 692, cx = (W - cardW) / 2, cy = (H - cardH) / 2;
   ctx.save();
   // 卡片投影：底部错位半透明块（避免 shadowBlur）
   ctx.fillStyle = 'rgba(0,0,0,0.30)';
@@ -705,54 +710,54 @@ function drawGameOver(now) {
   ctx.restore();
 
   const { score, maxCombo } = UI.lastRun || { score: 0, maxCombo: 0 };
-  let y = cy + 72;
+  let y = cy + 66;
   ctx.save();
   ctx.textAlign = 'center';
 
   ctx.font = '900 38px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#2b2b2b';
   ctx.fillText(UI.isNewRecord ? '★ 新 纪 录 战 报 ★' : '本 局 战 报', W / 2, y);
-  y += 90;
+  y += 86;
 
-  ctx.font = '900 94px "PingFang SC",system-ui,sans-serif';
-  const sg = ctx.createLinearGradient(0, y - 72, 0, y + 14);
+  ctx.font = '900 88px "PingFang SC",system-ui,sans-serif';
+  const sg = ctx.createLinearGradient(0, y - 68, 0, y + 12);
   sg.addColorStop(0, '#ff9a5c'); sg.addColorStop(1, '#ff4d2e');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = sg;
   ctx.fillText(String(score), W / 2, y);
-  y += 46;
+  y += 44;
 
   const pct = Math.min(99, Math.max(1, Math.round((1 - Math.exp(-score / 38)) * 100)));
-  ctx.font = '700 23px "PingFang SC",system-ui,sans-serif';
+  ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#6b5a4d';
   ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击 · 历史最佳 ${UI.best} 分`, W / 2, y);
-  y += 42;
+  y += 40;
 
   // 不甘心重开钩子：离下一位全球对手只差几分！
   const nextRival = GLOBAL_GHOSTS.find((g) => g.score > score);
   if (nextRival) {
-    ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
+    ctx.font = '800 21px "PingFang SC",system-ui,sans-serif';
     ctx.fillStyle = '#D94B30';
     ctx.fillText(`再多跳 ${nextRival.score - score} 分就能踩头超越【${nextRival.name}】！`, W / 2, y);
   } else {
-    ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
+    ctx.font = '800 21px "PingFang SC",system-ui,sans-serif';
     ctx.fillStyle = '#009E8B';
-    ctx.fillText('★ 已制霸全部全球幽灵对手！欢迎评论区晒分 ★', W / 2, y);
+    ctx.fillText('★ 已制霸全部全球幽灵对手！欢迎晒分 ★', W / 2, y);
   }
   y += 38;
 
   if (UI.newlyUnlocked && UI.newlyUnlocked.length) {
     const ch = CHARACTER_ROSTER.find((c) => c.id === UI.newlyUnlocked[0]);
     const pop = 0.88 + 0.12 * Math.min(1, (now - (UI.unlockAt || 0)) / 420);
-    const bw = 468, bh = 72, bx = (W - bw) / 2, by = y - 6;
+    const bw = 468, bh = 68, bx = (W - bw) / 2, by = y - 8;
     ctx.save();
     ctx.translate(W / 2, by + bh / 2); ctx.scale(pop, pop); ctx.translate(-W / 2, -(by + bh / 2));
     ctx.fillStyle = 'rgba(255,214,102,0.96)';
-    rr(ctx, bx, by, bw, bh, 36); ctx.fill();
+    rr(ctx, bx, by, bw, bh, 34); ctx.fill();
     ctx.fillStyle = '#5a3a06';
     ctx.textAlign = 'center';
-    ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
-    ctx.fillText(`★ 解锁新潮玩：${ch?.name || UI.newlyUnlocked[0]}！`, W / 2, by + 45);
+    ctx.font = '900 23px "PingFang SC",system-ui,sans-serif';
+    ctx.fillText(`★ 解锁新潮玩：${ch?.name || UI.newlyUnlocked[0]}！`, W / 2, by + 43);
     ctx.restore();
   }
 
@@ -773,17 +778,342 @@ function drawGameOver(now) {
     rr(ctx, bx, by, bw, bh, 30); ctx.stroke();
     ctx.fillStyle = primary ? '#ffffff' : '#5a4636';
     ctx.textAlign = 'center';
-    ctx.font = '900 29px "PingFang SC",system-ui,sans-serif';
+    ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
     ctx.fillText(label, bx + bw / 2, by + bh / 2 + 10);
     ctx.restore();
   };
 
+  // 底部按钮区：第一行通栏主按钮（522 宽），第二行双按钮（252 宽 ×2，间距 18），热区均 >= 88x88
   const btnY = cy + cardH - 216;
-  drawBtn(cx + 44, btnY, cardW - 88, 84, '立 刻 再 战', true);
-  drawBtn(cx + 44, btnY + 102, cardW - 88, 78, '换 人 / 换 绳', false);
-  UI.hit.restart = { x: cx + 44, y: btnY, w: cardW - 88, h: 88 };
-  UI.hit.switchChar = { x: cx + 44, y: btnY + 102, w: cardW - 88, h: 88 };
+  drawBtn(cx + 44, btnY, 522, 84, '立 刻 再 战', true);
+  const row2Y = btnY + 102;
+  drawBtn(cx + 44, row2Y, 252, 82, '换 人 / 换 绳', false);
+
+  // 第二行右：晒 高 分 战 报（抖音潮酷深色底 + 青→粉渐变描边；纯荣誉展示，不绑定任何奖励）
+  const sx = cx + 314, sw = 252, sh = 82;
+  ctx.save();
+  ctx.fillStyle = '#181A2A';
+  rr(ctx, sx, row2Y, sw, sh, 30); ctx.fill();
+  const sg2 = ctx.createLinearGradient(sx, 0, sx + sw, 0);
+  sg2.addColorStop(0, '#00F5D4'); sg2.addColorStop(1, '#FF4D6D');
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = sg2;
+  ctx.lineWidth = 3.5;
+  rr(ctx, sx + 2, row2Y + 2, sw - 4, sh - 4, 28); ctx.stroke();
+  ctx.fillStyle = '#FFFDF5';
+  ctx.textAlign = 'center';
+  ctx.font = '900 27px "PingFang SC",system-ui,sans-serif';
+  ctx.fillText('晒 高 分 战 报', sx + sw / 2, row2Y + sh / 2 + 9);
+  // 右上角呼吸小角标“炫耀!”（仅破纪录或 >=35 分）
+  if (UI.isNewRecord || score >= 35) {
+    const breathe = 1 + 0.08 * Math.sin(now * 0.008);
+    ctx.save();
+    ctx.translate(sx + sw - 26, row2Y + 2);
+    ctx.scale(breathe, breathe);
+    ctx.rotate(0.16);
+    ctx.fillStyle = '#FF4D6D';
+    rr(ctx, -34, -16, 68, 32, 16); ctx.fill();
+    ctx.strokeStyle = '#FFF3C4'; ctx.lineWidth = 2;
+    rr(ctx, -34, -16, 68, 32, 16); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 19px "PingFang SC",system-ui,sans-serif';
+    ctx.fillText('炫耀!', 0, 7);
+    ctx.restore();
+  }
   ctx.restore();
+
+  UI.hit.restart = { x: cx + 44, y: btnY - 3, w: 522, h: 90 };
+  UI.hit.switchChar = { x: cx + 44, y: row2Y - 3, w: 252, h: 90 };
+  UI.hit.sharePoster = { x: sx, y: row2Y - 3, w: sw, h: 90 };
+  ctx.restore();
+}
+
+// ───────────────────────── 高分战报海报（纯 Canvas 全屏 9:16，合规荣誉展示） ─────────────────────────
+function posterRankInfo(score) {
+  if (score >= 100) return { name: '全球神速传说', color: '#FFD166', bg: 'rgba(90,58,6,0.78)' };
+  if (score >= 50)  return { name: '幻影双摇绳王', color: '#C77DFF', bg: 'rgba(46,20,80,0.78)' };
+  if (score >= 20)  return { name: '卡点节奏达人', color: '#00F5D4', bg: 'rgba(0,60,55,0.78)' };
+  return { name: '街头跳绳萌新', color: '#FFE4B5', bg: 'rgba(70,40,20,0.78)' };
+}
+
+function enterPoster() {
+  const { score } = UI.lastRun || { score: 0 };
+  UI.scene = 'poster';
+  UI.posterAt = performance.now();
+  UI.posterToastShown = true;
+  UI.hit.left = null; UI.hit.right = null; UI.hit.skin = null;
+  UI.hit.restart = null; UI.hit.switchChar = null; UI.hit.play = null;
+  UI.hit.posterBack = { x: 0, y: 0, w: W, h: H };
+  UI.hit.posterShare = null;
+  UI.h5Sharing = false;
+  UI.posterToast = null;
+  // 小站环境：提示可截屏发抖音/评论区（合规荣誉展示）
+  try { runtime && runtime.showToast && runtime.showToast({ title: '截屏即可发抖音或评论区晒战绩！', icon: 'none', duration: 2500 }); } catch (_) {}
+  // 主工程 H5：记录即将触发渲染，真机外环境提供分享/保存按钮
+  if (typeof window !== 'undefined' && window.__rrPosterHint === undefined) window.__rrPosterHint = true;
+  // Feed 态：海报底部额外提供“去详情页评论区晒分”胶囊（唯一使用 dy.createInteractiveButton 的场景，离开立即销毁）
+  const isFeed = isFeedPreview;
+  const capRect = isFeed
+    ? { x: W / 2 - 220, y: H - 300, w: 440, h: 92 }
+    : null;
+  if (runtime && runtime.syncShareButton) {
+    try {
+      runtime.syncShareButton(capRect, {
+        text: '去详情页评论区晒分',
+        fontSize: 26, textColor: '#08202a', backgroundColor: '#00F5D4', borderColor: '#FFFFFF',
+      });
+    } catch (_) {}
+  }
+  UI.hit.feedShareCta = capRect;
+  if (score >= 0) { /* 纯荣誉展示，无奖励绑定 */ }
+}
+
+function exitPoster() {
+  UI.scene = 'gameover';
+  UI.hit.posterBack = null;
+  UI.hit.posterShare = null;
+  UI.hit.feedShareCta = null;
+  UI.h5Sharing = false;
+  try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
+}
+
+
+
+/** H5 环境：调用系统分享 / 保存战报图（仅主工程浏览器预览使用；小站构建不包含此按钮） */
+async function h5SharePoster() {
+  if (UI.h5Sharing) return;
+  UI.h5Sharing = true;
+  const { score } = UI.lastRun || { score: 0 };
+  const text = `我在 #节奏跳绳王 跳出了 ${score} 分，敢来破我纪录吗？`;
+  const title = '节奏跳绳王战报';
+  const fileName = `rhythm-rope-poster-${score}分.png`;
+  try {
+    const blob = await new Promise((resolve) => {
+      if (canvas.toBlob) canvas.toBlob((b) => resolve(b), 'image/png');
+      else resolve(null);
+    });
+    if (!blob) throw new Error('toBlob failed');
+    const file = (typeof File !== 'undefined') ? new File([blob], fileName, { type: 'image/png' }) : null;
+    let shared = false;
+    if (file && typeof navigator !== 'undefined' && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title, text });
+        shared = true;
+      } catch (err) {
+        if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) shared = true;
+      }
+    }
+    if (!shared) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 4000);
+    }
+    UI.posterToast = { text: shared ? '战报已分享' : '战报图已保存为高清 PNG', at: performance.now() };
+  } catch (_) {
+    UI.posterToast = { text: '分享失败，请长按海报手动保存', at: performance.now() };
+  } finally {
+    UI.h5Sharing = false;
+  }
+}
+
+function drawPoster(now) {
+  const { score, maxCombo } = UI.lastRun || { score: 0, maxCombo: 0 };
+  const hot = UI.isNewRecord || score >= 35;
+  const stage = (hot && engine.assets.images.bgStageFever) ? engine.assets.images.bgStageFever : engine.assets.images.bgStage;
+  const cx = W / 2;
+
+  // 背景舞台
+  if (stage) ctx.drawImage(stage, 0, 0, W, H);
+  else { ctx.fillStyle = '#ffb98a'; ctx.fillRect(0, 0, W, H); }
+
+  // 顶部/底部柔和暗角（径向/线性渐变，先重置纯色再赋渐变）
+  ctx.save();
+  ctx.fillStyle = '#000000';
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 360);
+  topGrad.addColorStop(0, 'rgba(8,10,22,0.72)'); topGrad.addColorStop(1, 'rgba(8,10,22,0)');
+  ctx.fillStyle = topGrad; ctx.fillRect(0, 0, W, 360);
+  ctx.fillStyle = '#000000';
+  const botGrad = ctx.createLinearGradient(0, H - 460, 0, H);
+  botGrad.addColorStop(0, 'rgba(8,10,22,0)'); botGrad.addColorStop(1, 'rgba(8,10,22,0.86)');
+  ctx.fillStyle = botGrad; ctx.fillRect(0, H - 460, W, 460);
+  ctx.restore();
+
+  // 立体标题
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.font = '900 86px "PingFang SC","Hiragino Sans GB","Yuanti SC",system-ui,sans-serif';
+  ctx.fillStyle = '#2A1418';
+  for (let i = 10; i >= 4; i--) ctx.fillText('节奏跳绳王', cx, 196 + i);
+  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 22;
+  ctx.strokeText('节奏跳绳王', cx, 196);
+  ctx.lineWidth = 13;
+  ctx.strokeText('节奏跳绳王', cx, 196);
+  const tg = ctx.createLinearGradient(0, 120, 0, 208);
+  tg.addColorStop(0, '#FFFDF4'); tg.addColorStop(0.55, '#FFF0B8'); tg.addColorStop(1, '#FFD166');
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = tg;
+  ctx.fillText('节奏跳绳王', cx, 196);
+  ctx.restore();
+
+  // 荣誉段位印章
+  const rank = posterRankInfo(score);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+  const rw = ctx.measureText(rank.name).width + 76;
+  ctx.fillStyle = rank.bg;
+  rr(ctx, cx - rw / 2, 222, rw, 52, 26); ctx.fill();
+  ctx.strokeStyle = rank.color; ctx.lineWidth = 3;
+  rr(ctx, cx - rw / 2, 222, rw, 52, 26); ctx.stroke();
+  ctx.fillStyle = rank.color;
+  ctx.fillText('★ ' + rank.name + ' ★', cx, 249);
+  ctx.restore();
+
+  // 核心战绩：超大流金分数
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '900 158px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 24;
+  ctx.strokeText(String(score), cx, 408);
+  const fg = ctx.createLinearGradient(0, 270, 0, 420);
+  fg.addColorStop(0, '#FFFDF4'); fg.addColorStop(0.45, '#FFE27A'); fg.addColorStop(1, '#FF9F1C');
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = fg;
+  ctx.fillText(String(score), cx, 408);
+  ctx.font = '900 30px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#FFE4B5';
+  ctx.fillText('分', cx + ctx.measureText(String(score)).width * 0.5 + 30, 408);
+  ctx.restore();
+
+  // 新纪录标签
+  if (UI.isNewRecord) {
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const pulse = 1 + 0.05 * Math.sin(now * 0.008);
+    ctx.translate(cx, 468);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = '#FF4D6D';
+    rr(ctx, -96, -22, 192, 44, 22); ctx.fill();
+    ctx.strokeStyle = '#FFF3C4'; ctx.lineWidth = 2.5;
+    rr(ctx, -96, -22, 192, 44, 22); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
+    ctx.fillText('★ 新纪录 ★', 0, 1);
+    ctx.restore();
+  }
+
+  // 超越百分比 + 连击 + 历史最佳
+  const pct = Math.min(99, Math.max(1, Math.round((1 - Math.exp(-score / 38)) * 100)));
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '800 25px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#EAFBFF';
+  ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击`, cx, UI.isNewRecord ? 516 : 474);
+  ctx.fillStyle = 'rgba(234,251,255,0.82)';
+  ctx.font = '700 21px "PingFang SC",system-ui,sans-serif';
+  ctx.fillText(`历史最佳 ${UI.best} 分`, cx, UI.isNewRecord ? 548 : 506);
+  ctx.restore();
+
+  // 最近一位已超越的全球对手（放在数据行下方、角色头顶之上，避免被角色遮挡）
+  let beaten = null;
+  for (const g of GLOBAL_GHOSTS) { if (score >= g.score) beaten = g; }
+  if (beaten) {
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
+    const txt = `已踩头超越【${beaten.name}】`;
+    const tw = ctx.measureText(txt).width + 60;
+    const ty = UI.isNewRecord ? 600 : 558;
+    ctx.fillStyle = 'rgba(10,16,32,0.72)';
+    rr(ctx, cx - tw / 2, ty - 23, tw, 46, 23); ctx.fill();
+    ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 2.5;
+    rr(ctx, cx - tw / 2, ty - 23, tw, 46, 23); ctx.stroke();
+    ctx.fillStyle = '#B8FFF4';
+    ctx.fillText(txt, cx, ty + 1);
+    ctx.restore();
+  }
+
+  // C 位潮玩角色（1.18x）+ 脚下圆盘胶囊
+  const A = GAME_CONFIG.anchors;
+  const ch = CHARACTER_ROSTER[UI.charIdx % CHARACTER_ROSTER.length];
+  const st = engine.getSnapshot ? engine.getSnapshot() : {};
+  const heroId = st.heroId || ch.id;
+  const heroCh = CHARACTER_ROSTER.find((c) => c.id === heroId) || ch;
+  const sp = engine.assets.sprites;
+  const s = sp[`${heroId}_idle`];
+  const scale = A.heroScale * 1.13;
+  const heroY = A.groundY + 62;
+  engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
+  if (s && s.img) {
+    const fw = 384, fh = 384;
+    const frameIdx = Math.floor(now / 1000 * (s.fps || 12)) % (s.frames || 8);
+    ctx.drawImage(s.img, frameIdx * fw, 0, fw, fh, A.heroX - fw * scale * 0.5, heroY - fh * scale * 0.984, fw * scale, fh * scale);
+  }
+
+  // 脚下圆盘胶囊：出战潮玩 | 跳绳
+  const skinCfg = ROPE_SKINS[st.skinKey || 'classic'] || ROPE_SKINS.classic;
+  const capText = `出战潮玩：${heroCh.name}  |  跳绳：${skinCfg.name}`;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 23px "PingFang SC",system-ui,sans-serif';
+  const cw2 = ctx.measureText(capText).width + 56;
+  const capY = heroY + 22;
+  ctx.fillStyle = 'rgba(12,18,34,0.82)';
+  rr(ctx, cx - cw2 / 2, capY - 25, cw2, 50, 25); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,245,212,0.85)'; ctx.lineWidth = 2.5;
+  rr(ctx, cx - cw2 / 2, capY - 25, cw2, 50, 25); ctx.stroke();
+  ctx.fillStyle = '#FFFDF5';
+  ctx.fillText(capText, cx, capY + 1);
+  ctx.restore();
+
+  // 底部站内话题挑战条（严禁外部二维码/网址）
+  const topicText = '抖音搜 #节奏跳绳王 · 敢来破我的纪录吗？';
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+  const tw2 = ctx.measureText(topicText).width + 72;
+  const ty2 = H - 268;
+  const hg = ctx.createLinearGradient(cx - tw2 / 2, 0, cx + tw2 / 2, 0);
+  hg.addColorStop(0, '#00F5D4'); hg.addColorStop(0.5, '#38BDF8'); hg.addColorStop(1, '#C77DFF');
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = hg;
+  rr(ctx, cx - tw2 / 2, ty2 - 30, tw2, 60, 30); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 2.5;
+  rr(ctx, cx - tw2 / 2, ty2 - 30, tw2, 60, 30); ctx.stroke();
+  ctx.fillStyle = '#08202a';
+  ctx.fillText(topicText, cx, ty2 + 1);
+  ctx.restore();
+
+  // 底部轻量提示
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tw3 = 1 + 0.04 * Math.sin(now * 0.005);
+  ctx.globalAlpha = 0.85;
+  ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#D8E8FF';
+  ctx.fillText('轻触屏幕返回战报', cx, H - 168);
+  ctx.restore();
+
+  // Feed 态：海报底部“去详情页评论区晒分”按钮区域（Canvas 绘制 + 原生交互按钮覆盖）
+  if (isFeedPreview && UI.hit.feedShareCta) {
+    const r = UI.hit.feedShareCta;
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+    ctx.fillStyle = '#00F5D4';
+    rr(ctx, r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
+    rr(ctx, r.x, r.y, r.w, r.h, r.h / 2); ctx.stroke();
+    ctx.fillStyle = '#08202a';
+    ctx.fillText('去详情页评论区晒分', cx, r.y + r.h / 2 + 1);
+    ctx.restore();
+  }
 }
 
 // ───────────────────────── 唯一主渲染与物理循环 ─────────────────────────
@@ -792,6 +1122,10 @@ function frame(now) {
 
   if (UI.scene === 'showcase') {
     drawShowcase(now);
+  } else if (UI.scene === 'poster') {
+    engine.step(now);
+    engine.render();
+    drawPoster(now);
   } else {
     engine.step(now);
     engine.render();
@@ -803,6 +1137,7 @@ function frame(now) {
 
 // ───────────────────────── 交互 ─────────────────────────
 function startNewRun() {
+  try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
   const ch = currentChar();
   if (!isFeedPreview && !isUnlocked(ch.id)) {
     // 若当前停留在未解锁角色上点空白，切回首个已解锁角色开局或轻震提醒
@@ -901,6 +1236,15 @@ function handleTapPoint(p) {
   if (UI.scene === 'gameover') {
     if (hit(UI.hit.restart)) { startNewRun(); return; }
     if (hit(UI.hit.switchChar)) { UI.scene = 'showcase'; return; }
+    if (hit(UI.hit.sharePoster)) { enterPoster(); return; }
+    return;
+  }
+
+  if (UI.scene === 'poster') {
+    // 海报页：点击任意处返回战报（Feed 态下 CTA 胶囊由原生按钮接管，不落到画布点击）
+    if (isFeedPreview && UI.hit.feedShareCta && hit(UI.hit.feedShareCta)) return;
+    if (UI.hit.posterShare && hit(UI.hit.posterShare)) { h5SharePoster(); return; }
+    exitPoster();
     return;
   }
 
@@ -908,8 +1252,13 @@ function handleTapPoint(p) {
   engine.onTap(p.x, p.y);
 }
 
-// 输入源统一：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
-// 不再在 canvas 上重复绑定 pointerdown/touchstart/mousedown（避免双事件竞争与 TouchEvent clientX NaN）。
+// H5 本地输入：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
+// 主工程浏览器预览没有 dy，这里用 pointer/touch 事件换算逻辑坐标后走同一个 handleTapPoint(p)（单一入口，无双事件竞争）。
+function onLocalPointerDown(ev) {
+  if (ev && ev.cancelable) ev.preventDefault();
+  handleTapPoint(toLogical(ev));
+}
+window.addEventListener('pointerdown', onLocalPointerDown);
 // 键盘 Space/ArrowUp 仅保留供本地浏览器调试。
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'ArrowUp') {
