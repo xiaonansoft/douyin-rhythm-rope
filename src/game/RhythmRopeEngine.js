@@ -94,14 +94,19 @@ export class AssetLoader {
     this.sprites = {};
     this.loadedCount = 0;
     this.totalCount = 0;
+    // 同一 src 正在加载或已加载时复用 Promise：消除 ensureHeroTier0 与 loadTier1 重复解码同一张 PNG
+    this._inflight = new Map();
   }
 
   /** 加载单张图（.jpg/.png 互换兜底）；背景图若大于 750x1334 一次性预缩放到离屏 Canvas，省去每帧缩放 */
   loadImage(src) {
-    return new Promise((resolve) => {
+    if (this._inflight.has(src)) return this._inflight.get(src);
+    const pr = new Promise((resolve) => {
       const finish = (img) => {
         this.loadedCount++;
-        resolve(this._downscaleBg(src, img));
+        const out = this._downscaleBg(src, img);
+        if (out) this._decodedWarmup(out);
+        resolve(out);
       };
       const img = new Image();
       img.onload = () => finish(img);
@@ -110,14 +115,32 @@ export class AssetLoader {
           const alt = src.replace(/\.(jpg|jpeg)$/i, '.png');
           const img2 = new Image();
           img2.onload = () => finish(img2);
-          img2.onerror = () => resolve(null);
+          img2.onerror = () => { this._inflight.delete(src); resolve(null); };
           img2.src = alt;
         } else {
+          this._inflight.delete(src);
           resolve(null);
         }
       };
       img.src = src;
     });
+    this._inflight.set(src, pr);
+    return pr;
+  }
+
+  /** GPU 纹理预热：加载完成后在 1x1 离屏小画布上 drawImage 一次，避免首次绘制时解码卡顿 */
+  _decodedWarmup(img) {
+    try {
+      if (!img || typeof document === 'undefined') return;
+      const warmKey = img.__warmName || (img.src || '');
+      if (warmKey && this._warmed && this._warmed.has(warmKey)) return;
+      if (!this._warmed) this._warmed = new Set();
+      const cv = document.createElement('canvas');
+      cv.width = 1; cv.height = 1;
+      const c2 = cv.getContext('2d');
+      if (c2) c2.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
+      if (warmKey) this._warmed.add(warmKey);
+    } catch (_) {}
   }
 
   _downscaleBg(src, img) {
@@ -152,7 +175,54 @@ export class AssetLoader {
       }),
     ]);
     this._tier0Done = true;
+    // 优先级：其余 3 个角色 idle 图立即并行预加载（切人零等待），完成后预烘焙剪影
+    const others = ['girl', 'boy', 'panda', 'duck'].filter((id) => id !== (heroId || 'girl'));
+    this._prefetchIdle(others, manifest).catch(() => {});
     return { loaded: this.loadedCount, total: this.totalCount };
+  }
+
+  /** 并行预取其余角色 idle 图（消除切人卡顿）；加载后立即预烘焙整条深色剪影缓存 */
+  async _prefetchIdle(ids, manifest = ASSET_MANIFEST) {
+    const sp = manifest && manifest.sprites ? manifest.sprites : {};
+    await Promise.all(ids.map(async (id) => {
+      const key = `${id}_idle`;
+      const cfg = sp[key];
+      if (!cfg) return;
+      const img = await this.loadImage(cfg.url);
+      if (!img) return;
+      this.sprites[key] = { ...(this.sprites[key] || cfg), img };
+      this._bakeSilhouetteStrip?.(key, img, cfg);
+    }));
+  }
+
+  /** 一次性把 3072x384 整条 idle 图集烘焙成深色剪影条（0.5x 缩放）：切换动画期间零新建画布 */
+  _bakeSilhouetteStrip(key, img, cfg) {
+    try {
+      if (!img || typeof document === 'undefined') return;
+      this._silCache = this._silCache || new Map();
+      if (this._silCache.has(key)) return;
+      const frames = cfg.frames || 8;
+      const fw0 = cfg.fw || 384, fh0 = cfg.fh || 384;
+      const fullW = frames * fw0, fullH = fh0;
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(fullW * 0.5));
+      cv.height = Math.max(1, Math.round(fullH * 0.5));
+      const c2 = cv.getContext('2d');
+      if (!c2) return;
+      c2.imageSmoothingEnabled = true;
+      c2.imageSmoothingQuality = 'medium';
+      c2.drawImage(img, 0, 0, fullW, fullH, 0, 0, cv.width, cv.height);
+      c2.globalCompositeOperation = 'source-atop';
+      c2.fillStyle = 'rgba(30,34,48,0.78)';
+      c2.fillRect(0, 0, cv.width, cv.height);
+      c2.globalCompositeOperation = 'source-over';
+      this._silCache.set(key, cv);
+    } catch (_) {}
+  }
+
+  /** 取预烘焙的剪影条（供 showcase 未解锁角色使用） */
+  getBakedSilhouette(key) {
+    return (this._silCache && this._silCache.get(key)) || null;
   }
 
   /** Tier-1：首帧之后按每批 3 张在后台渐进加载其余 15 张（不阻塞首屏/DY_READY） */

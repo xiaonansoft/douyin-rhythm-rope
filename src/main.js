@@ -62,6 +62,9 @@ const UI = {
   posterAt: 0,
   posterToastShown: false,
   pressed: null,
+  shakeAt: 0,          // 未解锁按钮点击轻晃提示时间戳
+  charSwitchAt: 0,     // 切人弹入动效起始时间戳
+  charSwitchDir: 0,
 };
 
 const engine = new RhythmRopeEngine(canvas, {
@@ -161,6 +164,34 @@ function pressScale(id) {
   return 1 - 0.06 * Math.sin(Math.PI * Math.min(1, k));
 }
 
+// ───────────────────────── 真实墨迹几何中心排版（按钮/胶囊文字不再偏移） ─────────────────────────
+function drawCenteredText(c, text, cx, cy, maxWidth) {
+  const prevAlign = c.textAlign, prevBaseline = c.textBaseline;
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  const m = c.measureText(text);
+  const fs = Number((/(\d+(?:\.\d+)?)px/.exec(c.font) || [])[1]) || 26;
+  let y;
+  if (Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent) &&
+      (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) > 4) {
+    c.textBaseline = 'alphabetic';
+    y = cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+  } else {
+    c.textBaseline = 'alphabetic';
+    y = cy + fs * 0.345;
+  }
+  c.textAlign = 'center';
+  let x;
+  if (Number.isFinite(m.actualBoundingBoxLeft) && Number.isFinite(m.actualBoundingBoxRight) &&
+      (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) > 2) {
+    x = cx + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
+  } else {
+    x = cx;
+  }
+  if (maxWidth) c.fillText(text, x, y, maxWidth); else c.fillText(text, x, y);
+  return { x, y };
+}
+
 // ───────────────────────── Canvas 矢量绘图辅助 ─────────────────────────
 function rr(c, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -255,9 +286,8 @@ function drawShowcase(now) {
   ctx.strokeStyle = 'rgba(255,140,90,0.45)'; ctx.lineWidth = 2;
   rr(ctx, px, py, pillW, pillH, 22); ctx.stroke();
   ctx.fillStyle = '#c2562c';
-  ctx.textAlign = 'center';
   ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
-  ctx.fillText(`最高纪录：${UI.best} 分`, W / 2, py + 30);
+  drawCenteredText(ctx, `最高纪录：${UI.best} 分`, W / 2, py + pillH / 2);
   ctx.restore();
 
   // 橱窗角色预览
@@ -311,7 +341,6 @@ function drawShowcase(now) {
 
   // 角色名牌胶囊
   ctx.save();
-  ctx.textAlign = 'center';
   ctx.font = '800 26px "PingFang SC",system-ui,sans-serif';
   const tw = ctx.measureText(ch.name).width;
   const extraLock = unlocked ? 0 : 30;
@@ -321,12 +350,12 @@ function drawShowcase(now) {
   ctx.strokeStyle = 'rgba(255,140,90,0.55)'; ctx.lineWidth = 2;
   rr(ctx, bx, by, bw, bh, 26); ctx.stroke();
   ctx.fillStyle = unlocked ? '#2b2b2b' : '#8a7a70';
-  ctx.fillText(ch.name, W / 2 - extraLock * 0.35, by + 35);
+  drawCenteredText(ctx, ch.name, bx + bw / 2 - (unlocked ? 0 : 15), by + bh / 2);
   if (!unlocked) {
-    drawLockIcon(ctx, W / 2 + tw / 2 + 10, by + 26, 20, '#8a7a70');
+    drawLockIcon(ctx, bx + bw / 2 + tw / 2 + 10 - 15, by + bh / 2 - 1, 20, '#8a7a70');
     ctx.font = '700 20px "PingFang SC",system-ui,sans-serif';
     ctx.fillStyle = 'rgba(60,40,30,0.88)';
-    ctx.fillText(`单局满 ${ch.unlockScore} 分自动解锁`, W / 2, by + 80);
+    drawCenteredText(ctx, `单局满 ${ch.unlockScore} 分自动解锁`, W / 2, by + 80);
   }
   ctx.restore();
 
@@ -337,7 +366,10 @@ function drawShowcase(now) {
     const skinText = `跳绳：${sCfg.name}  ▶`;
     ctx.save();
     ctx.font = '800 24px "PingFang SC",system-ui,sans-serif';
-    const sw = Math.max(268, ctx.measureText(skinText).width + 64);
+    const twS = ctx.measureText(skinText).width;
+    // 圆点(16) + 间距(12) + 文字 作为整体居中组，胶囊与内容不再错位
+    const groupW = 16 + 12 + twS;
+    const sw = Math.max(276, groupW + 56);
     const sh = 58, sx = (W - sw) / 2, sy = unlocked ? 976 : 990;
     const prSkin = pressScale('skin');
     if (prSkin !== 1) {
@@ -349,12 +381,12 @@ function drawShowcase(now) {
     rr(ctx, sx, sy, sw, sh, 25); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2;
     rr(ctx, sx, sy, sw, sh, 25); ctx.stroke();
-    // 皮肤色点指示器
+    // 皮肤色点指示器（与文字同组居中）
+    const gStart = sx + (sw - groupW) / 2;
     ctx.fillStyle = sCfg.color;
-    ctx.beginPath(); ctx.arc(sx + 24, sy + sh / 2, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(gStart + 8, sy + sh / 2, 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#FFFDF5';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(skinText, sx + sw / 2 + 8, sy + sh / 2 + 1);
+    drawCenteredText(ctx, skinText, gStart + 28 + twS / 2, sy + sh / 2);
     ctx.restore();
     // 拇指友好热区：左右各外扩 56（覆盖右侧 ▶ 外沿指腹落点），上下各外扩 30，高度 118
     UI.hit.skin = { x: sx - 56, y: sy - 30, w: sw + 112, h: 118 };
@@ -367,8 +399,14 @@ function drawShowcase(now) {
     const btnW = 352, btnH = 98, cx = W / 2, cy = 1142;   // 微上移远离 iPhone Home 指示条
     const breathe = 1 + 0.024 * Math.sin(t * 3.0);
     const prPlay = pressScale('play');
+    let shakeX = 0;
+    if (UI.shakeAt) {
+      const sAge = performance.now() - UI.shakeAt;
+      if (sAge < 220) shakeX = Math.sin(sAge / 220 * Math.PI * 4) * 7 * (1 - sAge / 220);
+      else UI.shakeAt = 0;
+    }
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(cx + shakeX, cy);
     ctx.scale(breathe * prPlay, breathe * prPlay);
     const bx2 = -btnW / 2, by2 = -btnH / 2;
     if (unlocked) {
@@ -380,27 +418,38 @@ function drawShowcase(now) {
       ctx.fillStyle = bg;
       rr(ctx, bx2, by2, btnW, btnH, btnH / 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.32)';
-      rr(ctx, bx2 + 26, by2 + 9, btnW - 52, 24, 12); ctx.fill();
+      // 顶部纤细边缘反光（不再是大块高光条压住文字上沿）
+      rr(ctx, bx2 + 34, by2 + 6, btnW - 68, 12, 6); ctx.fill();
       ctx.strokeStyle = '#FFF6E6'; ctx.lineWidth = 4;
       rr(ctx, bx2 + 2, by2 + 2, btnW - 4, btnH - 4, (btnH - 4) / 2); ctx.stroke();
       ctx.fillStyle = 'rgba(150,50,20,0.45)';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = '900 42px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
-      ctx.fillText('开 跳 ！', 0, 4);
+      // 先量一次真实墨迹位置，阴影与正面共用同一 (x, y)，阴影只下移 2.5px（避免重复排版造成字距错位）
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      const _m = ctx.measureText('开 跳');
+      const _fs = Number((/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [])[1]) || 26;
+      let _y0 = 0, _x0 = 0;
+      if (Number.isFinite(_m.actualBoundingBoxAscent) && Number.isFinite(_m.actualBoundingBoxDescent) && (_m.actualBoundingBoxAscent + _m.actualBoundingBoxDescent) > 4) {
+        _y0 = (_m.actualBoundingBoxAscent - _m.actualBoundingBoxDescent) / 2;
+      } else { _y0 = _fs * 0.345; }
+      if (Number.isFinite(_m.actualBoundingBoxLeft) && Number.isFinite(_m.actualBoundingBoxRight) && (_m.actualBoundingBoxLeft + _m.actualBoundingBoxRight) > 2) {
+        _x0 = (_m.actualBoundingBoxLeft - _m.actualBoundingBoxRight) / 2;
+      }
+      ctx.fillText('开 跳', _x0, _y0 + 2.5);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText('开 跳 ！', 0, 2);
+      ctx.fillText('开 跳', _x0, _y0);
     } else {
       ctx.fillStyle = '#A99F96'; rr(ctx, bx2, by2 + 8, btnW, btnH, btnH / 2); ctx.fill();
       ctx.fillStyle = '#CFC6BD'; rr(ctx, bx2, by2, btnW, btnH, btnH / 2); ctx.fill();
       ctx.strokeStyle = '#FFF6E6'; ctx.lineWidth = 4;
       rr(ctx, bx2 + 2, by2 + 2, btnW - 4, btnH - 4, (btnH - 4) / 2); ctx.stroke();
-      ctx.fillStyle = '#5A4636'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5A4636';
       ctx.font = '800 26px "PingFang SC",system-ui,sans-serif';
-      ctx.fillText(`满 ${ch.unlockScore} 分解锁`, 0, 2);
+      drawCenteredText(ctx, `满 ${ch.unlockScore} 分解锁`, 0, 0);
     }
     ctx.restore();
-    // 拇指友好热区：完整包住 1.024x 呼吸放大上沿与底部 3D 厚度层外侧；未解锁时按钮为「满 X 分解锁」灰色态
-    UI.hit.play = { x: cx - 235, y: unlocked ? 1068 : 1080, w: 470, h: 174 };
+    // 拇指友好热区：上沿包住 1.024x 呼吸放大，底部直接延伸到底部安全边（1066..1322），消除底部漏点；未解锁时按钮为「满 X 分解锁」灰色态
+    UI.hit.play = { x: cx - 245, y: unlocked ? 1066 : 1080, w: 490, h: 256 };
   } else if (isFeedPreview && UI.scene === 'showcase') {
     UI.hit.play = { x: 0, y: 0, w: W, h: H };
   }
@@ -410,7 +459,20 @@ function drawShowcaseHero(ch, unlocked, t) {
   const sp = engine.assets.sprites;
   const A = GAME_CONFIG.anchors;
   const has = hasCharSprite(ch.id);
-  const scale = A.heroScale * 1.06;
+  // 切人 140ms 轻量弹入：水平微滑 18px -> 0，缩放 0.92 -> 1.0（ease-out，无卡顿）
+  let animK = 1;
+  if (UI.charSwitchAt) {
+    const age = performance.now() - UI.charSwitchAt;
+    if (age < 140) {
+      const k = 1 - age / 140;
+      animK = 1 - 0.08 * Math.pow(k, 2);
+    } else {
+      UI.charSwitchAt = 0;
+    }
+  }
+  const slideDir = UI.charSwitchDir >= 0 ? 1 : -1;
+  const slideX = (1 - animK) / 0.08 * 18 * slideDir;
+  const scale = A.heroScale * 1.06 * animK;
   const x = A.heroX;
   const y = A.groundY + 6 + Math.sin(t * 3.6) * 4;
 
@@ -421,25 +483,32 @@ function drawShowcaseHero(ch, unlocked, t) {
     const fw = s.fw || 384, fh = s.fh || 384;
     const frameIdx = Math.floor(t * (s.fps || 12)) % (s.frames || 8);
     ctx.save();
+    if (slideX) ctx.translate(slideX, 0);
     if (unlocked) {
       ctx.drawImage(s.img, frameIdx * fw, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
     } else {
-      // 未解锁剪影：按 `${ch.id}_${frameIdx}` 缓存离屏 Canvas（不再每帧重绘裁剪）
-      const cache = drawShowcaseHero._silCache || (drawShowcaseHero._silCache = new Map());
-      const key = `${ch.id}_${frameIdx}`;
-      let sc = cache.get(key);
-      if (!sc) {
-        sc = document.createElement('canvas');
-        sc.width = fw; sc.height = fh;
-        const sx = sc.getContext('2d');
-        sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
-        sx.globalCompositeOperation = 'source-atop';
-        sx.fillStyle = 'rgba(30,34,48,0.78)';
-        sx.fillRect(0, 0, fw, fh);
-        sx.globalCompositeOperation = 'source-over';
-        cache.set(key, sc);
+      // 未解锁剪影：优先使用预烘焙的整条剪影（0.5x 条带，零逐帧建 canvas）；未就绪时用离屏缓存兜底
+      const strip = engine.assets.getBakedSilhouette ? engine.assets.getBakedSilhouette(`${ch.id}_idle`) : null;
+      if (strip) {
+        const sw0 = strip.width / (s.frames || 8), sh0 = strip.height;
+        ctx.drawImage(strip, frameIdx * sw0, 0, sw0, sh0, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
+      } else {
+        const cache = drawShowcaseHero._silCache || (drawShowcaseHero._silCache = new Map());
+        const key = `${ch.id}_${frameIdx}`;
+        let sc = cache.get(key);
+        if (!sc) {
+          sc = document.createElement('canvas');
+          sc.width = fw; sc.height = fh;
+          const sx = sc.getContext('2d');
+          sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+          sx.globalCompositeOperation = 'source-atop';
+          sx.fillStyle = 'rgba(30,34,48,0.78)';
+          sx.fillRect(0, 0, fw, fh);
+          sx.globalCompositeOperation = 'source-over';
+          cache.set(key, sc);
+        }
+        ctx.drawImage(sc, 0, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
       }
-      ctx.drawImage(sc, 0, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
     }
     ctx.restore();
   } else {
@@ -582,8 +651,7 @@ function drawHUD(now) {
   ctx.fillStyle = st.isFever ? `rgba(0, 245, 212, ${0.28 + beat * 0.25})` : `rgba(0, 196, 168, ${0.16 + beat * 0.18})`;
   rr(ctx, bpmX, bpmY, bpmW, bpmH, bpmH / 2); ctx.fill();
   ctx.fillStyle = '#008F7E';
-  ctx.textAlign = 'center';
-  ctx.fillText(bpmText, bpmX + bpmW / 2, barY + barH / 2 + 1);
+  drawCenteredText(ctx, bpmText, bpmX + bpmW / 2, barY + barH / 2);
   ctx.restore();
 
   // ── 2) Fever 能量槽（满格变彩虹流光 + 护盾在线提示）
@@ -828,9 +896,8 @@ function drawGameOver(now) {
     ctx.fillStyle = 'rgba(255,214,102,0.96)';
     rr(ctx, bx, by, bw, bh, 34); ctx.fill();
     ctx.fillStyle = '#5a3a06';
-    ctx.textAlign = 'center';
     ctx.font = '900 23px "PingFang SC",system-ui,sans-serif';
-    ctx.fillText(`★ 解锁新潮玩：${ch?.name || UI.newlyUnlocked[0]}！`, W / 2, by + 43);
+    drawCenteredText(ctx, `★ 解锁新潮玩：${ch?.name || UI.newlyUnlocked[0]}！`, W / 2, by + bh / 2);
     ctx.restore();
   }
 
@@ -856,9 +923,8 @@ function drawGameOver(now) {
     ctx.lineWidth = primary ? 3 : 2;
     rr(ctx, bx, by, bw, bh, 30); ctx.stroke();
     ctx.fillStyle = primary ? '#ffffff' : '#5a4636';
-    ctx.textAlign = 'center';
     ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
-    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 10);
+    drawCenteredText(ctx, label, bx + bw / 2, by + bh / 2);
     ctx.restore();
   };
 
@@ -886,9 +952,8 @@ function drawGameOver(now) {
   ctx.lineWidth = 3.5;
   rr(ctx, sx + 2, row2Y + 2, sw - 4, sh - 4, 28); ctx.stroke();
   ctx.fillStyle = '#FFFDF5';
-  ctx.textAlign = 'center';
   ctx.font = '900 27px "PingFang SC",system-ui,sans-serif';
-  ctx.fillText('晒 高 分 战 报', sx + sw / 2, row2Y + sh / 2 + 9);
+  drawCenteredText(ctx, '晒 高 分 战 报', sx + sw / 2, row2Y + sh / 2);
   // 右上角呼吸小角标“炫耀!”（仅破纪录或 >=35 分）
   if (UI.isNewRecord || score >= 35) {
     const breathe = 1 + 0.08 * Math.sin(now * 0.008);
@@ -902,7 +967,7 @@ function drawGameOver(now) {
     rr(ctx, -34, -16, 68, 32, 16); ctx.stroke();
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 19px "PingFang SC",system-ui,sans-serif';
-    ctx.fillText('炫耀!', 0, 7);
+    drawCenteredText(ctx, '炫耀!', 0, 0);
     ctx.restore();
   }
   ctx.restore();
@@ -1025,7 +1090,7 @@ function drawPoster(now) {
   ctx.strokeStyle = rank.color; ctx.lineWidth = 3;
   rr(ctx, cx - rw / 2, 222, rw, 52, 26); ctx.stroke();
   ctx.fillStyle = rank.color;
-  ctx.fillText('★ ' + rank.name + ' ★', cx, 249);
+  drawCenteredText(ctx, '★ ' + rank.name + ' ★', cx, 222 + 26);
   ctx.restore();
 
   // 核心战绩：超大流金分数
@@ -1058,7 +1123,7 @@ function drawPoster(now) {
     rr(ctx, -96, -22, 192, 44, 22); ctx.stroke();
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
-    ctx.fillText('★ 新纪录 ★', 0, 1);
+    drawCenteredText(ctx, '★ 新纪录 ★', 0, 0);
     ctx.restore();
   }
 
@@ -1089,7 +1154,7 @@ function drawPoster(now) {
     ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 2.5;
     rr(ctx, cx - tw / 2, ty - 23, tw, 46, 23); ctx.stroke();
     ctx.fillStyle = '#B8FFF4';
-    ctx.fillText(txt, cx, ty + 1);
+    drawCenteredText(ctx, txt, cx, ty);
     ctx.restore();
   }
 
@@ -1123,7 +1188,7 @@ function drawPoster(now) {
   ctx.strokeStyle = 'rgba(0,245,212,0.85)'; ctx.lineWidth = 2.5;
   rr(ctx, cx - cw2 / 2, capY - 25, cw2, 50, 25); ctx.stroke();
   ctx.fillStyle = '#FFFDF5';
-  ctx.fillText(capText, cx, capY + 1);
+  drawCenteredText(ctx, capText, cx, capY);
   ctx.restore();
 
   // 底部站内话题挑战条（严禁外部二维码/网址）
@@ -1141,7 +1206,7 @@ function drawPoster(now) {
   ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 2.5;
   rr(ctx, cx - tw2 / 2, ty2 - 30, tw2, 60, 30); ctx.stroke();
   ctx.fillStyle = '#08202a';
-  ctx.fillText(topicText, cx, ty2 + 1);
+  drawCenteredText(ctx, topicText, cx, ty2);
   ctx.restore();
 
   // 底部轻量提示
@@ -1152,7 +1217,7 @@ function drawPoster(now) {
   ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#D8E8FF';
   // 轻触提示下移 34px（y=1248）为分享 toast（y=1176）让位，避免重叠
-  ctx.fillText('轻触屏幕返回战报', cx, 1248);
+  drawCenteredText(ctx, '轻触屏幕返回战报', cx, 1248);
   ctx.restore();
 
   // 主工程 H5：海报底部“分享 / 保存高清战报图”（小站构建 runtime 存在，不显示）
@@ -1171,7 +1236,7 @@ function drawPoster(now) {
     ctx.lineWidth = 3.5;
     rr(ctx, sb.x + 2, sb.y + 2, sb.w - 4, sb.h - 4, 43); ctx.stroke();
     ctx.fillStyle = '#FFFDF5';
-    ctx.fillText('分享 / 保存高清战报图', cx, sb.y + sb.h / 2 + 1);
+    drawCenteredText(ctx, '分享 / 保存高清战报图', cx, sb.y + sb.h / 2);
     ctx.restore();
     UI.hit.posterShare = { x: cx - 260, y: 1058, w: 520, h: 128 };
     if (UI.posterToast) {
@@ -1186,7 +1251,7 @@ function drawPoster(now) {
         ctx.fillStyle = 'rgba(10,16,32,0.86)';
         rr(ctx, cx - tw4 / 2, 1168, tw4, 38, 19); ctx.fill();
         ctx.fillStyle = '#B8FFF4';
-        ctx.fillText(UI.posterToast.text, cx, 1188);
+        drawCenteredText(ctx, UI.posterToast.text, cx, 1187);
         ctx.restore();
       }
     }
@@ -1206,7 +1271,7 @@ function drawPoster(now) {
     ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
     rr(ctx, vr.x, vr.y, vr.w, vr.h, vr.h / 2); ctx.stroke();
     ctx.fillStyle = '#08202a';
-    ctx.fillText('去详情页评论区晒分', cx, vr.y + vr.h / 2 + 1);
+    drawCenteredText(ctx, '去详情页评论区晒分', cx, vr.y + vr.h / 2);
     ctx.restore();
   }
 }
@@ -1233,8 +1298,10 @@ function startNewRun() {
   try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
   const ch = currentChar();
   if (!isFeedPreview && !isUnlocked(ch.id)) {
-    // 若当前停留在未解锁角色上点空白，切回首个已解锁角色开局或轻震提醒
+    // 停在未解锁角色上点「满 X 分解锁」：左右轻晃 + 明确提示，不再静默无反应（避免误以为按钮失灵）
+    UI.shakeAt = performance.now();
     store.vibrateShort();
+    try { runtime && runtime.showToast && runtime.showToast({ title: '单局满 ' + ch.unlockScore + ' 分即可解锁，先切左右已解锁潮玩开跳吧！', icon: 'none', duration: 2200 }); } catch (_) {}
     return;
   }
   const playable = isUnlocked(ch.id) && hasCharSprite(ch.id);
@@ -1264,11 +1331,16 @@ function startNewRun() {
 
 function nextChar(dir) {
   UI.charIdx = (UI.charIdx + dir + CHARACTER_ROSTER.length) % CHARACTER_ROSTER.length;
+  UI.charSwitchAt = performance.now();
+  UI.charSwitchDir = dir;
   const ch = currentChar();
   if (isUnlocked(ch.id) && hasCharSprite(ch.id)) engine.setHero(ch.id);
   audio.unlock();
-  audio.playTone(659.25, audio.ctx ? audio.ctx.currentTime : 0, 0.06, 'triangle', 0.14);
-  store.vibrateShort();
+  // 音效/震动丢到下一宏任务：不阻塞当前触摸帧（切人丝滑不卡顿）
+  setTimeout(() => {
+    audio.playTone(659.25, audio.ctx ? audio.ctx.currentTime : 0, 0.06, 'triangle', 0.14);
+    store.vibrateShort();
+  }, 0);
 }
 
 function cycleSkin() {
@@ -1277,8 +1349,10 @@ function cycleSkin() {
   engine.setSkin(sKey);
   store.setRopeSkin(sKey);
   audio.unlock();
-  audio.playTone(783.99, audio.ctx ? audio.ctx.currentTime : 0, 0.07, 'triangle', 0.15);
-  store.vibrateShort();
+  setTimeout(() => {
+    audio.playTone(783.99, audio.ctx ? audio.ctx.currentTime : 0, 0.07, 'triangle', 0.15);
+    store.vibrateShort();
+  }, 0);
 }
 
 function toLogical(ev) {
@@ -1298,7 +1372,9 @@ function hitTest(p) {
 }
 
 let lastTapAt = 0;
-let lastMenuTapAt = 0;
+// 按按钮 ID 独立冷却（互不锁死）：切人/换绳 55ms 极速连按；开跳/再战/换人/分享/音量 各自 160ms
+const MENU_COOLDOWN = { left: 55, right: 55, skin: 55, play: 160, restart: 160, switchChar: 160, sharePoster: 160, audio: 160 };
+let menuCooldownMap = {};
 // 菜单场景 onTouchEnd 抬手兜底状态：记录每次按下的起点/时间/该按下是否已触发按钮
 let downPt = null, downTime = 0, downHandled = false;
 /** 统一入口：接收 750x1334 逻辑坐标（dy.onTouchStart 与本地浏览器事件都走这里） */
@@ -1308,12 +1384,14 @@ function handleTapPoint(p) {
   downPt = { x: p.x, y: p.y };
   downTime = now;
   downHandled = false;
+  UI._upFallbackDone = false;
   const hit = hitTest(p);
 
   // 菜单防连跳只在「真实命中某个按钮」时才启动冷却：擦边点空背景不会吞掉紧接着的第二次有效点击
   const guardMenuTap = (id) => {
-    if (now - lastMenuTapAt < 130) return false;
-    lastMenuTapAt = now;
+    const cool = MENU_COOLDOWN[id] ?? 160;
+    if (now - (menuCooldownMap[id] || -1e9) < cool) return false;
+    menuCooldownMap[id] = now;
     lastTapAt = now;
     downHandled = true;             // 本次按下已触发按钮 → onTouchEnd 不再补判
     UI.pressed = { id, at: now };   // 110ms 按压微缩反馈
@@ -1387,24 +1465,15 @@ function handlePointerUp(upPt) {
   if (UI.scene === 'playing' && !onAudio) return;
   if (!downPt || performance.now() - downTime > 280) return;
   if (Math.hypot(upPt.x - downPt.x, upPt.y - downPt.y) > 55) return;
-  // 标记本轮已补判，避免重复触发；记录按下时按下点本身是否已是按钮（用于决定是否也要试中点）
-  const dh = downPt ? hitTest(downPt) : null;
-  const downWasOnButton = !!(dh && (dh(UI.hit.left) || dh(UI.hit.right) || dh(UI.hit.skin) || dh(UI.hit.play) ||
-    dh(UI.hit.restart) || dh(UI.hit.switchChar) || dh(UI.hit.sharePoster) || dh(UI.hit.shareBadge) ||
-    dh(UI.hit.audioToggle)));
-  downHandled = true;   // onTouchEnd 可能重复到达，兜底只做一次
-  if (!onAudio) {
-    handleTapPoint(upPt);
-    if (!downWasOnButton) {
-      // 起点在框外、抬手也刚好擦边：用「按下-抬手中点」再补判一次
-      handleTapPoint({ x: (downPt.x + upPt.x) / 2, y: (downPt.y + upPt.y) / 2 });
-    }
-  } else {
-    handleTapPoint(upPt);
-  }
+  if (UI._upFallbackDone) return;        // 本轮抬手兜底只做一次（重复 onTouchEnd 不二次触发）
+  UI._upFallbackDone = true;
+  const prevHandled = downHandled;
+  downHandled = false;                    // 允许本次补判走正常按钮命中路径
+  handleTapPoint(upPt);
+  if (downHandled) return;                // 抬手点已命中按钮 → 立即结束，不再试中点
+  handleTapPoint({ x: (downPt.x + upPt.x) / 2, y: (downPt.y + upPt.y) / 2 });
+  if (!downHandled) downHandled = prevHandled;
 }
-
-
 /** H5 环境（!runtime）：调用系统分享 / 保存战报图（仅主工程浏览器预览使用；小站构建不包含此按钮） */
 async function h5SharePoster() {
   if (UI.h5Sharing) return;
@@ -1465,11 +1534,11 @@ if (!runtime) {
       const p = h5Dedup(ev);
       if (p) handleTapPoint(p);
     }, { passive: false });
-    // 抬手兜底：iOS 指腹从按钮外斜按进框内时，pointerdown 落在框外但 pointerup 落在按钮上
     canvas.addEventListener('pointerup', (ev) => {
       const p = toLogical(ev);
       if (p) handlePointerUp(p);
     }, { passive: false });
+    canvas.addEventListener('touchstart', (ev) => { ev.preventDefault(); }, { passive: false });
   } else {
     canvas.addEventListener('touchstart', (ev) => {
       ev.preventDefault();
