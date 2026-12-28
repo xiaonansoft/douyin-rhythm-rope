@@ -11,10 +11,12 @@
  *   - 所有发声都受 `unlocked` 门控：Feed 预览态 / 未点击前严禁自动出声
  */
 
+import { BGM_FILES } from '../config/bgmMeta.js';
+
 const SRC = {
-  // 120 BPM 锁拍伴奏（AI 去人声 + atempo 无变调对齐 + 32 拍 16s 无缝循环）
-  bgmGroove: 'assets/audio/bgm_main_120.mp3',
-  bgmFever: 'assets/audio/bgm_fever_120.mp3',
+  // 原生 104 BPM 纯音乐（零变速精准切拍：32 拍 = 18.4615s 无缝循环，首尾 25ms 等功率交叉淡化）
+  bgmGroove: BGM_FILES.main,      // 'assets/audio/bgm_main.mp3'（-14 LUFS）
+  bgmFever: BGM_FILES.fever,      // 'assets/audio/bgm_fever.mp3'（-13 LUFS）
   whoosh: 'assets/audio/sfx_whoosh.mp3',
   slap: 'assets/audio/sfx_slap.mp3',
   cueDouble: 'assets/audio/sfx_cue_double.mp3',

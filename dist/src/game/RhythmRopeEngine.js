@@ -11,8 +11,10 @@
  */
 
 /** 全曲锁拍常量：BGM 严格 120 BPM（1 拍 = 0.500s） */
-export const BGM_BPM = 104;                  // 黄金舒适节拍：每拍 0.577s，贴合人脚自然跳绳频率
-export const BPM_BEAT_SEC = 60 / BGM_BPM;    // 0.5769s
+import { BGM_BPM as BGM_BPM_META, BGM_BEAT_SEC as BGM_BEAT_SEC_META } from '../config/bgmMeta.js';
+
+export const BGM_BPM = BGM_BPM_META;          // 104：与原生 104 BPM 音乐（bgm_main/fever.mp3）严格锁拍
+export const BPM_BEAT_SEC = BGM_BEAT_SEC_META; // 0.576923s
 
 /** 动态 1:1 视口：逻辑宽固定 750，逻辑高随屏幕实际宽高比计算（16:9→1334 / 19.5:9→1633 / 20:9→1667，钳制 1280~1720） */
 export function calcLogicalHeight(dw, dh) {

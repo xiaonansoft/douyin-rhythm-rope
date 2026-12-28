@@ -527,13 +527,17 @@ for (const vp of [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { 
   const fs2 = await import('node:fs');
   const path2 = await import('node:path');
   const siteDir = '/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/rhythm-rope-site';
-  const forbidden = ['assets/audio_raw', 'scripts', 'assets/audio/bgm_groove.mp3', 'assets/audio/bgm_fever.mp3'];
+  // v0.1.3：bgm_fever.mp3 是新的原生 104 BPM 成品曲（不是旧 177KB 的废弃合成曲），仅检查 audio_raw / scripts / 旧 bgm_groove / 旧 120 文件
+  const forbidden = ['assets/audio_raw', 'scripts', 'assets/audio/bgm_groove.mp3', 'assets/audio/bgm_main_120.mp3', 'assets/audio/bgm_fever_120.mp3'];
   const found = forbidden.filter((f) => fs2.existsSync(path2.join(siteDir, f)));
   const zipPath = path2.join(siteDir, '.douyin-interact-bridge-cli', 'douyin-interact-content.zip');
   const zipMiB = fs2.existsSync(zipPath) ? fs2.statSync(zipPath).size / 1048576 : 0;
-  const pkgOK = found.length === 0 && zipMiB > 0 && zipMiB < 13;
+  const mainMp3 = path2.join(siteDir, 'assets/audio/bgm_main.mp3');
+  const feverMp3 = path2.join(siteDir, 'assets/audio/bgm_fever.mp3');
+  const audioOK = fs2.existsSync(mainMp3) && fs2.existsSync(feverMp3) && fs2.statSync(mainMp3).size > 200000 && fs2.statSync(feverMp3).size > 200000;
+  const pkgOK = found.length === 0 && zipMiB > 0 && zipMiB < 13 && audioOK;
   if (!pkgOK) failed++;
-  console.log(`[PKG] forbiddenFound=${JSON.stringify(found)} zipMiB=${zipMiB.toFixed(2)} OK=${pkgOK}`);
+  console.log(`[PKG] forbiddenFound=${JSON.stringify(found)} zipMiB=${zipMiB.toFixed(2)} audio104=${audioOK} OK=${pkgOK}`);
   fs.writeFileSync(path.join(OUT_DIR, 'qa_pkg_v0.1.3.json'), JSON.stringify({ forbiddenFound: found, zipMiB: +zipMiB.toFixed(2), pkgOK }, null, 2));
 }
 
