@@ -66,7 +66,51 @@ export const CHARACTER_ROSTER = [
 export const CHARACTERS = CHARACTER_ROSTER;
 
 const ACTION_KEYS = ['idle', 'jump', 'double', 'trip'];
+/**
+ * 待机（idle）最稳站姿单帧：不再按 12 FPS 硬切循环 AI 图集（根除第 7→0 帧瞬移与帧间抖动），
+ * 默认锁第 0 帧——已逐张核对 4 个角色 girl/boy/panda/duck 的 *_idle.png 8 帧，第 0 帧均为最端正站姿。
+ * 动态律动改由 60fps 脚底钉死的呼吸/压膝形变（computeHeroDeform）与静态待机绘制 heroIdleTransform 承担。
+ */
+export const IDLE_POSE_FRAME = { girl: 0, boy: 0, panda: 0, duck: 0 };
+
+/**
+ * 静态优雅待机绘制（首屏橱窗 / 海报 / Feed 海报 / 盲盒展示 / 结算开心头像 共用）：
+ * 以脚底锚点 (x, y) 钉死，围绕锚点叠加 60fps 潮玩呼吸 + 轻盈微摇，只画最稳单帧（IDLE_POSE_FRAME），绝不切帧、绝不浮空。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CanvasImageSource} src  已就绪的图集/剪影条/离屏单帧画布
+ * @param {number} t  秒级时间（如 performance.now()/1000）
+ * @param {number} x,y  脚底锚点（角色脚底中心）
+ * @param {number} scale  绘制缩放（按 384 设计尺寸）
+ * @param {object} [opts] { frames=8, fw=384, fh=384, frameIdx=0, sx=1, sy=1, tilt=0, footRatio=0.984 }
+ */
+export function drawHeroIdle(ctx, src, t, x, y, scale, opts = {}) {
+  const frames = opts.frames || 8;
+  const fw = opts.fw || 384, fh = opts.fh || 384;
+  const fi = Math.min(frames - 1, Math.max(0, opts.frameIdx || 0));
+  const footRatio = opts.footRatio != null ? opts.footRatio : 0.984;
+  const breath = Math.sin(t * 2.6);
+  const sway = Math.sin(t * 1.35);
+  const drawW = fw * scale;
+  const drawH = fh * scale;
+  // 图集按列均分源宽（单帧画布 / 剪影条同样适用）
+  const sw = src.width / frames;
+  const sh = src.height;
+  ctx.save();
+  ctx.translate(x, y);
+  if (opts.tilt) ctx.rotate(opts.tilt);
+  ctx.scale((opts.sx != null ? opts.sx : 1) * (1 - 0.014 * breath), (opts.sy != null ? opts.sy : 1) * (1 + 0.020 * breath));
+  ctx.rotate(0.018 * sway);
+  ctx.drawImage(src, fi * sw, 0, sw, sh, -drawW * 0.5, -drawH * footRatio, drawW, drawH);
+  ctx.restore();
+}
+
+/** 静态待机呼吸的软阴影联动半径系数（1 ± 0.02，随同一呼吸相位） */
+export function idleShadowPulse(t) {
+  return 1 + 0.02 * Math.sin(t * 2.6);
+}
+
 const ACTION_CFG = {
+  // idle 仍保留 8 帧元数据（烘焙剪影条宽度依赖 frames），但 draw 中锁定 IDLE_POSE_FRAME 单帧
   idle:   { frames: 8, fps: 12, loop: true },
   jump:   { frames: 6, fps: 16, loop: false },
   double: { frames: 8, fps: 24, loop: false },
@@ -356,7 +400,10 @@ export class SpritePlayer {
     }
 
     let frameIdx = 0;
-    if (syncPhase !== null) {
+    if (this.currentAction === 'idle' && syncPhase === null) {
+      // 等待/待机态：锁定最清晰端正的站姿单帧，绝不按 12 FPS 播图集；仅 jump/double/trip 等高速动作播多帧
+      frameIdx = IDLE_POSE_FRAME[this.prefix] || 0;
+    } else if (syncPhase !== null) {
       frameIdx = Math.floor((((syncPhase % 1) + 1) % 1) * sp.frames) % sp.frames;
     } else {
       const rawIdx = Math.floor(this.time * sp.fps);
@@ -1729,10 +1776,12 @@ export class RhythmRopeEngine {
       sx = 1 + 0.14 * spring;
       sy = 1 - 0.13 * spring;
     } else if (this.running) {
-      // 待机随 BPM 节拍微呼吸
-      const beat = Math.sin(this.phase * Math.PI * 2);
-      sx = 1 + 0.018 * beat;
-      sy = 1 - 0.018 * beat;
+      // 局内站立等待态：双脚钉死地面（heroYOffset=0），以脚底为轴心严格随节拍脉冲做压膝蓄力微屈
+      // 60fps 丝滑零抽搐；beat 在 phase=0.25 时到 1（压膝最深），phase=0.75 时归 0（回弹直立）
+      const beat = Math.pow(0.5 + 0.5 * Math.sin(this.phase * Math.PI * 2 - Math.PI / 2), 1.6);
+      sx = 1 + 0.026 * beat;
+      sy = 1 - 0.032 * beat;
+      tilt = Math.sin(this.phase * Math.PI) * 0.018;
     }
     if (this.frenzyPopTimer > 0) {
       // Fever 狂点欢呼 Q 弹脉冲

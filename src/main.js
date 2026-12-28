@@ -8,7 +8,7 @@
  * 4. 清除 UTF-8 乱码字符，改用纯 Canvas 矢量绘制锁头与星章图标，全机型零豆腐块
  * 5. 首屏橱窗直接开放 5 款魔性跳绳款式一键切换（兰州拉面/山东大葱/光剑激光/快充线），大幅提升整活传播度
  */
-import { RhythmRopeEngine, ROPE_SKINS, GAME_CONFIG, CHARACTER_ROSTER, calcLogicalHeight, BGM_BPM } from './game/RhythmRopeEngine.js';
+import { RhythmRopeEngine, ROPE_SKINS, GAME_CONFIG, CHARACTER_ROSTER, calcLogicalHeight, BGM_BPM, IDLE_POSE_FRAME, drawHeroIdle, idleShadowPulse } from './game/RhythmRopeEngine.js';
 import { BeatAudioManager } from './audio/BeatAudioManager.js';
 import { DouBridgeStore } from './platform/DouBridgeStore.js';
 
@@ -308,7 +308,7 @@ const engine = new RhythmRopeEngine(canvas, {
   },
 });
 
-if (isDebug) window.__rr = { engine, UI, store, audio, hudChaseGoal, nextBlindGoal, currentSkinKey, unlockedSkinKeys, tierForScore, quipForScore };
+window.__rr = { engine, UI, store, audio, hudChaseGoal, nextBlindGoal, currentSkinKey, unlockedSkinKeys, tierForScore, quipForScore, IDLE_POSE_FRAME, drawHeroIdle, idleShadowPulse };
 
 // ───────────────────────── 按压回弹反馈（110ms 0.94x） ─────────────────────────
 const PRESS_FEEDBACK_MS = 110;
@@ -712,43 +712,39 @@ function drawShowcaseHero(ch, unlocked, t) {
   const slideX = (1 - animK) / 0.08 * 18 * slideDir;
   const scale = A.heroScale * 1.06 * animK;
   const x = A.heroX;
-  const y = A.groundY + 6 + Math.sin(t * 3.6) * 4;
+  // 脚底稳稳钉死在 groundY+6（绝不上下浮空）；阴影稳稳贴在圆台 groundY+2，仅半径随呼吸微幅联动
+  const y = A.groundY + 6;
+  const shadowPulse = idleShadowPulse(t);
 
-  engine.drawSoftShadow(ctx, x, y - 4, 58, 15, 0.9, 0.28);
+  engine.drawSoftShadow(ctx, x, A.groundY + 2, 58 * shadowPulse, 15 * shadowPulse, 0.9, 0.28);
 
   if (has) {
     const s = sp[`${ch.id}_idle`];
     const fw = s.fw || 384, fh = s.fh || 384;
-    const frameIdx = Math.floor(t * (s.fps || 12)) % (s.frames || 8);
-    ctx.save();
-    if (slideX) ctx.translate(slideX, 0);
-    if (unlocked) {
-      ctx.drawImage(s.img, frameIdx * fw, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
-    } else {
-      // 未解锁剪影：优先使用预烘焙的整条剪影（0.5x 条带，零逐帧建 canvas）；未就绪时用离屏缓存兜底
+    // 锁定最稳站姿单帧（IDLE_POSE_FRAME），60fps 脚底锚点呼吸 + 轻盈微摇；切人时叠加轻滑弹入
+    const frameIdx = IDLE_POSE_FRAME[ch.id] || 0;
+    // 剪影与立绘走同一套呼吸缩放；切人轻滑弹入时脚底锚点整体平移到 x + slideX
+    const srcImg = unlocked ? s.img : (() => {
+      // 未解锁剪影：优先使用预烘焙的整条剪影（0.5x 条带）；未就绪时用离屏单帧缓存兜底
       const strip = engine.assets.getBakedSilhouette ? engine.assets.getBakedSilhouette(`${ch.id}_idle`) : null;
-      if (strip) {
-        const sw0 = strip.width / (s.frames || 8), sh0 = strip.height;
-        ctx.drawImage(strip, frameIdx * sw0, 0, sw0, sh0, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
-      } else {
-        const cache = drawShowcaseHero._silCache || (drawShowcaseHero._silCache = new Map());
-        const key = `${ch.id}_${frameIdx}`;
-        let sc = cache.get(key);
-        if (!sc) {
-          sc = document.createElement('canvas');
-          sc.width = fw; sc.height = fh;
-          const sx = sc.getContext('2d');
-          sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
-          sx.globalCompositeOperation = 'source-atop';
-          sx.fillStyle = 'rgba(30,34,48,0.78)';
-          sx.fillRect(0, 0, fw, fh);
-          sx.globalCompositeOperation = 'source-over';
-          cache.set(key, sc);
-        }
-        ctx.drawImage(sc, 0, 0, fw, fh, x - fw * scale * 0.5, y - fh * scale * 0.984, fw * scale, fh * scale);
+      if (strip) return strip;
+      const cache = drawShowcaseHero._silCache || (drawShowcaseHero._silCache = new Map());
+      const key = `${ch.id}_${frameIdx}`;
+      let sc = cache.get(key);
+      if (!sc) {
+        sc = document.createElement('canvas');
+        sc.width = fw; sc.height = fh;
+        const sx = sc.getContext('2d');
+        sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+        sx.globalCompositeOperation = 'source-atop';
+        sx.fillStyle = 'rgba(30,34,48,0.78)';
+        sx.fillRect(0, 0, fw, fh);
+        sx.globalCompositeOperation = 'source-over';
+        cache.set(key, sc);
       }
-    }
-    ctx.restore();
+      return sc;
+    })();
+    drawHeroIdle(ctx, srcImg, t, x + slideX, y, scale, { frames: s.frames || 8, fw, fh, frameIdx });
   } else {
     drawThemeSilhouette(ctx, x, y + 40, 1.0, ch.theme, !unlocked);
   }
@@ -1299,7 +1295,8 @@ function drawBlindBox(now) {
   // 4) 开箱后展示新武器/新潮玩 + 魔性梗标签
   if (openK > 0.2) {
     const popK = Math.min(1, (t - 0.56) / 0.2);
-    const sc = 0.6 + 0.4 * (1 - Math.pow(1 - popK, 2)) + 0.04 * Math.sin(now * 0.02);
+    const popBase = 0.6 + 0.4 * (1 - Math.pow(1 - popK, 2));
+    const sc = popBase + 0.04 * Math.sin(now * 0.02);
     ctx.save();
     ctx.translate(cx, cy - 112);
     ctx.scale(sc, sc);
@@ -1308,9 +1305,9 @@ function drawBlindBox(now) {
     if (item.kind === 'char') {
       const spr = engine.assets.sprites[`${item.id}_idle`];
       if (spr && spr.img) {
-        const fw = 384, fh = 384, s2 = 0.62;
-        const fi = Math.floor(now / 1000 * (spr.fps || 12)) % (spr.frames || 8);
-        ctx.drawImage(spr.img, fi * fw, 0, fw, fh, -fw * s2 / 2, -fh * s2 * 0.9, fw * s2, fh * s2);
+        // 静态待机单帧 + 脚底锚点呼吸微摇（不再按 12 FPS 切 8 帧鬼畜）
+        const s2 = 0.62;
+        drawHeroIdle(ctx, spr.img, now / 1000, 0, 0, s2, { frames: spr.frames || 8, fw: 384, fh: 384, frameIdx: IDLE_POSE_FRAME[item.id] || 0, sx: 1 / popBase, sy: 1 / popBase, footRatio: 0.9 });
       } else {
         ctx.fillStyle = item.color; ctx.beginPath(); ctx.arc(0, -80, 64, 0, Math.PI * 2); ctx.fill();
       }
@@ -1463,8 +1460,14 @@ function drawGameOver(now) {
     ctx.beginPath(); ctx.arc(peekX, peekY + 6, 72, 0, Math.PI * 2); ctx.stroke();
     if (spr && spr.img) {
       const fw = 384, fh = 384, s2 = 0.54;
-      const fr = spr.frames || 8, fps = spr.fps || 12;
-      const fi = showDizzy ? (Math.floor(now / 1000 * 10) % fr) : (Math.floor(now / 1000 * fps) % fr);
+      const fr = spr.frames || 8;
+      // 开心态：锁定 idle 最稳单帧 + 柔和呼吸（不再 12 FPS 切帧闪烁）
+      // 眩晕态：定格在 trip 最后一帧（fi = fr - 1），仅柔和左右微晃 ±0.05rad，不再 10 FPS 反复摔倒复活
+      const fi = showDizzy ? (dizzy === happy ? (IDLE_POSE_FRAME[chNow.id] || 0) : (fr - 1)) : (IDLE_POSE_FRAME[chNow.id] || 0);
+      const ts = now / 1000;
+      const bobNow = Math.sin(now * 0.003) * 2.5;
+      const breathK = 1 + 0.022 * Math.sin(ts * 2.6);
+      const dizzRot = showDizzy ? 0.05 * Math.sin(ts * 3.2) : 0;
       // 圆形头像：离屏画布 + destination-in 圆形遮罩（不使用 ctx.clip，兼容抖音原生 2D）
       try {
         const d2 = 134;
@@ -1474,13 +1477,17 @@ function drawGameOver(now) {
         ox.clearRect(0, 0, d2, d2);
         ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'medium';
         // 立绘帧中人物位于画面中下部：按脚底锚点对齐圆盘下沿，让头肩探头露出
-        const drawW = fw * s2 * (d2 / 134), drawH = fh * s2 * (d2 / 134);
-        // 立绘脚底锚点落在圆盘中下方 0.585 处 → 头肩从圆盘上半部探出
-        ox.drawImage(spr.img, fi * fw, 0, fw, fh, d2 / 2 - drawW / 2, d2 / 2 - drawH * 0.545, drawW, drawH);
+        const drawW = fw * s2 * (d2 / 134) * breathK, drawH = fh * s2 * (d2 / 134) * breathK;
+        // 以圆盘中下方脚底锚点为轴心：眩晕态整体轻晃，开心态随呼吸/轻微 bob 起伏
+        ox.save();
+        ox.translate(d2 / 2, d2 / 2 + 6);
+        ox.rotate(dizzRot);
+        ox.drawImage(spr.img, fi * fw, 0, fw, fh, -drawW / 2, -drawH * 0.545 - 6, drawW, drawH);
+        ox.restore();
         ox.globalCompositeOperation = 'destination-in';
         ox.beginPath(); ox.arc(d2 / 2, d2 / 2 + 6, 67, 0, Math.PI * 2); ox.fillStyle = '#000'; ox.fill();
         ox.globalCompositeOperation = 'source-over';
-        ctx.drawImage(oc, peekX - d2 / 2, peekY + 6 - d2 / 2 + bob);
+        ctx.drawImage(oc, peekX - d2 / 2, peekY + 6 - d2 / 2 + (showDizzy ? 0 : bobNow));
       } catch (_) {}
     } else {
       ctx.fillStyle = '#FFF';
@@ -1906,11 +1913,12 @@ function drawPoster(now) {
   const heroY = tall
     ? Math.round(Math.max(quipY + 22 + 384 * scale * 0.55, Math.min(ty2P - 46 - 23, statsY + (ty2P - statsY) * 0.72)))
     : Math.max(safeTop + 420, H - 386);                // 16:9: 948
-  engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
+  // 静态优雅待机：脚底钉死 heroY，阴影只随呼吸微幅联动（不再 12 FPS 切帧鬼畜）
+  const idleT = now / 1000;
+  const shPulse = idleShadowPulse(idleT);
+  engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74 * shPulse, 19 * shPulse, 0.95, 0.30);
   if (s && s.img) {
-    const fw = 384, fh = 384;
-    const frameIdx = Math.floor(now / 1000 * (s.fps || 12)) % (s.frames || 8);
-    ctx.drawImage(s.img, frameIdx * fw, 0, fw, fh, A.heroX - fw * scale * 0.5, heroY - fh * scale * 0.984, fw * scale, fh * scale);
+    drawHeroIdle(ctx, s.img, idleT, A.heroX, heroY, scale, { frames: s.frames || 8, fw: 384, fh: 384, frameIdx: IDLE_POSE_FRAME[heroId] || 0 });
   }
 
   // 脚下圆盘胶囊：出战潮玩 | 跳绳
@@ -2091,11 +2099,11 @@ function drawFeedPoster(now) {
   const heroY = tallF
     ? Math.round(Math.max(qy + 22 + 384 * scale * 0.52, Math.min(ty2F - 46 - 23, statsY + (ty2F - statsY) * 0.72)))
     : Math.max(safeTop + 420, H - 386);
-  engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
+  const idleT = now / 1000;
+  const shPulse = idleShadowPulse(idleT);
+  engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74 * shPulse, 19 * shPulse, 0.95, 0.30);
   if (spr && spr.img) {
-    const fw = 384, fh = 384;
-    const frameIdx = Math.floor(now / 1000 * (spr.fps || 12)) % (spr.frames || 8);
-    ctx.drawImage(spr.img, frameIdx * fw, 0, fw, fh, A.heroX - fw * scale * 0.5, heroY - fh * scale * 0.984, fw * scale, fh * scale);
+    drawHeroIdle(ctx, spr.img, idleT, A.heroX, heroY, scale, { frames: spr.frames || 8, fw: 384, fh: 384, frameIdx: IDLE_POSE_FRAME[heroId] || 0 });
   }
 
   // 底部话题条
@@ -2516,7 +2524,6 @@ window.addEventListener('keydown', (e) => {
   syncLogicalHeight(0, 0, runtime);
   // H5 无 runtime 的窗口尺寸变化兜底
   try { window.addEventListener('resize', () => { if (!runtime || !runtime.isDy) syncLogicalHeight(window.innerWidth, window.innerHeight, null); }); } catch (_) {}
-  if (runtime.scene === 'feed' && !isDetailHost) isFeedPreview = true;
   // 云端存档晚到：只刷新 UI 最佳分（不打断当前局、不覆盖本次会话已手动选择的角色）
   store.onLateArchive = () => {
     UI.best = Math.max(UI.best, store.bestScore);

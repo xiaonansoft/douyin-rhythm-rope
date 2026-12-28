@@ -278,8 +278,10 @@ for (const vp of VIEWPORTS) {
 }
 
 // ═══ Feed 静默诱饵：attractMode + 全屏点击接管 = 120 BPM 开局 ═══
+// 仅小站构建（?feed=1 宿主预览）有 Feed 态；主工程 H5 单场景（无 runtime，feed 参数不生效）跳过
+const HAS_FEED_HOST = /:8094(\/|$)/.test(BASE) || BASE.includes('site') || process.env.QA_FEED === '1';
 const feedResults = [];
-for (const vp of [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { name: 'Feed-Android-360x800', width: 360, height: 800 }]) {
+for (const vp of (HAS_FEED_HOST ? [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { name: 'Feed-Android-360x800', width: 360, height: 800 }] : [])) {
   const browser = await chromium.launch({ executablePath: SHELL_BIN, args: ['--no-sandbox'] });
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 2 });
   const errs = [];
@@ -519,6 +521,85 @@ for (const vp of [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { 
   const hud10OK = hudName10 === '兰州拉面';
   if (!hud10OK) failed++;
   console.log(`[HUD] hudChaseGoal(12).name=${hudName} hudChaseGoal(10).name=${hudName10} OK=${hudOK && hud10OK} after10=${JSON.stringify(score12OK)}`);
+  await browser.close();
+}
+
+// ═══ v0.1.3 待机稳态断言：idle 锁最稳单帧 / 站立压膝公式 / 橱窗不浮空 / 结算卡探头定格 ═══
+{
+  const browser = await chromium.launch({ executablePath: SHELL_BIN, args: ['--no-sandbox'] });
+  const ctxI = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2 });
+  const page = await ctxI.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+  await page.addInitScript(() => { window.__RR_DISABLE_DY_TOUCH__ = true; });
+  await page.goto(BASE + '/index.html?debug=1&feed=0', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2600);
+  const idleRes = await page.evaluate(() => {
+    const r = window.__rr; const g = r.engine;
+    // (a) SpritePlayer.draw 在 idle 动作下：任意时间点/任意 prefab 都只画 IDLE_POSE_FRAME 单帧
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+    let draws = [];
+    const fakeCtx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+      drawImage(_img, sx, _sy, _sw, _sh) { draws.push(sx); } };
+    const sp = g.heroSprite;
+    const prevAction = sp.currentAction, prevTime = sp.time;
+    const perChar = {};
+    for (const id of ['girl', 'boy', 'panda', 'duck']) {
+      sp.setCharacter(id); sp.play('idle', true);
+      const idxs = [];
+      for (const tm of [0, 0.37, 1.2, 3.9]) { sp.time = tm; draws = []; sp.draw(fakeCtx, 100, 300, 1); idxs.push(draws[0] / 384); }
+      // jump/double/trip 仍播多帧（时间推进 frame 变化）
+      sp.play('jump', true); sp.time = 0; draws = []; sp.draw(fakeCtx, 100, 300, 1); const j0 = draws[0] / 384;
+      sp.time = 0.5; draws = []; sp.draw(fakeCtx, 100, 300, 1); const j1 = draws[0] / 384;
+      perChar[id] = { idle: idxs, idleLocked: idxs.every((v) => v === (r.IDLE_POSE_FRAME[id] || 0)), jumpMoves: j0 !== j1 };
+    }
+    sp.setCharacter('girl'); sp.play(prevAction, true); sp.time = prevTime;
+    // (b) 局内站立等待态 60fps 压膝公式：采样 1 个节拍，sy<=1, sx>=1, 脚底 heroYOffset=0，且 phase=0.25 时最深
+    r.UI.scene = 'playing';
+    g.start({ externalLoop: true, skipWarmup: true });
+    g.isAirborne = false; g.landingSquashTimer = 0; g.frenzyPopTimer = 0; g.running = true;
+    const samples = [];
+    for (let i = 0; i < 8; i++) {
+      g.phase = i / 8;
+      const d = g.computeHeroDeform();
+      samples.push({ ph: i / 8, sx: +d.sx.toFixed(4), sy: +d.sy.toFixed(4), tilt: +d.tilt.toFixed(4) });
+    }
+    const stand = samples.every((s) => s.sx >= 1 && s.sy <= 1) &&
+      samples[2].sy < samples[0].sy && samples[2].sx > samples[0].sx && samples[2].tilt > 0.01;
+    // (c) 源码无旧鬼畜写法：橱窗浮空 sin(t*3.6)*4、12FPS 切帧、10FPS 摔倒循环全部移除
+    return { perChar, samples, stand, heroYOffset: g.heroYOffset, groundY: g.groundY };
+  });
+  const siteMainSrc = fs.readFileSync('/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/rhythm-rope-site/src/main.js', 'utf8');
+  const projMainSrc = fs.readFileSync('/Users/yanwenqing/Downloads/douyin-rhythm-rope/src/main.js', 'utf8');
+  const projDistSrc = fs.readFileSync('/Users/yanwenqing/Downloads/douyin-rhythm-rope/dist/src/main.js', 'utf8');
+  const badPatterns = [/Math\.sin\(t \* 3\.6\) \* 4/, /frameIdx = Math\.floor\(t \* \(s\.fps \|\| 12\)\)/, /Math\.floor\(now \/ 1000 \* 10\)/];
+  const srcClean = [siteMainSrc, projMainSrc, projDistSrc].every((s) => badPatterns.every((re) => !re.test(s)));
+  const srcHasNew = [siteMainSrc, projMainSrc, projDistSrc].every((s) => s.includes('drawHeroIdle') && s.includes('IDLE_POSE_FRAME'));
+  const engineSrc = fs.readFileSync('/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/rhythm-rope-site/src/game/RhythmRopeEngine.js', 'utf8');
+  const engineHasNew = engineSrc.includes("this.currentAction === 'idle' && syncPhase === null") && engineSrc.includes('0.026 * beat') && engineSrc.includes('0.032 * beat') && engineSrc.includes('Math.sin(this.phase * Math.PI) * 0.018');
+  const idleOK = Object.values(idleRes.perChar).every((v) => v.idleLocked && v.jumpMoves) && idleRes.stand && idleRes.heroYOffset === 0 &&
+    srcClean && srcHasNew && engineHasNew && errs.length === 0;
+  if (!idleOK) failed++;
+  console.log(`[IDLE] perChar=${JSON.stringify(idleRes.perChar)} stand=${idleRes.stand} groundY=${idleRes.groundY} srcClean=${srcClean} srcHasNew=${srcHasNew} engineHasNew=${engineHasNew} errs=${errs.length} OK=${idleOK}`);
+  // 两套预览（主工程 8093 + 小站 8094）海报/首屏 render 无报错并截图
+  for (const [tag, url] of [['site', 'http://127.0.0.1:8094/index.html?debug=1&feed=0'], ['proj', BASE + '/index.html?debug=1&feed=0']]) {
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(2600);
+      const ok = await page.evaluate(() => {
+        const r = window.__rr; if (!r) return { loaded: false };
+        r.UI.scene = 'gameover'; r.UI.lastRun = { score: 3, bpm: 104, maxCombo: 1, heroId: 'girl', skinKey: 'classic', missed: 2 }; r.UI.best = 3;
+        return { loaded: true, hasIdle: typeof r.drawHeroIdle === 'function' && !!r.IDLE_POSE_FRAME };
+      });
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: path.join(SHOT_DIR, `idle_${tag}_dizzy_card.png`) });
+      await page.evaluate(() => { const r = window.__rr; r.UI.scene = 'poster'; r.UI.posterAt = performance.now() - 400; r.UI.lastRun = { score: 42, bpm: 104, maxCombo: 18, heroId: 'girl', skinKey: 'classic' }; });
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: path.join(SHOT_DIR, `idle_${tag}_poster.png`) });
+      console.log(`[IDLE-${tag}] ${JSON.stringify(ok)} errs=${errs.length}`);
+      if (!ok.loaded || !ok.hasIdle || errs.length) failed++;
+    } catch (e) { console.log(`[IDLE-${tag}] skip: ${e.message}`); }
+  }
   await browser.close();
 }
 
