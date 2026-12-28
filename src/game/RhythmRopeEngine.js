@@ -10,6 +10,17 @@
  * 6. 镜头节拍推镜 (Camera Beat Kick) + 贴地双层椭圆音爆环 + 四角星芒/彩带粒子 + 金绳空中二连点提示环 + 紫绳子弹时间聚焦 + Fever全息护盾罩
  */
 
+/** 全曲锁拍常量：BGM 严格 120 BPM（1 拍 = 0.500s） */
+export const BGM_BPM = 120;
+export const BPM_BEAT_SEC = 60 / BGM_BPM;   // 0.500s
+
+/** 动态 1:1 视口：逻辑宽固定 750，逻辑高随屏幕实际宽高比计算（16:9→1334 / 19.5:9→1633 / 20:9→1667，钳制 1280~1720） */
+export function calcLogicalHeight(dw, dh) {
+  const w = Number(dw) > 1 ? Number(dw) : 390;
+  const h = Number(dh) > 1 ? Number(dh) : 844;
+  return Math.max(1280, Math.min(1720, Math.round(750 * (h / w))));
+}
+
 export const ROPE_SKINS = {
   classic:  { name: '经典竞技绳', color: '#FFFFFF', glow: 'rgba(255,255,255,0.72)', width: 10 },
   ramen:    { name: '兰州拉面',   color: '#FFE699', glow: 'rgba(255,204,77,0.85)',  width: 11 },
@@ -22,27 +33,22 @@ export const GAME_CONFIG = {
   designWidth: 750,
   designHeight: 1334,
   anchors: {
-    groundY: 865,
-    heroX: 367,
+    groundY: 865,       // = round(1334*0.648)；运行时由 engine._syncAnchors 按 H 重写
+    heroX: 375,
     heroScale: 0.74,
     turnerScale: 0.62,
-    turnerLeft:  { x: 138, y: 858, handOffsetX: 58,  handOffsetY: -138 },
-    turnerRight: { x: 612, y: 858, handOffsetX: -58, handOffsetY: -138 },
+    turnerLeft:  { x: 132, y: 858, handOffsetX: 58,  handOffsetY: -138 },
+    turnerRight: { x: 618, y: 858, handOffsetX: -58, handOffsetY: -138 },
   },
   judge: {
     perfectMs: 82,      // 宽窗口卡点评级：已从 52 放宽到 82ms，静音/新手也能稳定出 PERFECT
     greatMs: 165,
     forgivenessMs: 45,  // 允许提前最多 220ms 预判起跳、延后 145ms 极限擦脚救回
   },
+  // 120 BPM 真音乐锁拍分段（1 拍 = 0.500s）：热身半拍 60 → 主律动全拍 120
   bpmCurve: [
-    [0, 76],
-    [5, 84],
-    [12, 94],
-    [22, 106],
-    [35, 118],
-    [48, 100],          // 波浪喘息段
-    [62, 128],
-    [85, 142],
+    [0, 60],
+    [4, 120],
   ],
   feverTargetEnergy: 10, // 约 7 次 Perfect 即可进首波 Fever，新手也能很快体验高潮
   feverDurationSec: 10,
@@ -146,14 +152,20 @@ export class AssetLoader {
   _downscaleBg(src, img) {
     try {
       if (!img || !/\/bg\//.test(src)) return img;
-      if (img.naturalWidth <= 750 && img.naturalHeight <= 1334) return img;
+      // 动态 1:1 视口：背景保留原始高清比例，不再压死到 750x1334（仅当过长时按比例缩到长边 1720）
+      const MAX_H = 1720;
+      const nw = img.naturalWidth || img.width || 0;
+      const nh = img.naturalHeight || img.height || 0;
+      if (!nw || !nh) return img;
+      if (nh <= MAX_H) return img;   // 不超过 1720 保持原图（高清 750x1334 及以上比例不变）
       if (typeof document === 'undefined') return img;
+      const k = MAX_H / nh;
       const cv = document.createElement('canvas');
-      cv.width = 750; cv.height = 1334;
+      cv.width = Math.max(1, Math.round(nw * k)); cv.height = MAX_H;
       const c2 = cv.getContext('2d');
       c2.imageSmoothingEnabled = true;
       c2.imageSmoothingQuality = 'medium';
-      c2.drawImage(img, 0, 0, 750, 1334);
+      c2.drawImage(img, 0, 0, cv.width, cv.height);
       // 不再往 canvas 上挂私有属性（小站 SDK 容器不允许）
       return cv;
     } catch (_) { return img; }
@@ -378,6 +390,10 @@ export class RhythmRopeEngine {
 
     this.heroId = 'girl';
     this.skinKey = 'classic';
+    // 动态逻辑高（真机 1:1 等比视口）：init/setLogicalHeight 时按画布实际尺寸同步
+    this.H = calcLogicalHeight(canvas.width || 750, canvas.height || 1334);
+    this.groundY = Math.round(this.H * 0.648);
+    this._syncAnchors();
     this.debugAnchors = false;
     this.audioOffsetMs = 0;
     this.externalLoop = false;
@@ -386,15 +402,38 @@ export class RhythmRopeEngine {
     this.resetState();
   }
 
+  /** 舞台锚点随动态逻辑高 H 同步：圆台 groundY = round(H*0.648)，其余相对圆台偏移保持等比 */
+  _syncAnchors() {
+    const H = this.H;
+    const gy = Math.round(H * 0.648);
+    this.groundY = gy;
+    const A = GAME_CONFIG.anchors;
+    A.groundY = gy;
+    A.heroX = 375;
+    A.turnerLeft.x = 132; A.turnerLeft.y = gy - 7;
+    A.turnerRight.x = 618; A.turnerRight.y = gy - 7;
+    A.heroScale = 0.74;
+    A.turnerScale = 0.62;
+  }
+
+  /** 运行时同步动态逻辑高（boot / onWindowResize / onLifecycleChange 时调用） */
+  setLogicalHeight(H) {
+    const h = Number(H) || GAME_CONFIG.designHeight;
+    if (this.H === h) { this._syncAnchors(); return; }
+    this.H = h;
+    this._syncAnchors();
+  }
+
   async init(heroId = 'girl') {
     // 注意：写 canvas.width/height 会重置 2D 上下文状态（imageSmoothingEnabled/Quality、transform 等），
     // 而 main.js 的 ctx 与 this.ctx 是 init 之前缓存的同一上下文：重置后需重新设回，
     // 否则小站版里文字/图片平滑设置丢失（首次点击前测到的画面与点击后不一致的隐患）
-    const dw = GAME_CONFIG.designWidth, dh = GAME_CONFIG.designHeight;
-    if (this.canvas.width !== dw) this.canvas.width = dw;
-    if (this.canvas.height !== dh) this.canvas.height = dh;
-    if (this.canvas.width !== dw) this.canvas.width = dw;
-    if (this.canvas.height !== dh) this.canvas.height = dh;
+    const W = GAME_CONFIG.designWidth;
+    // 动态 1:1 逻辑视口：高度取画布当前实际高度（boot 时已按屏幕宽高比设置），而不是写死 1334
+    const canvasH = this.canvas.height && this.canvas.height !== GAME_CONFIG.designHeight ? this.canvas.height : (this.H || GAME_CONFIG.designHeight);
+    if (this.canvas.width !== W) this.canvas.width = W;
+    if (this.canvas.height !== canvasH) this.canvas.height = canvasH;
+    this.setLogicalHeight(canvasH);
     try {
       if (this.ctx) {
         this.ctx.imageSmoothingEnabled = true;
@@ -448,10 +487,14 @@ export class RhythmRopeEngine {
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
-    this.bpm = GAME_CONFIG.bpmCurve[0][1];
+    this.bpm = GAME_CONFIG.bpmCurve[0][1];   // 热身半拍 = 60 BPM（120 BPM 的半拍）
 
     this.phase = 0.0;
     this.prevPhase = 0.0;
+    this.ropePhase = 0.0;          // 绳子渲染相位（紫绳顶停时冻结，其余同 phase）
+    this.mainBeatAnnounced = false; // 第 4 跳后「进入主节拍」提示只弹一次
+    this.pllReported = { jumps: 0, skipped: 0, maxJumpMs: 0, lastErrorMs: 0 };  // PLL 锁相统计
+    this.tapErrorMs = 0;
     this.roundJudged = false;
     this.whooshPlayedThisRound = false;
     this.slapPlayedThisRound = false;
@@ -465,6 +508,7 @@ export class RhythmRopeEngine {
 
     // 过绳圈数（BPM 曲线按它查表，狂点加分不增加 paceClears）
     this.paceClears = 0;
+    this.missedCount = 0;
     // Fever 2.0：全自动连跳 + 狂点解压
     this.feverTapCount = 0;
     this.feverAutoJumpCount = 0;
@@ -568,6 +612,11 @@ export class RhythmRopeEngine {
       warmupTimer: this.warmupTimer,
       tutorialSlow: this.tutorialSlowActive,
       ropeMode: this.ropeMode,
+      attractMode: Boolean(this.attractMode),
+      attractSkinKey: this.attractMode ? this.skinKey : null,
+      mainBeat: this.mainBeatAnnounced,
+      beatMult: this.getBeatMult(this.paceClears),
+      pll: this.pllReported,
       heroId: this.heroId,
       skinKey: this.skinKey,
       isAirborne: this.isAirborne,
@@ -575,13 +624,14 @@ export class RhythmRopeEngine {
     };
   }
 
+  /** 120 BPM 锁拍分段节奏：返回当前段每圈跳跃所需的拍数倍率（全部严格落在 120 BPM 拍点上） */
+  getBeatMult(clears = this.paceClears) {
+    return clears < 4 ? 0.5 : 1.0;   // <4：半拍（每 2 拍 1 跳 = 1.000s）；>=4：全拍（每拍 1 跳 = 0.500s）
+  }
+
   getTargetBPM(clears) {
-    // 按实际过绳圈数 paceClears 查表（狂点加分不会把 BPM 推飞）
-    let target = GAME_CONFIG.bpmCurve[0][1];
-    for (const [threshold, bpm] of GAME_CONFIG.bpmCurve) {
-      if (clears >= threshold) target = bpm;
-    }
-    return target;
+    // 严格锁定 120 BPM 音乐拍点：热身段半拍 60 BPM，主律动段全拍 120 BPM
+    return BGM_BPM * this.getBeatMult(clears);
   }
 
   _capLen(arr, cap) { while (arr.length > cap) arr.shift(); }
@@ -762,7 +812,10 @@ export class RhythmRopeEngine {
     }
 
     // 1. 滞空二连点：金绳极速双摇 (+3 / Fever +6)
+    // 120 BPM 锁拍：起跳后 +250ms 恰好踩反拍滞空补点（提前点不算，避免糊按拿分）
     if (this.isAirborne && this.ropeMode === 'double' && !this.doubleTappedInAir) {
+      const airMs = this.jumpTimer * 1000;
+      if (airMs < 200) return;
       this.doubleTappedInAir = true;
       this.doubleSpinTimer = 0.28;
       this.heroSprite.play('double', true);
@@ -800,6 +853,7 @@ export class RhythmRopeEngine {
     }
 
     // 2. 结合延迟校准，计算距最低点 (0.5) 的误差毫秒
+    // 120 BPM 锁拍：热身段每 2 拍 1 圈（60 BPM），主律动段每拍 1 圈（120 BPM），故单圈 beatSec 恒为 0.5s
     const beatSec = 60 / this.bpm;
     const offsetPhase = (this.audioOffsetMs / 1000) / beatSec;
     const effectivePhase = this.phase - offsetPhase;
@@ -807,6 +861,9 @@ export class RhythmRopeEngine {
     if (deltaPhase < -0.5) deltaPhase += 1;
     if (deltaPhase > 0.5) deltaPhase -= 1;
     const errorMs = Math.abs(deltaPhase * beatSec * 1000);
+    const signedErrMs = deltaPhase * beatSec * 1000;
+    this.tapErrorMs = signedErrMs;
+    const isFeintNow = this.ropeMode === 'feint';
 
     // 执行爆发式弹射起跳
     this.isAirborne = true;
@@ -824,18 +881,23 @@ export class RhythmRopeEngine {
 
     const { perfectMs, greatMs, forgivenessMs } = GAME_CONFIG.judge;
     // 鬼步模式下进一步放宽提前起跳容错（提前预判更宽容）
-    const extraFeint = this.ropeMode === 'feint' ? 60 : 0;
+    const extraFeint = isFeintNow ? 60 : 0;
     const earlyLimit = greatMs + forgivenessMs + extraFeint;
-    if (errorMs <= perfectMs) {
+    // 判定窗口：perfect 82ms / great 165ms / 提前预判最多 210ms（鬼步再 +60ms）
+    // 热身段单圈 1.0s，提前起跳的覆盖时间长达 0.21s，足够新手从容起跳
+    const pm = perfectMs;
+    const gm = greatMs;
+    const lm = earlyLimit;
+    if (errorMs <= pm) {
       this.roundJudged = true;
       this.handleSuccess('PERFECT');
-    } else if (deltaPhase < 0 && errorMs <= earlyLimit) {
+    } else if (deltaPhase < 0 && errorMs <= lm) {
       // 提前预判起跳：宽窗口内同样算过绳（不再“半空假摔”）
       this.roundJudged = true;
-      this.handleSuccess(errorMs <= greatMs + extraFeint ? 'GREAT' : 'CLOSE');
-    } else if (errorMs <= greatMs + forgivenessMs) {
+      this.handleSuccess(errorMs <= gm + extraFeint ? 'GREAT' : 'CLOSE');
+    } else if (errorMs <= gm + forgivenessMs) {
       this.roundJudged = true;
-      this.handleSuccess(errorMs <= greatMs ? 'GREAT' : 'CLOSE');
+      this.handleSuccess(errorMs <= gm ? 'GREAT' : 'CLOSE');
     } else {
       this.roundJudged = false; // 起跳过早：交给物理过绳保底判定
     }
@@ -845,6 +907,17 @@ export class RhythmRopeEngine {
     this.combo += 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.paceClears += 1;
+
+    // 120 BPM 锁拍：第 4 跳结束（热身段完成）→ 弹出轻量提示并无缝切入主节拍全拍 120 BPM
+    if (this.paceClears === 4 && !this.mainBeatAnnounced) {
+      this.mainBeatAnnounced = true;
+      this.spawnFloatingScore('♪ 进入主节拍 · 120 BPM！', '#00F5D4', 1.16);
+      this.callbacks.onMainBeat?.();
+    }
+    // 金绳双摇（paceClears >= 12）：起跳后 +250ms（恰好反拍）进入滞空补点窗口
+    if (this.paceClears >= 12 && this.ropeMode === 'double') {
+      this.doubleSpinTimer = 0.28;
+    }
 
     const isFeint = this.ropeMode === 'feint';
     const baseAdd = isFeint ? 5 : 1;
@@ -944,12 +1017,14 @@ export class RhythmRopeEngine {
     }
 
     this.running = false;
+    this.missedCount += 1;
     this.heroSprite.play('trip', true);
     this.triggerJuice({ hitstop: 0.06, shake: 20, zoom: 1.02, flashColor: '#FF4D6D', flashAlpha: 0.26 });
     this.callbacks.onGameOver?.({
       score: this.score,
       maxCombo: this.maxCombo,
       bpm: Math.round(this.bpm),
+      missed: this.missedCount,
     });
   }
 
@@ -964,11 +1039,13 @@ export class RhythmRopeEngine {
   }
 
   pickNextRopeMode() {
-    if (this.isFever) return 'normal';             // Fever 纯粹狂欢：暴走期只跑普通绳
-    if (this.score < 15) return 'normal';          // 前期只跑普通绳，给新手留出稳定节奏
+    if (this.isFever || this.attractMode) return 'normal';   // Fever / Feed 诱饵只跑普通绳
+    if (this.postFeverGraceRopes > 0) return 'normal';
+    const clears = this.paceClears;
+    if (clears < 12) return 'normal';              // 前 12 跳只跑普通绳，稳节奏
     const r = Math.random();
-    if (this.score >= 35 && r < 0.18) return 'feint'; // 紫绳鬼步延后到 35 分
-    if (r < 0.40) return 'double';                   // 金绳双摇 15 分起出现
+    if (clears >= 28 && r < 0.30) return 'feint';  // 紫绳切分（头顶停 1 拍后甩下）
+    if (r < 0.46) return 'double';                 // 金绳双摇（起跳 +250ms 反拍补点）
     return 'normal';
   }
 
@@ -982,6 +1059,10 @@ export class RhythmRopeEngine {
 
     this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 14);
     this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
+
+    // 0. 120 BPM 锁拍：热身段每 2 拍 1 圈（beatMult=0.5 → 60 BPM 等效，1.000s/圈），主律动全拍 1 圈/拍（120 BPM）
+    //    每帧实时对齐目标速度（第 4 跳完成瞬间无缝切入 120 BPM，无需缓动过渡以免拍点漂移）
+    this.bpm = this.getTargetBPM(this.paceClears);
 
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     if (this.landingSquashTimer > 0) this.landingSquashTimer = Math.max(0, this.landingSquashTimer - dt);
@@ -1036,7 +1117,7 @@ export class RhythmRopeEngine {
     if (this.isFever) {
       this.feverLeftSec -= dt;
       if (this.feverLeftSec <= 0) {
-        // 出 Fever 软着陆：相位回到 0.02 并给 1 圈“余韵护体”，防止惯性连点早跳/漏跳被判死
+        // 出 Fever：结束瞬间对齐下一个整拍（phase→0.02，4 拍后恰在音乐整拍上切回主律动）+ 1 圈余韵护体
         this.isFever = false;
         this.feverEnergy = 0;
         this.phase = 0.02;
@@ -1045,7 +1126,9 @@ export class RhythmRopeEngine {
         this.whooshPlayedThisRound = false;
         this.slapPlayedThisRound = false;
         this.postFeverGraceRopes = 1;
+        this.doubleTappedInAir = false;
         this.callbacks.onFeverChange?.(false);
+        this.callbacks.onFeverExit?.(this.getSnapshot());
       }
     }
 
@@ -1062,10 +1145,16 @@ export class RhythmRopeEngine {
     }
 
     let speedMult = 1.0;
-    if (this.ropeMode === 'feint' && this.phase > 0.12 && this.phase < 0.33) {
-      speedMult = 0.40;
+    // 紫绳切分（>=28）：头顶停满 1 拍（0.500s）再顺滑甩下，过脚仍精准落在下一拍重鼓上
+    // 头顶区间 phase∈[0.12, 0.33) 时 ropePhase 冻结（速度 2x 只推进 ropePhase 2*0.16=0.32 圈），
+    // 0.33 处释放后以 2x 速度冲出 0.34 圈，恰好用剩余半拍甩到 0.5 过脚点。
+    const feintHold = this.ropeMode === 'feint' && !this.isFever && this.paceClears >= 28;
+    if (feintHold && this.phase > 0.12 && this.phase < 0.33) {
+      this.ropePhase = 0.12;
+    } else if (feintHold && this.phase >= 0.33 && this.phase < 0.51) {
+      speedMult = 2.0;
     }
-    if (this.isFever) speedMult *= 1.22; // Fever 2.0：彩虹刀光全速旋转
+    if (this.isFever) speedMult *= 1.0; // 120 BPM 锁拍：暴走期同样严格每拍 1 圈（0.500s）
 
     // 2.1 前 2 跳智能子弹时间托底：新手在 0.40~0.50 还没起跳 → 0.18x 慢动作，最长 1.0s
     if (this.score < 2 && !this.roundJudged && !this.isAirborne && this.phase >= 0.40 && this.phase <= 0.50) {
@@ -1085,9 +1174,15 @@ export class RhythmRopeEngine {
     const phaseDelta = (this.bpm / 60) * dt * speedMult;
     this.prevPhase = this.phase;
     this.phase += phaseDelta;
+    // 绳子渲染相位（与判定相位同值；仅紫绳顶停瞬间冻结）
+    if (feintHold && this.phase > 0.12 && this.phase < 0.33) {
+      this.ropePhase = 0.12;
+    } else {
+      this.ropePhase += phaseDelta;
+    }
 
     // 记录刀光轨迹历史（固定槽位原地覆写，避免每帧对象分配与数组搬家）
-    const curveNow = this.computeRopeCurve(this.phase);
+    const curveNow = this.computeRopeCurve(this.ropePhase);
     const HMAX = 6;
     const slot = this._ropeHistoryNext;
     const prevSlot = this.ropeHistory[slot];
@@ -1114,7 +1209,7 @@ export class RhythmRopeEngine {
     }
 
     // 2.5 物理过绳保底：绳子扫过地面瞬间（0.50 附近）角色双脚已跃起 >= 32px → 直接算过绳成功，杜绝“半空假摔”
-    if (!this.roundJudged && this.prevPhase < 0.50 && this.phase >= 0.50 && this.isAirborne && Math.abs(this.heroYOffset) >= 32) {
+    if (!this.roundJudged && !feintHold && this.prevPhase < 0.50 && this.phase >= 0.50 && this.isAirborne && Math.abs(this.heroYOffset) >= 32) {
       this.roundJudged = true;
       this.handleSuccess('GREAT');
     }
@@ -1173,9 +1268,27 @@ export class RhythmRopeEngine {
       return;
     }
 
+    // 2.8 混合锁相环（PLL）：正常匀速阶段比对 120 BPM 音乐真实播放时间与理论拍点相位差，
+    //     差值落在 15ms ~ 180ms 时按 0.15 阻尼柔和校正，确保玩 3 分钟绳子依然丝毫不偏拍。
+    const bgmT = this._readBgmBeatPos();
+    if (bgmT != null && !this.tutorialSlowActive && !this.warmupTimer && !feintHold) {
+      const err = this.phase - bgmT;          // 正：引擎超前于音乐；负：引擎落后
+      const errMs = err * BPM_BEAT_SEC * 1000;
+      const absMs = Math.abs(errMs);
+      const beatPad = this.isFever ? 34 : 0;  // Fever 切入副歌瞬间允许更大间隙
+      if (absMs >= 15 + beatPad && absMs <= 180) {
+        this.phase -= err * 0.15;
+        this.ropePhase -= err * 0.15;
+        this.pllReported.jumps += 1;
+        this.pllReported.lastErrorMs = Math.round(errMs);
+        if (absMs > this.pllReported.maxJumpMs) this.pllReported.maxJumpMs = Math.round(absMs);
+      }
+    }
+
     // 完成一整圈 -> 进入下一拍并触发头顶反拍电子律动
     if (this.phase >= 1.0) {
       this.phase -= 1.0;
+      this.ropePhase = this.phase;
       this.roundJudged = false;
       this.whooshPlayedThisRound = false;
       this.slapPlayedThisRound = false;
@@ -1209,6 +1322,20 @@ export class RhythmRopeEngine {
     this.callbacks.onStateChange?.(this.getSnapshot());
   }
 
+  /** 读取 120 BPM 音乐当前拍点相位（0..1，拍点处为 0，过脚点 0.5 对应半拍）；
+   *  切歌/切后台恢复（时间回退或跳变 >0.4s）时返回 null，由引擎重新锚定 */
+  _readBgmBeatPos() {
+    let t = null;
+    try { t = this.callbacks.getBgmTime ? this.callbacks.getBgmTime() : null; } catch (_) { t = null; }
+    if (!Number.isFinite(t) || t < 0) return null;
+    if (this._pllPrevBgmT != null) {
+      const delta = t - this._pllPrevBgmT;
+      if (delta < -0.05 || delta > 0.4) { this._pllPrevBgmT = t; return null; }
+    }
+    this._pllPrevBgmT = t;
+    return (t / BPM_BEAT_SEC) % 1;
+  }
+
   /** 供外部主循环每帧调用一次，彻底消除双 rAF 覆盖 HUD 的闪烁 */
   step(ts) {
     if (!Number.isFinite(this.lastTs)) this.lastTs = ts;
@@ -1219,6 +1346,8 @@ export class RhythmRopeEngine {
 
     if (this.running) {
       this.update(dt);
+    } else if (this.attractMode) {
+      this.updateAttract(dt);
     } else {
       this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 12);
       this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
@@ -1247,7 +1376,7 @@ export class RhythmRopeEngine {
     }
   }
 
-  getRopeEndpoints(phase = this.phase) {
+  getRopeEndpoints(phase = this.ropePhase) {
     const { turnerLeft, turnerRight } = GAME_CONFIG.anchors;
     const angle = phase * Math.PI * 2;
     const handRadius = 24;
@@ -1261,7 +1390,7 @@ export class RhythmRopeEngine {
   }
 
   /** 修复后的真实 3D 透视二次贝塞尔跳绳轨迹 */
-  computeRopeCurve(phase = this.phase) {
+  computeRopeCurve(phase = this.ropePhase) {
     const { groundY } = GAME_CONFIG.anchors;
     const { lx, ly, rx, ry, angle } = this.getRopeEndpoints(phase);
     const midX = (lx + rx) / 2;
@@ -1315,9 +1444,9 @@ export class RhythmRopeEngine {
   }
 
   drawProceduralRope(ctx) {
-    const cur = this.computeRopeCurve(this.phase);
+    const cur = this.computeRopeCurve(this.ropePhase);
     const pal = this.resolveRopePalette();
-    const isFront = this.phase < 0.5; // 下落阶段走身前
+    const isFront = this.ropePhase < 0.5; // 下落阶段走身前
     const mainW = isFront ? Math.max(11, pal.width) : Math.max(6.5, pal.width * 0.68);
 
     ctx.save();
@@ -1805,11 +1934,128 @@ export class RhythmRopeEngine {
     ctx.restore();
   }
 
+  /** 居中 cover 铺满 750 x H：保持背景原始比例、无拉伸；背景更窄（如 9:16 竖图放到 19.5:9）时
+   *  先按宽放大、再顶部对齐并向下补一段同场景天空渐变（圆台恰好落在 groundY≈H*0.648），避免裁掉两边帐篷/柴犬 */
+  drawBgCover(ctx, img, W, H) {
+    const iw = img.naturalWidth || img.width || W;
+    const ih = img.naturalHeight || img.height || H;
+    const bgScale = Math.max(W / iw, H / ih);
+    const dw = iw * bgScale, dh = ih * bgScale;
+    const dx = (W - dw) / 2, dy = (H - dh) / 2;
+    if (dy > 1) {
+      // 背景更矮（9:16 竖图 → 19.5:9 全面屏）：顶部先铺同色天空渐变，底部铺彩虹舞台渐变，
+      // 再把背景居中 cover 盖上去（背景顶/底边与渐变色无缝衔接，圆台落在 groundY 附近）
+      const topG = ctx.createLinearGradient(0, 0, 0, dy + 4);
+      topG.addColorStop(0, '#d98e93'); topG.addColorStop(1, '#f3989e');
+      ctx.fillStyle = '#000000'; ctx.fillStyle = topG;
+      ctx.fillRect(0, 0, W, dy + 2);
+      const botG = ctx.createLinearGradient(0, H - dy - 2, 0, H);
+      botG.addColorStop(0, '#a9bf64'); botG.addColorStop(1, '#9fb85c');
+      ctx.fillStyle = '#000000'; ctx.fillStyle = botG;
+      ctx.fillRect(0, H - dy - 1, W, dy + 2);
+    } else if (dx > 1) {
+      ctx.fillStyle = '#f3989e'; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.drawImage(img, dx, dy, dw, dh);
+  }
+
+  /** 120 BPM 节拍脉冲（0..1）：整拍处为峰值 1，用于舞台呼吸缩放与柴犬随拍律动 */
+  getBeatPulse() {
+    return Math.pow(Math.max(0, 1 - Math.abs(this.phase - 0.5) * 4), 2);
+  }
+
+  // ───────────────────────── Feed 推荐流 1 秒动态挥绳诱饵（严格静音） ─────────────────────────
+  /** 进入/退出 Feed 诱饵模式：attractMode 下引擎以 60 BPM（每 1.0s 一圈）自动挥绳演示，绝不触达音频 */
+  setAttractMode(on, { heroId = null, skinKey = null } = {}) {
+    const want = Boolean(on);
+    if (want) {
+      if (heroId) this.setHero(heroId);
+      if (skinKey && ROPE_SKINS[skinKey]) this.skinKey = skinKey;
+      if (this.attractMode) return;
+      this.running = false;
+      this.attractMode = true;
+      this.attractRopeCount = 0;
+      this.attractSkinIdx = 0;
+      this.attractClears = 0;
+      this.ropeMode = 'normal';
+      this.isFever = false;
+      this.warmupTimer = 0;
+      this.tutorialSlowActive = false;
+      this.jumpBufferTimer = 0;
+      this.phase = 0.0;
+      this.ropePhase = 0.0;
+      this.prevPhase = 0.0;
+      this.isAirborne = false;
+      this.heroYOffset = 0;
+      this.heroSprite.play('idle', true);
+      this.lastTs = performance.now();
+      // 舒缓 60 BPM：每 1.0s 一圈
+      this.bpm = 60;
+    } else if (this.attractMode) {
+      this.attractMode = false;
+      this.phase = 0;
+      this.ropePhase = 0;
+      this.heroYOffset = 0;
+      this.isAirborne = false;
+      this.bpm = BGM_BPM * 0.5;
+      this.heroSprite.play('idle', true);
+    }
+  }
+
+  /** Feed 诱饵每帧推进：60 BPM（每 1.0s 一圈）舒缓挥绳 + 主角每拍轻盈起跳示范 */
+  updateAttract(dt) {
+    this.bpm = 60;
+    const phaseDelta = 1.0 * dt;
+    this.prevPhase = this.phase;
+    this.phase += phaseDelta;
+    this.ropePhase = this.phase;
+    // 刀光轨迹
+    const curveNow = this.computeRopeCurve(this.ropePhase);
+    const HMAX = 6;
+    const slot = this._ropeHistoryNext || 0;
+    const prevSlot = this.ropeHistory[slot];
+    if (prevSlot) {
+      prevSlot.lx = curveNow.lx; prevSlot.ly = curveNow.ly; prevSlot.midX = curveNow.midX;
+      prevSlot.ctrlY = curveNow.ctrlY; prevSlot.rx = curveNow.rx; prevSlot.ry = curveNow.ry; prevSlot.phase = curveNow.phase;
+    } else this.ropeHistory[slot] = curveNow;
+    this._ropeHistoryNext = (slot + 1) % HMAX;
+    this._ropeHistoryLen = Math.min(HMAX, (this._ropeHistoryLen || 0) + 1);
+
+    // 主角随拍轻盈示范跳：每圈在 0.42 起跳 → 落地恰好落在下一拍
+    if (!this.isAirborne && this.phase >= 0.42 && this.phase < 0.60) {
+      this.isAirborne = true;
+      this.jumpTimer = 0;
+      this.jumpDuration = 0.40;
+      this.heroSprite.play('jump', true);
+    }
+    if (this.isAirborne) {
+      this.jumpTimer += dt;
+      const t = Math.min(1, this.jumpTimer / this.jumpDuration);
+      this.heroYOffset = -Math.pow(Math.sin(t * Math.PI), 0.70) * 120;   // 轻盈示范跳幅
+      if (t >= 1) { this.isAirborne = false; this.heroYOffset = 0; this.heroSprite.play('idle', true); }
+    }
+    if (this.phase >= 1.0) {
+      this.phase -= 1.0;
+      this.ropePhase = this.phase;
+      this.attractClears = (this.attractClears || 0) + 1;
+      // 每 4 圈自动轮播展示整活武器：山东大葱 → 兰州拉面 → 光剑激光
+      if (this.attractClears % 4 === 0) {
+        const showSkins = ['scallion', 'ramen', 'laser'];
+        this.attractSkinIdx = ((this.attractSkinIdx || 0) + 1) % showSkins.length;
+        this.skinKey = showSkins[this.attractSkinIdx];
+        this.callbacks.onAttractSkin?.(this.skinKey);
+      }
+    }
+    this.heroSprite.update(dt);
+  }
+
   render() {
     const ctx = this.ctx;
-    const { designWidth: W, designHeight: H, anchors } = GAME_CONFIG;
+    const { designWidth: W, anchors } = GAME_CONFIG;
+    const H = this.H || this.canvas.height || GAME_CONFIG.designHeight;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'medium';
+    const beatPulse = this.getBeatPulse();
     ctx.save();
 
     // 相机节拍推镜 (Camera Beat Kick) + 全局方向震屏
@@ -1823,17 +2069,23 @@ export class RhythmRopeEngine {
       ctx.translate(-focusX, -focusY);
     }
 
-    // Layer 1: 一体化舞台背景 + Fever 夜景平滑过渡（Fever 满格时直接跳过底层 bgStage 绘制）
+    // Layer 1: 一体化舞台背景（cover 铺满 750xH，1:1 等比无拉伸）+ Fever 夜景平滑过渡
+    // 120 BPM 踩拍律动：背景舞台叠加 1.0 + 0.012*beatPulse 的柔和呼吸缩放
     const stageImg = this.assets.images.bgStage;
     const stageFever = this.assets.images.bgStageFever;
+    const bgK = 1.0 + 0.012 * beatPulse;
+    ctx.save();
+    ctx.translate(W / 2, H * 0.648);
+    ctx.scale(bgK, bgK);
+    ctx.translate(-W / 2, -H * 0.648);
     if (this.feverBlend >= 0.995 && stageFever) {
-      ctx.drawImage(stageFever, 0, 0, W, H);
+      this.drawBgCover(ctx, stageFever, W, H);
     } else if (stageImg) {
-      ctx.drawImage(stageImg, 0, 0, W, H);
+      this.drawBgCover(ctx, stageImg, W, H);
       if (this.feverBlend > 0.01 && stageFever) {
         ctx.save();
         ctx.globalAlpha = this.feverBlend;
-        ctx.drawImage(stageFever, 0, 0, W, H);
+        this.drawBgCover(ctx, stageFever, W, H);
         ctx.restore();
       }
     } else {
@@ -1841,8 +2093,9 @@ export class RhythmRopeEngine {
       grad.addColorStop(0, '#ffd9c8'); grad.addColorStop(0.55, '#ffb98a'); grad.addColorStop(1, '#ff8e6a');
       ctx.fillStyle = '#000000';
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(-W, -H, W * 3, H * 3);
     }
+    ctx.restore();
 
     // Layer 1.5: Fever 舞台脉冲聚光
     if (this.feverBlend > 0.01) {
@@ -1860,23 +2113,41 @@ export class RhythmRopeEngine {
     }
 
     // Layer 2: 地面软阴影、音爆环与节拍收缩光环
-    this.drawGroundGuides(ctx);
+    if (this.attractMode) {
+      const A = GAME_CONFIG.anchors;
+      this.drawSoftShadow(ctx, A.heroX, A.groundY - 3, 60, 15, 1, 0.26);
+      this.drawSoftShadow(ctx, A.turnerLeft.x, A.turnerLeft.y - 3, 46, 12, 0.84, 0.24);
+      this.drawSoftShadow(ctx, A.turnerRight.x, A.turnerRight.y - 3, 46, 12, 0.84, 0.24);
+      // 脚底靶心按节拍明暗脉动
+      const pulse = this.getBeatPulse();
+      ctx.save();
+      const cy0 = A.groundY + 3;
+      const rx0 = 62 + 18 * pulse, ry0 = 17 + 5 * pulse;
+      ctx.strokeStyle = `rgba(0, 245, 212, ${0.30 + 0.55 * pulse})`;
+      ctx.lineWidth = 3 + 2.5 * pulse;
+      ctx.beginPath(); ctx.ellipse(A.heroX, cy0, rx0, ry0, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    } else {
+      this.drawGroundGuides(ctx);
+    }
 
-    // Layer 3: 左右柴犬（带节拍弹性律动）
-    const turnerBeat = this.running ? Math.sin(this.phase * Math.PI * 2) : 0;
-    const tSx = 1 - 0.025 * turnerBeat;
-    const tSy = 1 + 0.032 * turnerBeat;
-    this.leftTurner.draw(ctx, anchors.turnerLeft.x, anchors.turnerLeft.y, anchors.turnerScale, this.phase, tSx, tSy);
-    this.rightTurner.draw(ctx, anchors.turnerRight.x, anchors.turnerRight.y, anchors.turnerScale, this.phase, tSx, tSy);
+    // Layer 3: 左右柴犬（随 120 BPM 拍点轻晃：左右对称小幅摆头+弹性呼吸）
+    const turnerActive = this.running || this.attractMode;
+    const swing = turnerActive ? Math.sin(this.phase * Math.PI * 2) : 0;
+    const tSx = 1 - 0.022 * swing;
+    const tSy = 1 + 0.030 * beatPulse + 0.012 * Math.abs(swing);
+    const sway = 0.035 * swing;
+    this.leftTurner.draw(ctx, anchors.turnerLeft.x, anchors.turnerLeft.y, anchors.turnerScale, this.phase, tSx, tSy, sway);
+    this.rightTurner.draw(ctx, anchors.turnerRight.x, anchors.turnerRight.y, anchors.turnerScale, this.phase, tSx, tSy, -sway);
 
     // Layer 4: 绳子下落预判阶段 (phase < 0.5) 走【身前】满粗度高亮主绳；回摆阶段 (phase >= 0.5) 在主角身后
-    const ropeBehindHero = this.phase >= 0.5;
+    const ropeBehindHero = this.ropePhase >= 0.5;
     if (ropeBehindHero) this.drawProceduralRope(ctx);
 
     // Layer 5: 主角（带实时挤压拉伸与护盾/金绳连击光环）
     const { sx, sy, tilt } = this.computeHeroDeform();
     this.heroSprite.draw(ctx, anchors.heroX, anchors.groundY + this.heroYOffset, anchors.heroScale, null, sx, sy, tilt);
-    this.drawHeroAuras(ctx);
+    if (!this.attractMode) this.drawHeroAuras(ctx);
 
     // Layer 6: 绳子在主角身前（下落阶段）
     if (!ropeBehindHero) this.drawProceduralRope(ctx);

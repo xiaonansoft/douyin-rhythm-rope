@@ -8,7 +8,7 @@
  * 4. 清除 UTF-8 乱码字符，改用纯 Canvas 矢量绘制锁头与星章图标，全机型零豆腐块
  * 5. 首屏橱窗直接开放 5 款魔性跳绳款式一键切换（兰州拉面/山东大葱/光剑激光/快充线），大幅提升整活传播度
  */
-import { RhythmRopeEngine, ROPE_SKINS, GAME_CONFIG, CHARACTER_ROSTER } from './game/RhythmRopeEngine.js';
+import { RhythmRopeEngine, ROPE_SKINS, GAME_CONFIG, CHARACTER_ROSTER, calcLogicalHeight, BGM_BPM } from './game/RhythmRopeEngine.js';
 import { BeatAudioManager } from './audio/BeatAudioManager.js';
 import { DouBridgeStore } from './platform/DouBridgeStore.js';
 
@@ -16,15 +16,122 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = true;
 ctx.imageSmoothingQuality = 'medium';
-const W = 750, H = 1334;
-const runtime = null; // 主工程 H5 无抖音小站 runtime（相关调用均 no-op）
+const W = 750;
+const runtime = null;
+// 动态 1:1 逻辑视口：H 随屏幕实际宽高比动态计算（16:9→1334 / 19.5:9→约1633 / 20:9→1667，钳制 1280~1720）
+let H = 1334;
+function readDeviceSize() {
+  let dw = 0, dh = 0;
+  try {
+    if (typeof window !== 'undefined') {
+      dw = window.innerWidth || 0; dh = window.innerHeight || 0;
+    }
+  } catch (_) {}
+  return { dw: dw || 390, dh: dh || 844 };
+}
+/** 同步动态逻辑高：写回全局 H + 画布缓冲 750xH + 引擎舞台锚点（boot / onResize / onLifecycle 调用） */
+function syncLogicalHeight(dw, dh, rt) {
+  const size = (rt && rt.deviceW) ? { dw: rt.deviceW, dh: rt.deviceH } : { dw: dw || readDeviceSize().dw, dh: dh || readDeviceSize().dh };
+  const nextH = (rt && rt.logicalH) ? rt.logicalH : calcLogicalHeight(size.dw, size.dh);
+  if (nextH === H) { try { engine && engine.setLogicalHeight(H); } catch (_) {} return false; }
+  H = nextH;
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
+  try { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; } catch (_) {}
+  try { engine && engine.setLogicalHeight(H); } catch (_) {}
+  return true;
+}
+// 首帧前先按当前窗口宽高比设置一次画布尺寸
+(function initViewport() {
+  const { dw, dh } = readDeviceSize();
+  H = calcLogicalHeight(dw, dh);
+  canvas.width = W; canvas.height = H;
+})();
 
 const audio = new BeatAudioManager();
 const store = new DouBridgeStore();
 const params = new URLSearchParams(location.search);
-const isFeedPreview = params.get('feed') === '1' || (typeof window !== 'undefined' && window.__RR_FEED__ === true);
+const isFeedPreviewHost = params.get('feed') === '1' || (typeof window !== 'undefined' && window.__RR_FEED__ === true);
+const isDetailHost = params.get('feed') === '0';   // 本地 QA 模拟详情页/正式选人橱窗（非 feed 预览）
+let isFeedPreview = isDetailHost ? false : isFeedPreviewHost;
 
 const SKIN_KEYS = Object.keys(ROPE_SKINS);
+// 盲盒解锁顺序（与 DouBridgeStore.SKIN_UNLOCKS 一致）：大葱 10 / 拉面 25 / 闪充线 45 / 仿生光剑 65
+const BLIND_BOX_SKINS = [
+  { id: 'scallion', score: 10, tag: '【山东大葱】一葱甩出齐鲁风！', color: '#5CE07A' },
+  { id: 'ramen',    score: 25, tag: '【兰州拉面】一根面甩出西北魂！', color: '#FFE699' },
+  { id: 'cable',    score: 45, tag: '【120W 闪充线】充电五分钟，跳绳两小时！', color: '#FF5CA8' },
+  { id: 'laser',    score: 65, tag: '【赛博光剑】嗡嗡嗡，全场最亮的崽！', color: '#38BDF8' },
+];
+const BLIND_BOX_CHARS = [
+  { id: 'panda', score: 35, tag: '【国潮少女·桃桃】熊猫头套 + 国风战袍，潮到犯规！', color: '#2EC4B6' },
+  { id: 'duck',  score: 75, tag: '【酷盖潮鸭·嘎嘎】街舞一开，全场跟着嘎！', color: '#FF9F1C' },
+];
+const SHUFFLE_DUCKS = [
+  { id: 'duck', name: '酷盖街舞·潮鸭', score: 75, tag: '【酷盖潮鸭·嘎嘎】街舞一开，全场跟着嘎！', color: '#FF9F1C' },
+];
+const HASHTAG = '#节奏跳绳王';
+
+/** 盲盒解锁进度：返回下一目标（武器/角色穿插），全部解锁返回 null */
+function nextBlindGoal(score) {
+  const cands = [];
+  for (const b of BLIND_BOX_SKINS) {
+    if (!store.isSkinUnlocked(b.id)) cands.push({ kind: 'skin', id: b.id, name: (ROPE_SKINS[b.id] && ROPE_SKINS[b.id].name) || b.id, score: b.score, tag: b.tag, color: b.color });
+  }
+  for (const c of CHARACTER_ROSTER) {
+    if ((c.unlockScore || 0) > 0 && !isUnlocked(c.id)) {
+      const extra = BLIND_BOX_CHARS.find((x) => x.id === c.id) || SHUFFLE_DUCKS[0];
+      cands.push({ kind: 'char', id: c.id, name: c.name, score: c.unlockScore, tag: extra.tag, color: extra.color });
+    }
+  }
+  cands.sort((a, b) => a.score - b.score);
+  return cands[0] || null;
+}
+function skinIdsOn(score) { return SKIN_KEYS.filter((id) => id === 'classic' || store.isSkinUnlocked(id) || score >= (BLIND_BOX_SKINS.find((b) => b.id === id) || {}).score); }
+
+/** 国民级趣味段位印章（按最高分 / 本局分档） */
+function tierForScore(score) {
+  if (score >= 120) return { name: '全国跳绳王', sub: '绳坛封神', color: '#FFD166', bg: 'rgba(90,58,6,0.82)' };
+  if (score >= 75)  return { name: '甩面宗师',   sub: '机关枪手速', color: '#FF9F1C', bg: 'rgba(80,40,6,0.82)' };
+  if (score >= 45)  return { name: '葱省节奏大师', sub: '山东大葱认证', color: '#5CE07A', bg: 'rgba(12,64,32,0.82)' };
+  if (score >= 25)  return { name: '广场舞预备役', sub: '小区领舞指日可待', color: '#00F5D4', bg: 'rgba(0,60,55,0.82)' };
+  return { name: '青铜手残党', sub: '先学会跳过去', color: '#FFE4B5', bg: 'rgba(70,40,20,0.82)' };
+}
+
+/** 扎心 / 装逼动态评语（结算卡与战报海报共用） */
+function quipForScore(score, opts = {}) {
+  const goal = nextBlindGoal(score);
+  if (score <= 0) return '绳子：我刚起手，你怎么就躺了？';
+  if (goal) {
+    const gap = goal.score - score;
+    if (gap >= 1 && gap <= 2) {
+      return `就差 ${gap} 分开盲盒【${goal.name}】！这口气能忍？`;
+    }
+    if (gap > 2 && gap <= 6) return `再拿 ${gap} 分就能开盲盒【${goal.name}】！`;
+  }
+  if (opts.isNewRecord) return '手速拉满，建议原地出道！';
+  if (opts.missed && opts.missed >= 2) return '连摔两下？绳子说你行你就行！';
+  return '这评价，村口大爷听了都点头。';
+}
+
+/** 盲盒开箱动画 / 结算卡 状态机 */
+const BOX_DURATION_MS = 850;
+// 盲盒特写显示时长：前 0.85s 为仪式动画（掉落/抖动/开箱），随后停留到结算卡弹出（至少 1.15s 读完标签）
+const BOX_BOX_MS = 1150;
+function makeBoxItems(newlyUnlockedSkins = [], newlyUnlockedChars = [], score = 0) {
+  const items = [];
+  for (const id of newlyUnlockedChars || []) {
+    const ch = CHARACTER_ROSTER.find((c) => c.id === id);
+    const extra = BLIND_BOX_CHARS.find((x) => x.id === id) || SHUFFLE_DUCKS.find((x) => x.id === id) || { tag: `【${ch ? ch.name : id}】解锁新潮玩！`, color: '#FF9F1C' };
+    items.push({ kind: 'char', id, name: ch ? ch.name : id, tag: extra.tag, color: extra.color });
+  }
+  for (const id of newlyUnlockedSkins || []) {
+    const b = BLIND_BOX_SKINS.find((x) => x.id === id);
+    if (!b) continue;
+    items.push({ kind: 'skin', id, name: ROPE_SKINS[id] ? ROPE_SKINS[id].name : id, tag: b.tag, color: b.color });
+  }
+  return items;
+}
 
 // 真机 safeTop（抖音顶部作者栏/关闭胶囊占位，iPhone 约 147px）；测试/调试可用 window.__RR_SAFE_TOP__ 注入
 let safeTop = (typeof window !== 'undefined' && typeof window.__RR_SAFE_TOP__ === 'number') ? window.__RR_SAFE_TOP__ : 0;
@@ -48,7 +155,7 @@ const UI = {
   skinIdx: 0,
   best: 0,
   isNewRecord: false,
-  lastRun: { score: 0, bpm: 94, maxCombo: 0 },
+  lastRun: { score: 0, bpm: 120, maxCombo: 0, heroId: 'girl', skinKey: 'classic' },
   newlyUnlocked: [],
   unlockAt: 0,
   hit: {},
@@ -63,12 +170,23 @@ const UI = {
   posterAt: 0,
   posterToastShown: false,
   pressed: null,
+  box: null,           // 盲盒开箱动画状态 { items, idx, at, done }
+  gameoverDelay: 0,    // 结算入场延迟（先摇盲盒再弹结算卡）
+  missedCount: 0,
+  attractSkinToast: null,
   shakeAt: 0,          // 未解锁按钮点击轻晃提示时间戳
   charSwitchAt: 0,     // 切人弹入动效起始时间戳
   charSwitchDir: 0,
 };
 
 const engine = new RhythmRopeEngine(canvas, {
+  getBgmTime: () => audio.getBgmCurrentTime(),
+  onMainBeat: () => {
+    UI.toast = { text: '♪ 进入主节拍 · 120 BPM！', at: performance.now() };
+  },
+  onAttractSkin: (skinKey) => {
+    UI.attractSkinToast = { skinKey, at: performance.now() };
+  },
   onUpbeat: (info) => audio.playUpbeatGroove(info),
   onFeverVibe: () => { store.vibrateShort(); },
   onBeatCue: (info) => audio.playBeatCue(info),
@@ -131,24 +249,39 @@ const engine = new RhythmRopeEngine(canvas, {
       }
     }
   },
-  onGameOver: ({ score, bpm, maxCombo }) => {
-    UI.lastRun = { score, bpm, maxCombo: maxCombo || 0 };
+  onGameOver: ({ score, bpm, maxCombo, missed }) => {
+    UI.lastRun = { score, bpm, maxCombo: maxCombo || 0, missed: missed || UI.missedCount || 0, heroId: engine.heroId || 'girl', skinKey: engine.skinKey || 'classic' };
+    UI.missedCount = 0;
     audio.stopBgm();
     audio.playTrip();
     store.vibrateLong();
-    const { best, newlyUnlocked, isNewRecord } = store.submitScore(score, CHARACTER_ROSTER);
+    const { best, newlyUnlocked, newlyUnlockedSkins, isNewRecord } = store.submitScore(score, CHARACTER_ROSTER);
     UI.best = best;
     UI.newlyUnlocked = newlyUnlocked;
+    UI.newlyUnlockedSkins = newlyUnlockedSkins || [];
     UI.isNewRecord = isNewRecord && score > 0;
     UI.unlockAt = performance.now();
     UI.hit.posterBack = null; UI.hit.posterShare = null; UI.hit.feedShareCta = null;
     try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
-    if (newlyUnlocked.length || UI.isNewRecord) {
-      engine.spawnConfetti(34);
+    const boxItems = makeBoxItems(UI.newlyUnlockedSkins, UI.newlyUnlocked, score).filter((it) => !store.hasOpenedBox(it.kind + ':' + it.id));
+    // 阶段二：盲盒开箱优先级 新武器>新角色；结算前先播 0.85s 盲盒特写
+    if (boxItems.length) {
+      UI.box = { items: boxItems, idx: 0, at: performance.now(), opened: [] };
+      UI.boxEquip = { kind: boxItems[0].kind, id: boxItems[0].id, name: boxItems[0].name };
+      store.markBoxOpened(boxItems.map((it) => it.kind + ':' + it.id));
+      audio.playOvertake && audio.playOvertake();
+      engine.spawnConfetti(38);
+    } else {
+      UI.boxEquip = null;
+      if (newlyUnlocked.length || UI.newlyUnlockedSkins.length || UI.isNewRecord) engine.spawnConfetti(34);
     }
+    const delay = boxItems.length ? BOX_BOX_MS + 40 : 520;
+    UI.gameoverDelay = delay;
+    UI.boxDoneAt = performance.now() + delay;
     setTimeout(() => {
-      if (!engine.running) UI.scene = 'gameover';
-    }, 520);
+      // 盲盒特写由 frame 在 BOX_BOX_MS 后收起并放出结算卡；此处只负责切到 gameover 场景
+      if (!engine.running) { UI.scene = 'gameover'; }
+    }, delay);
   },
 });
 
@@ -186,18 +319,6 @@ function drawCenteredText(c, text, cx, cy, maxWidth) {
   c.textBaseline = prevBaseline;
 }
 
-// ───────────────────────── 圆度补偿（19.5:9 全面屏拉伸把圆画成竖椭圆） ─────────────────────────
-// 画布逻辑 750x1334，但设备 393x852（比例 0.461 vs 0.562）→ 逻辑圆在真机上被纵向拉长 1.22 倍。
-// 绘制圆盘时围绕圆心叠加 ctx.scale(1, circleYScale()) 反向补偿，保证圆在屏幕上仍是正圆。
-function circleYScale() {
-  let dw = 0, dh = 0;
-  try {
-    if (typeof runtime !== 'undefined' && runtime && runtime.deviceW) { dw = runtime.deviceW; dh = runtime.deviceH; }
-  } catch (_) {}
-  if (!dw) { dw = (typeof window !== 'undefined' && window.innerWidth) || 390; dh = (typeof window !== 'undefined' && window.innerHeight) || 844; }
-  return Math.max(0.76, Math.min(1.05, (dw / W) / (dh / H)));
-}
-
 // ───────────────────────── Canvas 矢量绘图辅助 ─────────────────────────
 function rr(c, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -227,8 +348,43 @@ function drawLockIcon(c, cx, cy, size = 18, color = '#8a7a70') {
 }
 
 function currentChar() { return CHARACTER_ROSTER[UI.charIdx % CHARACTER_ROSTER.length]; }
-function currentSkinKey() { return SKIN_KEYS[UI.skinIdx % SKIN_KEYS.length]; }
+function unlockedSkinKeys() {
+  const list = SKIN_KEYS.filter((id) => id === 'classic' || store.isSkinUnlocked(id));
+  return list.length ? list : ['classic'];
+}
+function currentSkinKey() {
+  const list = unlockedSkinKeys();
+  return list[((UI.skinIdx % list.length) + list.length) % list.length];
+}
+function skinUnlockScore(id) {
+  const b = BLIND_BOX_SKINS.find((x) => x.id === id);
+  return b ? b.score : 0;
+}
+function isSkinUnlockedNow(id) { return id === 'classic' || store.isSkinUnlocked(id); }
 function isUnlocked(id) { return store.isUnlocked(id); }
+
+/** 动态舞台锚点（全部基于实时 H）：圆台 groundY = round(H*0.648)，其余相对圆台等比偏移 */
+function stage() {
+  const groundY = Math.round(H * 0.648);
+  const s = groundY / 865;      // 16:9 基准比例（1334*0.648≈865）
+  return {
+    groundY, s,
+    heroX: GAME_CONFIG.anchors.heroX || W / 2,
+    heroScale: GAME_CONFIG.anchors.heroScale || 0.74,
+    turnerScale: GAME_CONFIG.anchors.turnerScale || 0.62,
+    // 首屏橱窗（基于圆台）
+    arrowY: groundY - 125,                       // 16:9: 740
+    nameY: groundY + 26,                         // 16:9: 891(≈890)
+    skinY: groundY + (isUnlocked(currentChar().id) ? 108 : 122),   // 16:9: 973/987
+    playY: Math.min(H - 125, groundY + 272),     // 16:9: min(1209,1137)=1137（按钮微调居圆台下方）
+    // 海报（相对 H 底部对齐）
+    posterHeroY: H - 386,                        // 16:9: 948
+    posterCapY: H - 370,                         // 16:9: 964
+    posterTopicY: H - 300,                       // 16:9: 1034
+    posterBtnY: H - 256,                         // 16:9: 1078
+    posterTouchY: H - 86,                        // 16:9: 1248
+  };
+}
 
 function hasCharSprite(id) {
   const sp = engine.assets?.sprites;
@@ -248,8 +404,14 @@ function drawThemeSilhouette(c, x, y, scale, theme, silhouette = false) {
 
 // ───────────────────────── 首屏潮玩橱窗（纯 Canvas） ─────────────────────────
 function drawShowcase(now) {
-  const stage = engine.assets.images.bgStage;
-  if (stage) ctx.drawImage(stage, 0, 0, W, H);
+  const stg = stage();
+  // Feed 静默诱饵：背景/柴犬/主角已由引擎 attractMode 渲染，这里只叠主引导胶囊
+  if (isFeedPreview && engine.attractMode) {
+    drawAttractCta(now);
+    return;
+  }
+  const bgImg = (UI.isNewRecord && engine.assets.images.bgStageFever) ? engine.assets.images.bgStageFever : engine.assets.images.bgStage;
+  if (bgImg) engine.drawBgCover(ctx, bgImg, W, H);
   else {
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, '#ffd9c8'); g.addColorStop(0.5, '#ffb98a'); g.addColorStop(1, '#ff8e6a');
@@ -300,7 +462,7 @@ function drawShowcase(now) {
   drawShowcaseHero(ch, unlocked, t);
 
   // 左右切人箭头 (热区 96x96 >= 88x88 抖音小站标准)
-  const arrowY = 740, R = 40;   // 视觉半径 40（iPhone 上视觉直径约 42pt，贴近 Apple HIG 44pt 下限）
+  const arrowY = stg.arrowY, R = 40;   // 视觉半径 40（iPhone 上视觉直径约 42pt，贴近 Apple HIG 44pt 下限）
   if (!isFeedPreview) {
     const drawArrow = (cx, dir) => {
       const prArrow = pressScale(dir < 0 ? 'left' : 'right');
@@ -310,9 +472,6 @@ function drawShowcase(now) {
         ctx.scale(prArrow, prArrow);
         ctx.translate(-cx, -arrowY);
       }
-      // 圆度补偿：19.5:9 全面屏下箭头圆盘被纵向拉长 → 围绕圆心做 y 向反向缩放
-      const cysArrow = circleYScale();
-      ctx.translate(cx, arrowY); ctx.scale(1, cysArrow); ctx.translate(-cx, -arrowY);
       // 软阴影用「多层下移椭圆渐变」代替 shadowBlur（移动端 2D 更快）
       ctx.fillStyle = 'rgba(255,250,240,0.94)';   // 先以不透明/浅色填充重置原生 2D 继承的半透明状态
       const sg = ctx.createRadialGradient(cx, arrowY + 6, R * 0.3, cx, arrowY + 6, R * 1.25);
@@ -342,8 +501,8 @@ function drawShowcase(now) {
     drawArrow(126, -1);
     drawArrow(624, 1);
     // 拇指友好热区（与角色名牌胶囊/换肤胶囊零重叠）：左侧贴边、右侧贴边
-    UI.hit.left = { x: 16, y: 644, w: 212, h: 192 };
-    UI.hit.right = { x: 522, y: 644, w: 212, h: 192 };
+    UI.hit.left = { x: 16, y: arrowY - 96, w: 212, h: 192 };
+    UI.hit.right = { x: 522, y: arrowY - 96, w: 212, h: 192 };
   } else {
     UI.hit.left = null; UI.hit.right = null;
   }
@@ -353,7 +512,7 @@ function drawShowcase(now) {
   ctx.font = '800 26px "PingFang SC",system-ui,sans-serif';
   const tw = ctx.measureText(ch.name).width;
   const extraLock = unlocked ? 0 : 30;
-  const bw = Math.max(244, tw + 68 + extraLock), bh = 52, bx = (W - bw) / 2, by = 890;
+  const bw = Math.max(244, tw + 68 + extraLock), bh = 52, bx = (W - bw) / 2, by = stg.nameY;
   ctx.fillStyle = 'rgba(255,252,245,0.95)';
   rr(ctx, bx, by, bw, bh, 26); ctx.fill();
   ctx.strokeStyle = 'rgba(255,140,90,0.55)'; ctx.lineWidth = 2;
@@ -368,18 +527,35 @@ function drawShowcase(now) {
   }
   ctx.restore();
 
-  // 跳绳款式快捷切换胶囊（释放兰州拉面/山东大葱/激光光剑的整活魅力！）
+  // 跳绳款式盲盒胶囊：点击切换已解锁款式；全部已解锁时循环，未解锁时指向盲盒进度
   if (!isFeedPreview) {
     const sKey = currentSkinKey();
     const sCfg = ROPE_SKINS[sKey];
     const skinText = `跳绳：${sCfg.name}  ▶`;
+
+    // 盲盒解锁进度条（顶部纪录胶囊下方）：距开盲盒【山东大葱】还差 3 分！
+    {
+      const goal = nextBlindGoal(Math.max(UI.best || 0, 0));
+      const tip = goal
+        ? (goal.kind === 'skin' ? `距开盲盒【${goal.name}】还差 ${Math.max(0, goal.score - (UI.best || 0))} 分！` : `距解锁【${goal.name}】还差 ${Math.max(0, goal.score - (UI.best || 0))} 分！`)
+        : `已解锁全部皮肤 · 冲刺【${tierForScore(UI.best || 0).name}】`;
+      ctx.save();
+      ctx.font = '800 19px "PingFang SC",system-ui,sans-serif';
+      const tipW = Math.min(W - 40, Math.max(200, ctx.measureText(tip).width + 48));
+      const tipY = py + pillH + 8;
+      ctx.fillStyle = 'rgba(30, 20, 40, 0.72)';
+      rr(ctx, (W - tipW) / 2, tipY, tipW, 34, 17); ctx.fill();
+      ctx.fillStyle = '#FFE9A8';
+      drawCenteredText(ctx, tip, W / 2, tipY + 17);
+      ctx.restore();
+    }
     ctx.save();
     ctx.font = '800 24px "PingFang SC",system-ui,sans-serif';
     const twS = ctx.measureText(skinText).width;
     // 圆点(16) + 间距(12) + 文字 作为整体居中组，胶囊与内容不再错位
     const groupW = 16 + 12 + twS;
     const sw = Math.max(276, groupW + 56);
-    const sh = 58, sx = (W - sw) / 2, sy = unlocked ? 976 : 990;
+    const sh = 58, sx = (W - sw) / 2, sy = stg.skinY;
     const prSkin = pressScale('skin');
     if (prSkin !== 1) {
       ctx.translate(sx + sw / 2, sy + sh / 2);
@@ -405,7 +581,7 @@ function drawShowcase(now) {
 
   // 底部 3D 潮玩主按钮
   if (!isFeedPreview) {
-    const btnW = 352, btnH = 98, cx = W / 2, cy = 1142;   // 微上移远离 iPhone Home 指示条
+    const btnW = 352, btnH = 98, cx = W / 2, cy = stg.playY;   // 动态：min(H-125, groundY+272)
     const breathe = 1 + 0.024 * Math.sin(t * 3.0);
     const prPlay = pressScale('play');
     let shakeX = 0;
@@ -448,7 +624,7 @@ function drawShowcase(now) {
     }
     ctx.restore();
     // 拇指友好热区：上沿包住 1.024x 呼吸放大，底部直接延伸到底部安全边（1066..1322），消除底部漏点；未解锁时按钮为「满 X 分解锁」灰色态
-    UI.hit.play = { x: cx - 245, y: unlocked ? 1066 : 1080, w: 490, h: 256 };
+    UI.hit.play = { x: cx - 245, y: (unlocked ? cy - 76 : cy - 62), w: 490, h: Math.max(200, H - (unlocked ? cy - 76 : cy - 62) - 12) };
   } else if (isFeedPreview && UI.scene === 'showcase') {
     UI.hit.play = { x: 0, y: 0, w: W, h: H };
   }
@@ -515,8 +691,87 @@ function drawShowcaseHero(ch, unlocked, t) {
   }
 }
 
+// ───────────────────────── Feed 静默诱饵覆盖层 ─────────────────────────
+/** 引擎 attractMode 渲染后：极淡顶部/底部渐变 + 当前轮播武器小角标 */
+function drawAttractOverlay(now) {
+  ctx.save();
+  ctx.fillStyle = '#000000';
+  const tg = ctx.createLinearGradient(0, 0, 0, 260);
+  tg.addColorStop(0, 'rgba(8,10,22,0.42)'); tg.addColorStop(1, 'rgba(8,10,22,0)');
+  ctx.fillStyle = tg; ctx.fillRect(0, 0, W, 260);
+  ctx.fillStyle = '#000000';
+  const bg2 = ctx.createLinearGradient(0, H - 340, 0, H);
+  bg2.addColorStop(0, 'rgba(8,10,22,0)'); bg2.addColorStop(1, 'rgba(8,10,22,0.62)');
+  ctx.fillStyle = bg2; ctx.fillRect(0, H - 340, W, 340);
+  ctx.restore();
+
+  // 同步引擎当前轮播的武器到 UI（用于主界面与角标）
+  const sk = engine.skinKey;
+  const sc = ROPE_SKINS[sk] || ROPE_SKINS.classic;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+  const label = `当前武器：${sc.name}`;
+  const lw = ctx.measureText(label).width + 64;
+  const ly = Math.max(safeTop + 40, 84);
+  ctx.fillStyle = 'rgba(20, 14, 34, 0.72)';
+  rr(ctx, (W - lw) / 2, ly - 24, lw, 48, 24); ctx.fill();
+  ctx.strokeStyle = sc.color; ctx.lineWidth = 3;
+  rr(ctx, (W - lw) / 2, ly - 24, lw, 48, 24); ctx.stroke();
+  ctx.fillStyle = '#FFFDF5';
+  drawCenteredText(ctx, label, W / 2, ly);
+  ctx.restore();
+}
+
+/** 呼吸主引导胶囊：👆 点屏幕任意处 · 亲自接管开跳（文案纯 BMP 矢量手势图标，避免 Emoji 豆腐块） */
+function drawAttractCta(now) {
+  const pulse = 1 + 0.028 * Math.sin(now * 0.0045);
+  const text = '点屏幕任意处 · 亲自接管开跳';
+  const cy0 = H - 150;
+  ctx.save();
+  ctx.translate(W / 2, cy0);
+  ctx.scale(pulse, pulse);
+  ctx.font = '900 31px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+  const tw = ctx.measureText(text).width;
+  const iconW = 46, gap = 14;
+  const totalW = iconW + gap + tw;
+  const bw = totalW + 72, bh = 84;
+  // 胶囊底（暖橙 3D 圆角）
+  ctx.fillStyle = 'rgba(60, 24, 10, 0.36)';
+  rr(ctx, -bw / 2, -bh / 2 + 8, bw, bh, bh / 2); ctx.fill();
+  const g = ctx.createLinearGradient(0, -bh / 2, 0, bh / 2);
+  g.addColorStop(0, '#FFB27A'); g.addColorStop(1, '#FF6D4A');
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = g;
+  rr(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2); ctx.fill();
+  ctx.strokeStyle = '#FFF6E6'; ctx.lineWidth = 4;
+  rr(ctx, -bw / 2 + 2, -bh / 2 + 2, bw - 4, bh - 4, (bh - 4) / 2); ctx.stroke();
+  // 矢量手指点击图标（圆头 + 向上指的小手）
+  const gx = -totalW / 2;
+  ctx.fillStyle = '#FFFDF5';
+  ctx.beginPath(); ctx.arc(gx + 20, 4, 17, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(gx + 13, -24, 14, 26);
+  ctx.strokeStyle = '#D94B30'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(gx + 20, 4, 17, 0, Math.PI * 2); ctx.stroke();
+  // 点击波纹
+  const rk = (now % 1200) / 1200;
+  ctx.strokeStyle = `rgba(255,255,255,${0.75 * (1 - rk)})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(gx + 20, -6, 18 + rk * 16, 0, Math.PI * 2); ctx.stroke();
+  // 文字
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(150,50,20,0.42)';
+  drawCenteredText(ctx, text, gx + iconW + gap + tw / 2, 3);
+  ctx.fillStyle = '#FFFFFF';
+  drawCenteredText(ctx, text, gx + iconW + gap + tw / 2, 0);
+  ctx.restore();
+  UI.hit.play = { x: 0, y: 0, w: W, h: H };
+}
+
 // ───────────────────────── 局内高爽感纯 Canvas HUD ─────────────────────────
 function drawAudioToggle(now) {
+  // 主工程 H5：保留左上角自绘静音开关（抖音小站容器内由 runtime.isDy 隐藏，这里 runtime 恒为 null）🚧
+  if (runtime) { UI.hit.audioToggle = null; return; }
   // 左上角安全区极简半透明圆形音量开关（避开顶栏胶囊与抖音右上角宿主按钮；热区 88x88）
   // 圆心内移至 x=68 脱离 iOS 左侧 0~20pt 侧滑返回手势延迟区；半径放大到 32（iPhone 视觉 44pt 下限）
   const bx = 68, by = safeTop + 110, br = 30;
@@ -528,9 +783,6 @@ function drawAudioToggle(now) {
     ctx.scale(prAudio, prAudio);
     ctx.translate(-bx, -by);
   }
-  // 圆度补偿：19.5:9 全面屏下逻辑圆会被纵向拉成竖椭圆 → 围绕圆心做 y 向反向缩放
-  const cysA = circleYScale();
-  ctx.translate(bx, by); ctx.scale(1, cysA); ctx.translate(-bx, -by);
   ctx.fillStyle = 'rgba(20, 14, 30, 0.42)';
   ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.62)'; ctx.lineWidth = 2;
@@ -699,7 +951,7 @@ function drawHUD(now) {
   // ── 3) 天空视觉中心：超大号 Q 弹分数 + 随连击升温的 COMBO 徽章
   // 真机 safeTop≈147：分数下移但有上限（不压主角），连击在 scoreY+42、横幅在 scoreY+94
   // 锚定在 Fever 能量槽底边（fy + fh）下方 88px：弹跳峰值字顶也不压槽
-  const scoreY = Math.min(336, Math.max(242, fy + fh + 88));
+  const scoreY = Math.min(H * 0.26, Math.max(242, fy + fh + 86));
   const popT = Math.max(0, Math.min(1, (now - UI.scorePopAt) / 280));
   const popScale = 1 + 0.24 * Math.pow(1 - popT, 2);   // 弹跳峰值字顶仍在 Fever 槽底边下方
   ctx.save();
@@ -836,75 +1088,401 @@ function drawHUD(now) {
 
 }
 
-// ───────────────────────── 结算战报（含“差几分超车”不甘心重开钩子） ─────────────────────────
+// ───────────────────────── 盲盒开箱特写（0.85s：掉落→抖动→礼花炸开→新武器/新潮玩） ─────────────────────────
+function drawBlindBox(now) {
+  const box = UI.box;
+  if (!box) return;
+  const item = box.items[box.idx % box.items.length];
+  const age = Math.max(0, now - box.at);
+  const t = Math.min(1, age / BOX_DURATION_MS);
+  const cx = W / 2, cy = H * 0.42;
+  const eased = 1 - Math.pow(1 - t, 3);
+
+  // 半透明压暗背景
+  ctx.save();
+  ctx.fillStyle = 'rgba(9,12,22,0.72)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // 1) 盲盒掉落：0~22% 从上方掉落 + 弹性落地
+  const dropK = Math.min(1, t / 0.22);
+  const dropY = t < 0.22 ? -220 * (1 - Math.pow(dropK, 2)) + 36 * Math.sin(dropK * Math.PI) : 0;
+  // 2) 高频抖动：22%~55% 左右抖动（±12px，频率 34Hz）
+  const shakeAmp = t >= 0.22 && t < 0.58 ? 12 * (1 - (t - 0.22) / 0.36) : 0;
+  const shakeX = shakeAmp * Math.sin(age / 1000 * 34 * Math.PI * 2);
+  const shakeRot = shakeAmp * 0.012 * Math.sin(age / 1000 * 29 * Math.PI * 2 + 0.6);
+
+  // 金光射线（0.2s 起渐亮）
+  const rayA = Math.min(1, Math.max(0, (t - 0.16) / 0.2));
+  if (rayA > 0) {
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(age / 1000 * 1.6);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(Math.PI / 6);
+      const g = ctx.createLinearGradient(0, 0, 0, -H * 0.45);
+      g.addColorStop(0, `rgba(255, 226, 122, ${0.55 * rayA})`);
+      g.addColorStop(1, 'rgba(255, 226, 122, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(-16, -60); ctx.lineTo(16, -60); ctx.lineTo(0, -H * 0.45); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 礼花开箱瞬间（t>=0.58）粒子爆开
+  const burst = Math.max(0, (t - 0.58) / 0.42);
+  if (burst > 0) {
+    const n = 26;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + i * 0.37;
+      const dist = 80 + (1 - Math.pow(1 - burst, 2)) * (240 + (i % 5) * 30);
+      const px = cx + Math.cos(ang) * dist;
+      const py = cy + Math.sin(ang) * dist - burst * 60;
+      const a = Math.max(0, 1 - burst);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = ['#FFD166', '#FF5E7E', '#00F5D4', '#38BDF8', '#C77DFF'][i % 5];
+      ctx.translate(px, py);
+      ctx.rotate(ang + burst * 6);
+      rr(ctx, -7, -4, 14, 8, 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 3) 盲盒本体（3D 立体小盒，抖动 + 开盖）
+  const openK = Math.min(1, Math.max(0, (t - 0.50) / 0.18));
+  const boxW = 180, boxH = 150;
+  const bx = cx - boxW / 2 + shakeX, by = cy - boxH / 2 + dropY + 20;
+  ctx.save();
+  ctx.translate(cx, cy + dropY); ctx.rotate(shakeRot); ctx.translate(-cx, -(cy + dropY));
+  // 盒身
+  ctx.fillStyle = '#B93A2A';
+  rr(ctx, bx, by + 18, boxW, boxH, 26); ctx.fill();
+  const bg = ctx.createLinearGradient(0, by, 0, by + boxH);
+  bg.addColorStop(0, '#FF8E6A'); bg.addColorStop(1, '#FF5A3C');
+  ctx.fillStyle = bg;
+  rr(ctx, bx, by, boxW, boxH, 26); ctx.fill();
+  ctx.strokeStyle = '#FFF6E6'; ctx.lineWidth = 5;
+  rr(ctx, bx + 3, by + 3, boxW - 6, boxH - 6, 24); ctx.stroke();
+  // 蝴蝶结丝带
+  ctx.fillStyle = '#FFD166';
+  rr(ctx, cx - 16 + shakeX, by + 4, 32, boxH - 8, 8); ctx.fill();
+  rr(ctx, bx + 4, by + boxH / 2 - 12, boxW - 8, 24, 8); ctx.fill();
+  // 盒盖（开箱时向上弹起翻飞）
+  ctx.save();
+  ctx.translate(cx + shakeX, by - 6);
+  ctx.rotate(-openK * 0.55);
+  ctx.translate(0, -openK * 64);
+  ctx.fillStyle = '#FFB27A';
+  rr(ctx, -boxW / 2 - 8, -26, boxW + 16, 42, 16); ctx.fill();
+  ctx.strokeStyle = '#FFF6E6'; ctx.lineWidth = 4;
+  rr(ctx, -boxW / 2 - 6, -24, boxW + 12, 38, 14); ctx.stroke();
+  ctx.fillStyle = '#FFD166';
+  ctx.beginPath(); ctx.ellipse(-26, -34, 20, 13, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(26, -34, 20, 13, 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+
+  // 4) 开箱后展示新武器/新潮玩 + 魔性梗标签
+  if (openK > 0.2) {
+    const popK = Math.min(1, (t - 0.56) / 0.2);
+    const sc = 0.6 + 0.4 * (1 - Math.pow(1 - popK, 2)) + 0.04 * Math.sin(now * 0.02);
+    ctx.save();
+    ctx.translate(cx, cy - 60);
+    ctx.scale(sc, sc);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // 新武器：画一条小身材质粒子（或角色小头像）
+    if (item.kind === 'char') {
+      const spr = engine.assets.sprites[`${item.id}_idle`];
+      if (spr && spr.img) {
+        const fw = 384, fh = 384, s2 = 0.62;
+        const fi = Math.floor(now / 1000 * (spr.fps || 12)) % (spr.frames || 8);
+        ctx.drawImage(spr.img, fi * fw, 0, fw, fh, -fw * s2 / 2, -fh * s2 * 0.9, fw * s2, fh * s2);
+      } else {
+        ctx.fillStyle = item.color; ctx.beginPath(); ctx.arc(0, -80, 64, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      // 武器：根据 skin 颜色画一段发光绳
+      const col = item.color || '#FFD166';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 26;
+      ctx.beginPath(); ctx.arc(0, -30, 96, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 16;
+      ctx.beginPath(); ctx.arc(0, -30, 96, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+      ctx.fillStyle = '#FFD166'; ctx.beginPath(); ctx.arc(0, -126, 16, 0, Math.PI * 2); ctx.fill();
+    }
+    // 名称
+    ctx.font = '900 46px "PingFang SC",system-ui,sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 12;
+    ctx.strokeText(item.name, 0, 112);
+    ctx.fillStyle = '#FFF4C2';
+    ctx.fillText(item.name, 0, 112);
+    ctx.restore();
+  }
+
+  // 5) 底部魔性梗标签
+  if (openK > 0.35) {
+    const lk = Math.min(1, (t - 0.62) / 0.2);
+    ctx.save();
+    ctx.globalAlpha = lk;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 27px "PingFang SC",system-ui,sans-serif';
+    const lw = Math.min(W - 40, ctx.measureText(item.tag).width + 64);
+    const ly = cy + 210;
+    ctx.fillStyle = 'rgba(255, 214, 102, 0.96)';
+    rr(ctx, cx - lw / 2, ly - 26, lw, 52, 26); ctx.fill();
+    ctx.strokeStyle = '#FFF6E6'; ctx.lineWidth = 3;
+    rr(ctx, cx - lw / 2, ly - 26, lw, 52, 26); ctx.stroke();
+    ctx.fillStyle = '#5A3A06';
+    drawCenteredText(ctx, item.tag, cx, ly, lw - 30);
+    ctx.restore();
+  }
+
+  // 提示文字
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.globalAlpha = Math.min(1, 0.55 + t * 1.2);
+  ctx.font = '800 24px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#FFFDF5';
+  drawCenteredText(ctx, item.kind === 'char' ? '恭喜开出新潮玩！' : '恭喜开出新武器！', cx, H - 100);
+  ctx.restore();
+}
+
+// ───────────────────────── 结算战报（3D 潮玩礼券卡 + 盲盒进度 + 段位印章） ─────────────────────────
 function drawGameOver(now) {
+  // 盲盒特写显示期间（0~BOX_BOX_MS）不叠画结算卡；之后照常绘制（含箱体特效尾段）
+  const opening = UI.box && (now - UI.box.at) < BOX_DURATION_MS;
+  if (UI.box && (now - UI.box.at) < BOX_BOX_MS) return;
   ctx.save();
   ctx.fillStyle = 'rgba(9,12,22,0.64)';
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 
-  // 动态紧凑卡高（消灭中部大片留白）：未解锁横幅存在时 668，否则 564；
-  // 顶边至少留 safeTop+24，避免真机 safeTop≈147 时卡片撞抖音顶部作者栏
-  const hasUnlock = Boolean(UI.newlyUnlocked && UI.newlyUnlocked.length);
-  const cardW = 610, cardH = hasUnlock ? 668 : 564, cx = (W - cardW) / 2, cy = Math.max(safeTop + 24, (H - cardH) / 2);
+  // ── 3D 潮玩盲盒礼券风结算卡 ──
+  // 卡高：有「立即装备再战」钩子(刚开箱/有解锁) 704，否则 596；顶边至少留 safeTop+24
+  const hasBoxEquip = Boolean(UI.boxEquip) || Boolean(UI.newlyUnlocked && UI.newlyUnlocked.length) || Boolean(UI.newlyUnlockedSkins && UI.newlyUnlockedSkins.length);
+  const cardW = 610, cardH = hasBoxEquip ? 728 : 628, cx = (W - cardW) / 2, cy = Math.max(safeTop + 24, (H - cardH) / 2);
+  const chNow = CHARACTER_ROSTER.find((c) => c.id === (UI.lastRun && UI.lastRun.heroId)) || CHARACTER_ROSTER[UI.charIdx % CHARACTER_ROSTER.length];
+  const themeCol = chNow.theme || '#FF7EB3';
   ctx.save();
   // 卡片投影：底部错位半透明块（避免 shadowBlur）
-  ctx.fillStyle = 'rgba(0,0,0,0.30)';
-  rr(ctx, cx + 6, cy + 12, cardW - 12, cardH - 6, 36); ctx.fill();
-  ctx.fillStyle = 'rgba(255,252,246,0.97)';
-  rr(ctx, cx, cy, cardW, cardH, 36); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,140,90,0.5)'; ctx.lineWidth = 3;
-  rr(ctx, cx, cy, cardW, cardH, 36); ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  rr(ctx, cx + 8, cy + 14, cardW - 16, cardH - 6, 44); ctx.fill();
+  // 泡泡玛特盲盒礼券风：奶油纸底 + #4A2B29 粗巧克力描边
+  ctx.fillStyle = '#FFF7EC';
+  rr(ctx, cx, cy, cardW, cardH, 40); ctx.fill();
+  // 斜纹波普顶栏（角色主题色 + 白色斜条纹，圆角用路径本身裁出，不用 ctx.clip）
+  {
+    const bx0 = cx + 5, by0 = cy + 5, bw0 = cardW - 10, bh0 = 132, rad0 = 34;
+    // 半透明斜条纹：只铺在中心安全条带（bx0+rad0 .. bx0+bw0-rad0 水平范围，y=by0..by0+bh0），上下端用圆角胶囊收口
+    rr(ctx, bx0, by0, bw0, bh0, rad0);
+    ctx.fillStyle = themeCol; ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    // 平行四边形条纹（统一 x 安全区 [bx0+rad0 .. bx0+bw0-rad0]，上下留圆角内缩，不越出圆角）
+    const iX0 = bx0 + rad0, iX1 = bx0 + bw0 - rad0;
+    const iY0 = by0 + 14, iY1 = by0 + bh0 - 14;
+    const slant = 12;
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let sx2 = iX0 - 40; sx2 < iX1 + 40; sx2 += 48) {
+      const t0 = Math.max(iX0, sx2), t1 = Math.min(iX1, sx2 + 20);
+      const b0 = Math.max(iX0, sx2 - slant), b1 = Math.min(iX1, sx2 + 20 - slant);
+      if (t1 <= t0 && b1 <= b0) continue;
+      // 生成裁剪到安全矩形的凸多边形：顶部线段 [t0,t1] @ iY0 与底部线段 [b0,b1] @ iY1
+      ctx.beginPath();
+      ctx.moveTo(t0, iY0); ctx.lineTo(t1, iY0); ctx.lineTo(b1, iY1); ctx.lineTo(b0, iY1); ctx.closePath();
+      ctx.fill();
+    }
+  }
+  // 暖金内边框
+  ctx.strokeStyle = 'rgba(214,160,70,0.85)'; ctx.lineWidth = 3;
+  rr(ctx, cx + 14, cy + 14, cardW - 28, cardH - 28, 30); ctx.stroke();
+  // 粗巧克力外描边
+  ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 8;
+  rr(ctx, cx, cy, cardW, cardH, 40); ctx.stroke();
   ctx.restore();
 
   const { score, maxCombo } = UI.lastRun || { score: 0, maxCombo: 0 };
-  let y = cy + 66;
+  // ── 顶部：3D 角色半身探头立绘（高分/破纪录示开心 idle，低分/失误示眩晕 trip） ──
+  {
+    const showDizzy = (score <= 6) || ((UI.lastRun && UI.lastRun.missed) || 0) >= 2;
+    const sp = engine.assets.sprites;
+    const happy = sp[`${chNow.id}_idle`];
+    const dizzy = sp[`${chNow.id}_trip`] || happy;
+    const spr = showDizzy ? dizzy : happy;
+    const peekX = cx + cardW - 104, peekY = cy + 120;
+    const bob = Math.sin(now * 0.006) * 4;
+    ctx.save();
+    // 3D 圆形探头底座（主题色圆盘 + 巧克力描边）
+    ctx.fillStyle = 'rgba(74,43,41,0.28)';
+    ctx.beginPath(); ctx.arc(peekX + 3, peekY + 12, 72, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = themeCol;
+    ctx.beginPath(); ctx.arc(peekX, peekY + 6, 72, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(peekX, peekY + 6, 72, 0, Math.PI * 2); ctx.stroke();
+    if (spr && spr.img) {
+      const fw = 384, fh = 384, s2 = 0.54;
+      const fr = spr.frames || 8, fps = spr.fps || 12;
+      const fi = showDizzy ? (Math.floor(now / 1000 * 10) % fr) : (Math.floor(now / 1000 * fps) % fr);
+      // 圆形头像：离屏画布 + destination-in 圆形遮罩（不使用 ctx.clip，兼容抖音原生 2D）
+      try {
+        const d2 = 134;
+        const oc = drawGameOver._peekCanvas || (drawGameOver._peekCanvas = document.createElement('canvas'));
+        if (oc.width !== d2) { oc.width = d2; oc.height = d2; }
+        const ox = oc.getContext('2d');
+        ox.clearRect(0, 0, d2, d2);
+        ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'medium';
+        // 立绘帧中人物位于画面中下部：按脚底锚点对齐圆盘下沿，让头肩探头露出
+        const drawW = fw * s2 * (d2 / 134), drawH = fh * s2 * (d2 / 134);
+        // 立绘脚底锚点落在圆盘中下方 0.585 处 → 头肩从圆盘上半部探出
+        ox.drawImage(spr.img, fi * fw, 0, fw, fh, d2 / 2 - drawW / 2, d2 / 2 - drawH * 0.545, drawW, drawH);
+        ox.globalCompositeOperation = 'destination-in';
+        ox.beginPath(); ox.arc(d2 / 2, d2 / 2 + 6, 67, 0, Math.PI * 2); ox.fillStyle = '#000'; ox.fill();
+        ox.globalCompositeOperation = 'source-over';
+        ctx.drawImage(oc, peekX - d2 / 2, peekY + 6 - d2 / 2 + bob);
+      } catch (_) {}
+    } else {
+      ctx.fillStyle = '#FFF';
+      ctx.beginPath(); ctx.arc(peekX, peekY + 6 + bob, 34, 0, Math.PI * 2); ctx.fill();
+    }
+    // 眩晕小星星（低分/失误时绕头）
+    if (showDizzy) {
+      ctx.fillStyle = '#FFD166';
+      ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = 0; i < 3; i++) {
+        const a = now / 400 + i * 2.1;
+        ctx.fillText('★', peekX + Math.cos(a) * 52, peekY - 60 + Math.sin(a) * 14);
+      }
+    }
+    ctx.restore();
+  }
+
+  let y = cy + 56;
   ctx.save();
+
+  // 顶栏文字（左对齐波普风 + 破纪录徽章）
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '900 34px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#FFFDF5';
+  ctx.fillText(UI.isNewRecord ? '★ 新纪录战报' : '潮玩战报', cx + 40, y + 26);
+  if (UI.isNewRecord) {
+    ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
+    ctx.fillStyle = '#FFE27A';
+    ctx.fillText('NEW!', cx + 150, y + 62);
+  }
+
+  // 段位印章（圆角章，旋转 -6°）
+  {
+    const tier = tierForScore(score);
+    ctx.save();
+    // 印章挂在顶栏左下边缘（压住顶栏下沿），与 NEW! 错开
+    ctx.translate(cx + 172, cy + 172);
+    ctx.rotate(-0.07);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
+    const tw = ctx.measureText(tier.name).width + 40;
+    ctx.fillStyle = '#FFFDF5';
+    rr(ctx, -tw / 2, -20, tw, 40, 20); ctx.fill();
+    ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 4;
+    rr(ctx, -tw / 2, -20, tw, 40, 20); ctx.stroke();
+    ctx.fillStyle = themeCol;
+    drawCenteredText(ctx, tier.name, 0, 1);
+    ctx.restore();
+  }
+
+  // ── 核心分数区（居中大数字，位于顶栏下方） ──
+  y = cy + 250;
   ctx.textAlign = 'center';
-
-  ctx.font = '900 38px "PingFang SC",system-ui,sans-serif';
-  ctx.fillStyle = '#2b2b2b';
-  ctx.fillText(UI.isNewRecord ? '★ 新 纪 录 战 报 ★' : '本 局 战 报', W / 2, y);
-  y += 86;
-
-  ctx.font = '900 88px "PingFang SC",system-ui,sans-serif';
-  const sg = ctx.createLinearGradient(0, y - 68, 0, y + 12);
-  sg.addColorStop(0, '#ff9a5c'); sg.addColorStop(1, '#ff4d2e');
+  ctx.font = '900 92px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+  const sg = ctx.createLinearGradient(0, y - 74, 0, y + 12);
+  sg.addColorStop(0, '#FFB27A'); sg.addColorStop(0.6, '#FF7A4A'); sg.addColorStop(1, '#E8452C');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = sg;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 11;
+  ctx.strokeText(String(score), W / 2, y);
   ctx.fillText(String(score), W / 2, y);
-  y += 44;
+  ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#4A2B29';
+  ctx.textAlign = 'left';
+  // 大数字实际墨迹宽：用首尾字符墨迹框估算（对齐到数字右侧 +12 间距），避免与 '2' 叠字
+  { const nw = String(score).length; const numW = Math.max(60, nw * 54); ctx.fillText('分', W / 2 + numW * 0.5 + 16, y); }
+  ctx.textAlign = 'center';
 
-  const pct = Math.min(99, Math.max(1, Math.round((1 - Math.exp(-score / 38)) * 100)));
-  ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
-  ctx.fillStyle = '#6b5a4d';
-  ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击 · 历史最佳 ${UI.best} 分`, W / 2, y);
+  // 吐槽句（扎心/装逼动态评语）
+  ctx.textAlign = 'center';
   y += 40;
+  ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
+  const quip = quipForScore(score, { isNewRecord: UI.isNewRecord, missed: (UI.lastRun && UI.lastRun.missed) || 0 });
+  ctx.fillStyle = '#C83E1D';
+  ctx.fillText(quip, W / 2, y, cardW - 60);
 
-  // 不甘心重开钩子：离下一位全球对手只差几分！
-  const nextRival = GLOBAL_GHOSTS.find((g) => g.score > score);
-  if (nextRival) {
-    ctx.font = '800 21px "PingFang SC",system-ui,sans-serif';
-    ctx.fillStyle = '#D94B30';
-    ctx.fillText(`再多跳 ${nextRival.score - score} 分就能踩头超越【${nextRival.name}】！`, W / 2, y);
-  } else {
-    ctx.font = '800 21px "PingFang SC",system-ui,sans-serif';
-    ctx.fillStyle = '#009E8B';
-    ctx.fillText('★ 已制霸全部全球幽灵对手！欢迎晒分 ★', W / 2, y);
+  // 数据行
+  y += 32;
+  ctx.font = '700 20px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#6B5546';
+  ctx.fillText(`最高 ${maxCombo || 0} 连击 · 历史最佳 ${UI.best} 分 · 超越全球 ${Math.min(99, Math.max(1, Math.round((1 - Math.exp(-score / 38)) * 100)))}% 玩家`, W / 2, y, cardW - 44);
+
+  // ── 真实盲盒解锁进度条 ──
+  {
+    const goal = nextBlindGoal(Math.max(UI.best || 0, score));
+    const prevScore = (() => {
+      // 当前进度段起点：所有已解锁目标里最大分数
+      let prev = 0;
+      for (const b of BLIND_BOX_SKINS) if (store.isSkinUnlocked(b.id)) prev = Math.max(prev, b.score);
+      for (const c of CHARACTER_ROSTER) if ((c.unlockScore || 0) <= 75 && isUnlocked(c.id)) prev = Math.max(prev, c.unlockScore || 0);
+      if (score < prev) prev = 0;
+      return prev;
+    })();
+    const curBest = Math.max(UI.best || 0, score);
+    const target = goal ? goal.score : Math.max(curBest, 120);
+    const prog = goal ? Math.max(0, Math.min(1, (curBest - prevScore) / Math.max(1, target - prevScore))) : 1;
+    const bw = cardW - 88, bx0 = cx + 44, by0 = y + 8, bh = 44;
+    ctx.fillStyle = 'rgba(74,43,41,0.10)';
+    rr(ctx, bx0, by0, bw, bh, 23); ctx.fill();
+    if (prog > 0.02) {
+      const fillW = Math.max(46, bw * prog);
+      const pg = ctx.createLinearGradient(bx0, 0, bx0 + bw, 0);
+      pg.addColorStop(0, themeCol); pg.addColorStop(1, '#FFD166');
+      ctx.fillStyle = pg;
+      rr(ctx, bx0, by0, fillW, bh, 23); ctx.fill();
+    }
+    ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 3;
+    rr(ctx, bx0, by0, bw, bh, 23); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
+    const barText = goal
+      ? (goal.kind === 'skin'
+        ? `🎁 距开盲盒【${goal.name}】还差 ${Math.max(0, goal.score - curBest)} 分！`
+        : `🎁 距解锁【${goal.name}】还差 ${Math.max(0, goal.score - curBest)} 分！`)
+      : `★ 已解锁全部盲盒 · 冲刺【${tierForScore(Math.max(curBest, 0)).name}】`;
+    ctx.fillStyle = '#FFFDF5';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(74,43,41,0.85)'; ctx.lineWidth = 5;
+    ctx.strokeText(barText, cx + cardW / 2, by0 + bh / 2 + 1, bw - 26);
+    ctx.fillStyle = '#FFFDF5';
+    ctx.fillText(barText, cx + cardW / 2, by0 + bh / 2 + 1, bw - 26);
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'center';
+    y = by0 + bh;
   }
-  y += 38;
 
-  if (UI.newlyUnlocked && UI.newlyUnlocked.length) {
-    const ch = CHARACTER_ROSTER.find((c) => c.id === UI.newlyUnlocked[0]);
-    const pop = 0.88 + 0.12 * Math.min(1, (now - (UI.unlockAt || 0)) / 420);
-    const bw = 468, bh = 68, bx = (W - bw) / 2, by = y - 8;
+  // 新解锁提示横幅
+  if (UI.newlyUnlocked && UI.newlyUnlocked.length || (UI.newlyUnlockedSkins && UI.newlyUnlockedSkins.length)) {
+    const names = [];
+    for (const id of UI.newlyUnlocked || []) { const c = CHARACTER_ROSTER.find((x) => x.id === id); if (c) names.push(c.name); }
+    for (const id of UI.newlyUnlockedSkins || []) { if (ROPE_SKINS[id]) names.push(ROPE_SKINS[id].name); }
+    const pop = 0.9 + 0.1 * Math.min(1, (now - (UI.unlockAt || 0)) / 420);
+    const bw2 = 480, bh2 = 46, bx2 = (W - bw2) / 2, by2 = y + 12;
     ctx.save();
-    ctx.translate(W / 2, by + bh / 2); ctx.scale(pop, pop); ctx.translate(-W / 2, -(by + bh / 2));
+    ctx.translate(W / 2, by2 + bh2 / 2); ctx.scale(pop, pop); ctx.translate(-W / 2, -(by2 + bh2 / 2));
     ctx.fillStyle = 'rgba(255,214,102,0.96)';
-    rr(ctx, bx, by, bw, bh, 34); ctx.fill();
-    ctx.fillStyle = '#5a3a06';
-    ctx.font = '900 23px "PingFang SC",system-ui,sans-serif';
-    drawCenteredText(ctx, `★ 解锁新潮玩：${ch?.name || UI.newlyUnlocked[0]}！`, W / 2, by + bh / 2);
+    rr(ctx, bx2, by2, bw2, bh2, 23); ctx.fill();
+    ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 3;
+    rr(ctx, bx2, by2, bw2, bh2, 23); ctx.stroke();
+    ctx.fillStyle = '#5A3A06';
+    ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
+    drawCenteredText(ctx, `★ 本局开出：${names.join(' / ')}！`, W / 2, by2 + bh2 / 2, bw2 - 28);
     ctx.restore();
   }
 
@@ -937,7 +1515,7 @@ function drawGameOver(now) {
 
   // 底部按钮区：第一行通栏主按钮（522 宽），第二行双按钮（248 宽 ×2，中缝 26），上下行距 30
   const btnY = cy + cardH - 224;
-  drawBtn(cx + 44, btnY, 522, 84, '立 刻 再 战', true, 'restart');
+  drawBtn(cx + 44, btnY, 522, 84, hasBoxEquip ? '立即装备再战' : '立 刻 再 战', true, 'restart');
   const row2Y = btnY + 114;
   drawBtn(cx + 44, row2Y, 248, 82, '换 人 / 换 绳', false, 'switchChar');
 
@@ -1022,8 +1600,9 @@ function enterPoster() {
   // Feed 态：海报底部额外提供“去详情页评论区晒分”胶囊（唯一使用 dy.createInteractiveButton 的场景，离开立即销毁）
   // 视觉矩形保持精致尺寸（与上方 y=998..1058 话题条留 20px 间距）；画布兜底热区单独外扩
   const isFeed = isFeedPreview;
+  const capYp = Math.max(safeTop + 420, H - 386) + 16 + 70 + 44;   // 与 drawPoster 的 ty2+44 一致
   const capRect = isFeed
-    ? { x: W / 2 - 220, y: 1078, w: 440, h: 88 }
+    ? { x: W / 2 - 220, y: capYp, w: 440, h: 88 }
     : null;
   if (runtime && runtime.syncShareButton) {
     try {
@@ -1033,7 +1612,7 @@ function enterPoster() {
       });
     } catch (_) {}
   }
-  UI.hit.feedShareCta = isFeed ? { x: W / 2 - 245, y: 1058, w: 490, h: 128 } : null;
+  UI.hit.feedShareCta = isFeed ? { x: W / 2 - 245, y: capYp - 20, w: 490, h: 128 } : null;
   if (score >= 0) { /* 纯荣誉展示，无奖励绑定 */ }
 }
 
@@ -1047,13 +1626,15 @@ function exitPoster() {
 }
 
 function drawPoster(now) {
+  if (isFeedPreview) { drawFeedPoster(now); return; }
   const { score, maxCombo } = UI.lastRun || { score: 0, maxCombo: 0 };
   const hot = UI.isNewRecord || score >= 35;
-  const stage = (hot && engine.assets.images.bgStageFever) ? engine.assets.images.bgStageFever : engine.assets.images.bgStage;
+  const bgP = (hot && engine.assets.images.bgStageFever) ? engine.assets.images.bgStageFever : engine.assets.images.bgStage;
   const cx = W / 2;
+  const stg = stage();
 
-  // 背景舞台
-  if (stage) ctx.drawImage(stage, 0, 0, W, H);
+  // 背景舞台（cover 铺满 750xH）
+  if (bgP) engine.drawBgCover(ctx, bgP, W, H);
   else { ctx.fillStyle = '#ffb98a'; ctx.fillRect(0, 0, W, H); }
 
   // 顶部/底部柔和暗角（径向/线性渐变，先重置纯色再赋渐变）
@@ -1089,8 +1670,9 @@ function drawPoster(now) {
   ctx.fillText('节奏跳绳王', cx, titleY);
   ctx.restore();
 
-  // 荣誉段位印章（高 48，圆角 24，顶边 rankY；宽度按完整带星文本测）
-  const rank = posterRankInfo(score, (engine.getSnapshot ? engine.getSnapshot().skinKey : null));
+  // 荣誉段位印章（国民级趣味段位，高 48，圆角 24，顶边 rankY；宽度按完整带星文本测）
+  const tierP = tierForScore(score);
+  const rank = { name: tierP.name, color: tierP.color, bg: tierP.bg };
   const rankY = titleY + 18;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1150,22 +1732,20 @@ function drawPoster(now) {
   ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击 · 最佳 ${UI.best} 分`, cx, statsY);
   ctx.restore();
 
-  // 最近一位已超越的全球对手胶囊（高 44，中心 ty = statsY + 38；safeTop=147 时底边仅到 y≈539）
-  let beaten = null;
-  for (const g of GLOBAL_GHOSTS) { if (score >= g.score) beaten = g; }
-  if (beaten) {
+  // 吐槽评语胶囊（高 44，中心 ty = statsY + 38；同步印在全屏炫耀战报上）
+  {
+    const txt = quipForScore(score, { isNewRecord: UI.isNewRecord, missed: (UI.lastRun && UI.lastRun.missed) || 0 });
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
-    const txt = `已踩头超越【${beaten.name}】`;
-    const tw = ctx.measureText(txt).width + 60;
+    const tw = Math.min(W - 36, ctx.measureText(txt).width + 60);
     const ty = statsY + 38;
     ctx.fillStyle = 'rgba(10,16,32,0.72)';
     rr(ctx, cx - tw / 2, ty - 22, tw, 44, 22); ctx.fill();
-    ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#FFD166'; ctx.lineWidth = 2.5;
     rr(ctx, cx - tw / 2, ty - 22, tw, 44, 22); ctx.stroke();
-    ctx.fillStyle = '#B8FFF4';
-    drawCenteredText(ctx, txt, cx, ty);
+    ctx.fillStyle = '#FFF3C4';
+    drawCenteredText(ctx, txt, cx, ty, tw - 24);
     ctx.restore();
   }
 
@@ -1178,7 +1758,7 @@ function drawPoster(now) {
   const sp = engine.assets.sprites;
   const s = sp[`${heroId}_idle`];
   const scale = A.heroScale * 1.04;   // 角色立绘顶边约 y=662，与上方「已踩头超越」胶囊留 120px+ 净空
-  const heroY = 948;
+  const heroY = Math.max(safeTop + 420, H - 386);   // 16:9: 948；相对 H 底部对齐
   engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
   if (s && s.img) {
     const fw = 384, fh = 384;
@@ -1193,7 +1773,7 @@ function drawPoster(now) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '800 23px "PingFang SC",system-ui,sans-serif';
   const cw2 = ctx.measureText(capText).width + 56;
-  const capY = 964;   // 名牌高 46，底边 987（与下方话题条留 19px）
+  const capY = heroY + 16;   // 16:9: 964；名牌高 46，底边 987
   ctx.fillStyle = 'rgba(12,18,34,0.82)';
   rr(ctx, cx - cw2 / 2, capY - 23, cw2, 46, 23); ctx.fill();
   ctx.strokeStyle = 'rgba(0,245,212,0.85)'; ctx.lineWidth = 2.5;
@@ -1208,7 +1788,7 @@ function drawPoster(now) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
   const tw2 = ctx.measureText(topicText).width + 72;
-  const ty2 = 1034;   // 话题条高 56（1006..1062）：上距名牌 19px、下距 y=1078 按钮 16px
+  const ty2 = capY + 70;   // 16:9: 1034；话题条高 56（上距名牌 19px）
   const hg = ctx.createLinearGradient(cx - tw2 / 2, 0, cx + tw2 / 2, 0);
   hg.addColorStop(0, '#00F5D4'); hg.addColorStop(0.5, '#38BDF8'); hg.addColorStop(1, '#C77DFF');
   ctx.fillStyle = '#000000';
@@ -1220,21 +1800,19 @@ function drawPoster(now) {
   drawCenteredText(ctx, topicText, cx, ty2);
   ctx.restore();
 
-  // 底部轻量提示
+  // 底部轻量提示（轻触返回战报）
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const tw3 = 1 + 0.04 * Math.sin(now * 0.005);
   ctx.globalAlpha = 0.85;
   ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#D8E8FF';
-  // 轻触提示下移 34px（y=1248）为分享 toast（y=1176）让位，避免重叠
-  drawCenteredText(ctx, '轻触屏幕返回战报', cx, 1248);
+  drawCenteredText(ctx, '轻触屏幕返回战报', cx, H - 86);
   ctx.restore();
 
   // 主工程 H5：海报底部“分享 / 保存高清战报图”（小站构建 runtime 存在，不显示）
   if (!runtime) {
     // 视觉矩形保持精致尺寸（与上方话题条留 20px 间距）；点击热区单独外扩
-    const sb = { x: cx - 230, y: 1078, w: 460, h: 88 };
+    const sb = { x: cx - 230, y: ty2 + 44, w: 460, h: 88 };
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
@@ -1249,7 +1827,7 @@ function drawPoster(now) {
     ctx.fillStyle = '#FFFDF5';
     drawCenteredText(ctx, '分享 / 保存高清战报图', cx, sb.y + sb.h / 2);
     ctx.restore();
-    UI.hit.posterShare = { x: cx - 260, y: 1058, w: 520, h: 128 };
+    UI.hit.posterShare = { x: cx - 260, y: sb.y - 20, w: 520, h: 128 };
     if (UI.posterToast) {
       const age = (now - UI.posterToast.at) / 1000;
       if (age < 2.6) {
@@ -1260,9 +1838,9 @@ function drawPoster(now) {
         const tw4 = ctx.measureText(UI.posterToast.text).width + 56;
         // toast 放在按钮下方空白处（y=1176），不遮挡上方话题条
         ctx.fillStyle = 'rgba(10,16,32,0.86)';
-        rr(ctx, cx - tw4 / 2, 1168, tw4, 38, 19); ctx.fill();
+        rr(ctx, cx - tw4 / 2, sb.y + 100, tw4, 38, 19); ctx.fill();
         ctx.fillStyle = '#B8FFF4';
-        drawCenteredText(ctx, UI.posterToast.text, cx, 1187);
+        drawCenteredText(ctx, UI.posterToast.text, cx, sb.y + 119);
         ctx.restore();
       }
     }
@@ -1270,10 +1848,126 @@ function drawPoster(now) {
     UI.hit.posterShare = null;
   }
 
-  // Feed 态：海报底部“去详情页评论区晒分”按钮区域（Canvas 绘制 + 原生交互按钮覆盖）
-  // 绘制用精致视觉矩形（440x88），命中用外扩热区 UI.hit.feedShareCta（490x128 兜底）
-  if (isFeedPreview && UI.hit.feedShareCta) {
-    const vr = { x: W / 2 - 220, y: 1078, w: 440, h: 88 };
+}
+
+/** Feed 态海报：顶部信息 + 底部「去详情页评论区晒分」CTA（由原生交互按钮 + 画布兜底热区共同承接） */
+function drawFeedPoster(now) {
+  const { score, maxCombo } = UI.lastRun || { score: 0, maxCombo: 0 };
+  const cx = W / 2;
+  const stg = stage();
+  const bgP = engine.assets.images.bgStageFever || engine.assets.images.bgStage;
+  if (bgP) engine.drawBgCover(ctx, bgP, W, H); else { ctx.fillStyle = '#ffb98a'; ctx.fillRect(0, 0, W, H); }
+  ctx.save();
+  ctx.fillStyle = '#000000';
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 360);
+  topGrad.addColorStop(0, 'rgba(8,10,22,0.72)'); topGrad.addColorStop(1, 'rgba(8,10,22,0)');
+  ctx.fillStyle = topGrad; ctx.fillRect(0, 0, W, 360);
+  ctx.fillStyle = '#000000';
+  const botGrad = ctx.createLinearGradient(0, H - 460, 0, H);
+  botGrad.addColorStop(0, 'rgba(8,10,22,0)'); botGrad.addColorStop(1, 'rgba(8,10,22,0.86)');
+  ctx.fillStyle = botGrad; ctx.fillRect(0, H - 460, W, 460);
+  ctx.restore();
+
+  const top0 = Math.max(56, safeTop + 14);
+  const titleY = top0 + 62;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.font = '900 78px "PingFang SC","Hiragino Sans GB","Yuanti SC",system-ui,sans-serif';
+  ctx.fillStyle = '#2A1418';
+  for (let i = 10; i >= 4; i--) ctx.fillText('节奏跳绳王', cx, titleY + i);
+  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 20;
+  ctx.strokeText('节奏跳绳王', cx, titleY);
+  const tg = ctx.createLinearGradient(0, titleY - 68, 0, titleY + 10);
+  tg.addColorStop(0, '#FFFDF4'); tg.addColorStop(0.55, '#FFF0B8'); tg.addColorStop(1, '#FFD166');
+  ctx.fillStyle = tg;
+  ctx.fillText('节奏跳绳王', cx, titleY);
+  ctx.restore();
+
+  // 段位 + 吐槽
+  const tier = tierForScore(score);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+  const rankLabel = '★ ' + tier.name + ' ★';
+  const rw = ctx.measureText(rankLabel).width + 56;
+  const rankY = titleY + 18;
+  ctx.fillStyle = tier.bg; rr(ctx, cx - rw / 2, rankY, rw, 48, 24); ctx.fill();
+  ctx.strokeStyle = tier.color; ctx.lineWidth = 3; rr(ctx, cx - rw / 2, rankY, rw, 48, 24); ctx.stroke();
+  ctx.fillStyle = tier.color; drawCenteredText(ctx, rankLabel, cx, rankY + 24);
+  ctx.restore();
+
+  const scoreBase = rankY + 48 + 110;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '900 136px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 22;
+  ctx.strokeText(String(score), cx, scoreBase);
+  const fg = ctx.createLinearGradient(0, scoreBase - 118, 0, scoreBase + 10);
+  fg.addColorStop(0, '#FFFDF4'); fg.addColorStop(0.45, '#FFE27A'); fg.addColorStop(1, '#FF9F1C');
+  ctx.fillStyle = fg;
+  ctx.fillText(String(score), cx, scoreBase);
+  ctx.restore();
+
+  const statsY = scoreBase + 40;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#EAFBFF';
+  ctx.fillText(`最高 ${maxCombo || 0} 连击 · 最佳 ${UI.best} 分`, cx, statsY);
+  ctx.restore();
+
+  // 吐槽句
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 24px "PingFang SC",system-ui,sans-serif';
+  const quip = quipForScore(score, { isNewRecord: UI.isNewRecord });
+  const qw = ctx.measureText(quip).width + 56;
+  const qy = statsY + 44;
+  ctx.fillStyle = 'rgba(10,16,32,0.72)';
+  rr(ctx, cx - qw / 2, qy - 22, qw, 44, 22); ctx.fill();
+  ctx.strokeStyle = '#FFD166'; ctx.lineWidth = 2.5;
+  rr(ctx, cx - qw / 2, qy - 22, qw, 44, 22); ctx.stroke();
+  ctx.fillStyle = '#FFF3C4';
+  drawCenteredText(ctx, quip, cx, qy);
+  ctx.restore();
+
+  // 角色
+  const A = GAME_CONFIG.anchors;
+  const st = engine.getSnapshot ? engine.getSnapshot() : {};
+  const heroId = st.heroId || (CHARACTER_ROSTER[UI.charIdx % CHARACTER_ROSTER.length] || {}).id || 'girl';
+  const sp = engine.assets.sprites;
+  const spr = sp[`${heroId}_idle`];
+  const scale = A.heroScale * 1.04;
+  const heroY = Math.max(safeTop + 420, H - 386);
+  engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
+  if (spr && spr.img) {
+    const fw = 384, fh = 384;
+    const frameIdx = Math.floor(now / 1000 * (spr.fps || 12)) % (spr.frames || 8);
+    ctx.drawImage(spr.img, frameIdx * fw, 0, fw, fh, A.heroX - fw * scale * 0.5, heroY - fh * scale * 0.984, fw * scale, fh * scale);
+  }
+
+  // 底部话题条
+  const topicText = `抖音搜 ${HASHTAG} · 敢来破我的纪录吗？`;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+  const tw2 = ctx.measureText(topicText).width + 72;
+  const ty2 = H - 300;
+  const hg = ctx.createLinearGradient(cx - tw2 / 2, 0, cx + tw2 / 2, 0);
+  hg.addColorStop(0, '#00F5D4'); hg.addColorStop(0.5, '#38BDF8'); hg.addColorStop(1, '#C77DFF');
+  ctx.fillStyle = hg;
+  rr(ctx, cx - tw2 / 2, ty2 - 28, tw2, 56, 28); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 2.5;
+  rr(ctx, cx - tw2 / 2, ty2 - 28, tw2, 56, 28); ctx.stroke();
+  ctx.fillStyle = '#08202a';
+  drawCenteredText(ctx, topicText, cx, ty2);
+  ctx.restore();
+
+  // 底部主 CTA：去详情页评论区晒分（视觉矩形 440x88 + 外扩热区）
+  if (UI.hit.feedShareCta) {
+    const vr = { x: W / 2 - 220, y: ty2 + 44, w: 440, h: 88 };
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
@@ -1292,6 +1986,7 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
 
   if (UI.scene === 'showcase') {
+    if (engine.attractMode) { engine.step(now); engine.render(); drawAttractOverlay(now); }
     drawShowcase(now);
   } else if (UI.scene === 'poster') {
     drawPoster(now);
@@ -1299,7 +1994,16 @@ function frame(now) {
     // 结算态：只渲染场景 + 结算卡，不再画局内 HUD（避免白卡顶边露出半截局内大分数/小喇叭叠影）
     engine.step(now);
     engine.render();
-    drawGameOver(now);
+    if (UI.box) {
+      const age = now - UI.box.at;
+      if (age < BOX_BOX_MS) { drawBlindBox(now); }
+      else {
+        // 开箱完：切到下一件或结束（保留结算卡，底部主按钮变「立即装备再战」）
+        UI.box = null;
+        engine.spawnConfetti(20);
+      }
+    }
+    if (!UI.box) drawGameOver(now);   // 盲盒特写期间不叠画结算卡
   } else {
     engine.step(now);
     engine.render();
@@ -1311,7 +2015,22 @@ function frame(now) {
 // ───────────────────────── 交互 ─────────────────────────
 function startNewRun() {
   try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
+  // 盲盒开出新武器/新潮玩 → 「立即装备再战」：自动切到刚开出的装备秒开下一局
+  if (UI.boxEquip) {
+    const eq = UI.boxEquip;
+    UI.boxEquip = null;
+    if (eq.kind === 'skin' && store.isSkinUnlocked(eq.id)) {
+      const idx = unlockedSkinKeys().indexOf(eq.id);
+      if (idx >= 0) UI.skinIdx = idx;
+      store.setRopeSkin(eq.id);
+      engine.setSkin(eq.id);
+    } else if (eq.kind === 'char' && store.isUnlocked(eq.id)) {
+      const ci = CHARACTER_ROSTER.findIndex((c) => c.id === eq.id);
+      if (ci >= 0) { UI.charIdx = ci; store.setSelectedChar(eq.id); }
+    }
+  }
   const ch = currentChar();
+  UI.boxEquip = null;
   if (!isFeedPreview && !isUnlocked(ch.id)) {
     // 停在未解锁角色上点「满 X 分解锁」：左右轻晃 + 明确提示，不再静默无反应（避免误以为按钮失灵）
     UI.shakeAt = performance.now();
@@ -1324,6 +2043,8 @@ function startNewRun() {
   engine.setHero(targetId);
   engine.setSkin(currentSkinKey());
 
+  // Feed 诱饵点击接管：立刻清零 attract 演示态，无缝切入正式 120 BPM 开局
+  if (engine.attractMode) engine.setAttractMode(false);
   audio.unlock();
   audio.stopBgm();          // 先复位（上一局可能停在 fever 模式），再起 groove 主循环
   audio.startBgm();
@@ -1359,7 +2080,17 @@ function nextChar(dir) {
 }
 
 function cycleSkin() {
-  UI.skinIdx = (UI.skinIdx + 1) % SKIN_KEYS.length;
+  const list = unlockedSkinKeys();
+  if (list.length <= 1) {
+    // 只有经典竞技绳：提示盲盒解锁进度，而不是静默无反应
+    const goal = nextBlindGoal(UI.best || 0);
+    const tip = goal ? `再拿 ${Math.max(0, goal.score - (UI.best || 0))} 分盲盒开【${goal.name}】！` : '已解锁全部武器！';
+    UI.toast = { text: '🎁 ' + tip, at: performance.now() };
+    store.vibrateShort();
+    return;
+  }
+  const cur = list.indexOf(currentSkinKey());
+  UI.skinIdx = (cur + 1) % list.length;
   const sKey = currentSkinKey();
   engine.setSkin(sKey);
   store.setRopeSkin(sKey);
@@ -1370,13 +2101,27 @@ function cycleSkin() {
   }, 0);
 }
 
+/** Feed 推荐流静默诱饵：isFeedPreview && scene==='showcase' 时引擎以 60 BPM 自动挥绳轮播武器（严格静音） */
+function syncAttractMode() {
+  const want = Boolean(isFeedPreview && UI.scene === 'showcase' && !engine.running);
+  if (want) {
+    // 轮播用已解锁的整活武器：优先大葱→拉面→光剑中已解锁者；全锁时退回当前皮肤
+    const showcasePool = ['scallion', 'ramen', 'laser'].filter((id) => store.isSkinUnlocked(id));
+    const first = showcasePool[0] || currentSkinKey();
+    engine.setAttractMode(true, { heroId: (hasCharSprite('girl') ? 'girl' : (engine.heroId || 'girl')), skinKey: first });
+    UI.hit.left = null; UI.hit.right = null; UI.hit.skin = null;
+    UI.hit.play = { x: 0, y: 0, w: W, h: H };
+  } else if (engine.attractMode) {
+    engine.setAttractMode(false);
+  }
+}
+
 function toLogical(ev) {
   const r = canvas.getBoundingClientRect();
-  // TouchEvent：本次新按下的触点优先取 changedTouches[0]（多指/握持时 touches[0] 可能是手掌常驻触点），
-  // 并兼容 clientX/screenX/pageX/x 四种坐标字段
-  const t = (ev.changedTouches && ev.changedTouches[0]) || (ev.touches && ev.touches[0]) || ev;
-  const cx = t.clientX ?? t.screenX ?? t.pageX ?? t.x ?? 0;
-  const cy = t.clientY ?? t.screenY ?? t.pageY ?? t.y ?? 0;
+  // 触摸点：changedTouches[0] 优先（多指/握持时 touches[0] 可能是常驻触点），字段兼容 clientX/pageX/screenX/x
+  const t = (ev && ev.changedTouches && ev.changedTouches[0]) || (ev && ev.touches && ev.touches[0]) || ev;
+  const cx = t.clientX ?? t.pageX ?? t.screenX ?? t.x ?? 0;
+  const cy = t.clientY ?? t.pageY ?? t.screenY ?? t.y ?? 0;
   const rw = r && r.width > 0 ? r.width : (window.innerWidth || 390);
   const rh = r && r.height > 0 ? r.height : (window.innerHeight || 844);
   return { x: ((cx - (r ? r.left : 0)) / rw) * W, y: ((cy - (r ? r.top : 0)) / rh) * H };
@@ -1414,6 +2159,11 @@ function handleTapPoint(p) {
   };
 
   if (UI.scene === 'showcase') {
+    // Feed 静默诱饵态：点屏幕任意处 → 立刻清零接管，播放 120 BPM 正式开局（唯一音频解锁出口）
+    if (isFeedPreview || engine.attractMode) {
+      if (guardMenuTap('play')) { engine.setAttractMode(false); startNewRun(); }
+      return;
+    }
     // 用户在选人橱窗的首次真实触摸：允许音频发声（Feed 预览态未点击前保持静音）
     audio.unlock();
     if (hit(UI.hit.left)) { if (guardMenuTap('left')) nextChar(-1); return; }
@@ -1436,6 +2186,8 @@ function handleTapPoint(p) {
         try { runtime && runtime.enterDetail && runtime.enterDetail(); } catch (_) {}
       }
       UI.scene = 'showcase';
+      UI.boxEquip = null;
+      syncAttractMode();
       return;
     }
     return;
@@ -1530,30 +2282,30 @@ async function h5SharePoster() {
   }
 }
 
-// 输入源统一：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
-// H5 网页版（!runtime）：画布上直接绑定鼠标 / 触屏事件 → handleTapPoint(toLogical(ev))。
+// ── 主工程 H5 本地输入：无 runtime 时用浏览器 pointer/touch/mouse 事件走同一个 handleTapPoint(p) ──
 if (!runtime) {
-  let h5LastEvtAt = 0, h5LastX = 0, h5LastY = 0;
-  const h5Dedup = (ev) => {
+  let _h5LastDownAt = 0, _h5LastX = -1, _h5LastY = -1;
+  const h5Down = (ev) => {
+    if (ev && ev.cancelable) ev.preventDefault();
     const p = toLogical(ev);
-    if (!p || !isFinite(p.x) || !isFinite(p.y)) return null;
     const now = performance.now();
-    if (now - h5LastEvtAt < 45 && Math.hypot(p.x - h5LastX, p.y - h5LastY) < 24) return null;
-    h5LastEvtAt = now; h5LastX = p.x; h5LastY = p.y;
-    return p;
+    if (now - _h5LastDownAt < 45 && Math.hypot(p.x - _h5LastX, p.y - _h5LastY) < 24) return;
+    _h5LastDownAt = now; _h5LastX = p.x; _h5LastY = p.y;
+    handleTapPoint(p);
   };
-  if (typeof window !== 'undefined' && typeof window.PointerEvent === 'function') {
-    canvas.addEventListener('pointerdown', (ev) => { ev.preventDefault(); const p = h5Dedup(ev); if (p) handleTapPoint(p); }, { passive: false });
-    canvas.addEventListener('pointerup', (ev) => { const p = toLogical(ev); if (p) handlePointerUp(p); }, { passive: false });
-    canvas.addEventListener('touchstart', (ev) => { ev.preventDefault(); }, { passive: false });
-  } else {
-    canvas.addEventListener('touchstart', (ev) => { ev.preventDefault(); const p = h5Dedup(ev); if (p) handleTapPoint(p); }, { passive: false });
-    canvas.addEventListener('touchend', (ev) => { const p = toLogical(ev); if (p) handlePointerUp(p); }, { passive: true });
-    canvas.addEventListener('mousedown', (ev) => { ev.preventDefault(); const p = h5Dedup(ev); if (p) handleTapPoint(p); }, { passive: false });
-    canvas.addEventListener('mouseup', (ev) => { const p = toLogical(ev); if (p) handlePointerUp(p); }, { passive: true });
-  }
+  const h5Up = (ev) => {
+    const p = toLogical(ev);
+    try { handlePointerUp(p); } catch (_) {}
+  };
+  try {
+    window.addEventListener('pointerdown', h5Down, { passive: false });
+    window.addEventListener('pointerup', h5Up);
+    window.addEventListener('touchstart', h5Down, { passive: false });
+    window.addEventListener('touchend', h5Up, { passive: false });
+    window.addEventListener('mousedown', h5Down);
+    window.addEventListener('mouseup', h5Up);
+  } catch (_) {}
 }
-
 // 键盘 Space/ArrowUp 仅保留供本地浏览器调试。
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'ArrowUp') {
@@ -1574,6 +2326,10 @@ window.addEventListener('keydown', (e) => {
     engine.setSkin(currentSkinKey());
   }).catch(() => {});
 
+  syncLogicalHeight(0, 0, runtime);
+  // H5 无 runtime 的窗口尺寸变化兜底
+  try { window.addEventListener('resize', () => { if (!runtime || !runtime.isDy) syncLogicalHeight(window.innerWidth, window.innerHeight, null); }); } catch (_) {}
+  if (runtime.scene === 'feed' && !isDetailHost) isFeedPreview = true;
   // 云端存档晚到：刷新 UI 最佳分（不打断当前局）
   store.onLateArchive = () => {
     UI.best = Math.max(UI.best, store.bestScore);
@@ -1614,5 +2370,7 @@ window.addEventListener('keydown', (e) => {
   setTimeout(() => { try { audio.initPool && audio.initPool(); } catch (_) {} }, 60);
   setTimeout(() => { try { engine.loadTier1(engine.heroId || bootHeroId); } catch (_) {} }, 120);
 
+  // Feed 预览：首屏进入 60 BPM 静默挥绳诱饵（严格静音，点击后接管正式开局）
+  if (isFeedPreview) syncAttractMode();
   if (params.get('autostart') === '1') startNewRun();
 })();

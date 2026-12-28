@@ -5,12 +5,37 @@
  */
 
 const STORAGE_KEY = 'rr_archive_v1';
+const SKIN_NAMES = { classic: '经典竞技绳', scallion: '山东大葱', ramen: '兰州拉面', cable: '120W 闪充线', laser: '赛博光剑' };
+const CHAR_NAMES = { girl: '元气少女·小汐', boy: '滑板少年·阿燃', panda: '国潮少女·桃桃', duck: '酷盖潮鸭·嘎嘎' };
 const DEFAULT_ARCHIVE = {
   bestScore: 0,
   selectedCharId: 'girl',
   unlockedIds: ['girl', 'boy'],
   ropeSkin: 'classic',
+  unlockedSkins: ['classic'],   // 盲盒武器/皮肤解锁进度（持久化；老存档按 bestScore / unlockedIds 自动补齐）
 };
+
+/** 盲盒解锁表：武器与角色穿插（每 10~15 分必有一次开箱惊喜）
+ *  classic 0 / scallion 山东大葱 10 / ramen 兰州拉面 25 / panda 国潮少女·桃桃(角色) 35 / cable 120W 闪充线 45 / laser 赛博光剑 65 / duck 酷盖街舞·潮鸭(角色) 75 */
+export const SKIN_UNLOCKS = [
+  { id: 'classic',  score: 0 },
+  { id: 'scallion', score: 10 },
+  { id: 'ramen',    score: 25 },
+  { id: 'cable',    score: 45 },
+  { id: 'laser',    score: 65 },
+];
+export const CHAR_UNLOCKS = [
+  { id: 'panda', score: 35 },
+  { id: 'duck',  score: 75 },
+];
+
+function skinsForBestScore(bestScore) {
+  const out = ['classic'];
+  for (const s of SKIN_UNLOCKS) {
+    if (bestScore >= s.score && !out.includes(s.id)) out.push(s.id);
+  }
+  return out;
+}
 
 function hasDy() {
   return typeof window !== 'undefined' && typeof window.dy !== 'undefined' && window.dy;
@@ -41,9 +66,10 @@ export class DouBridgeStore {
     if (!data || typeof data !== 'object') return false;
     const cloud = this._merge(data);
     if (late) {
-      // 晚到：bestScore 取最大、unlockedIds 取并集，避免弱网下云端旧档覆盖本地新进度
+      // 晚到：bestScore 取最大、unlockedIds / unlockedSkins 取并集，避免弱网下云端旧档覆盖本地新进度
       this.archive.bestScore = Math.max(this.archive.bestScore || 0, cloud.bestScore || 0);
       this.archive.unlockedIds = Array.from(new Set([...(this.archive.unlockedIds || []), ...(cloud.unlockedIds || [])]));
+      this.archive.unlockedSkins = Array.from(new Set([...(this.archive.unlockedSkins || ['classic']), ...(cloud.unlockedSkins || ['classic']), ...skinsForBestScore(this.archive.bestScore)]));
       if (cloud.selectedCharId && this.archive.selectedCharId === DEFAULT_ARCHIVE.selectedCharId) this.archive.selectedCharId = cloud.selectedCharId;
       if (cloud.ropeSkin && this.archive.ropeSkin === DEFAULT_ARCHIVE.ropeSkin) this.archive.ropeSkin = cloud.ropeSkin;
       this._persistLocal();
@@ -104,10 +130,18 @@ export class DouBridgeStore {
 
   _merge(data = {}) {
     const merged = { ...DEFAULT_ARCHIVE, ...(data || {}) };
+    merged.bestScore = Number(merged.bestScore) || 0;
     merged.unlockedIds = Array.isArray(merged.unlockedIds) && merged.unlockedIds.length
       ? Array.from(new Set([...DEFAULT_ARCHIVE.unlockedIds, ...merged.unlockedIds]))
       : [...DEFAULT_ARCHIVE.unlockedIds];
-    merged.bestScore = Number(merged.bestScore) || 0;
+    // 兼容老存档：无 unlockedSkins 时按 bestScore 自动补齐，并回溯已解锁角色对应皮肤
+    const savedSkins = Array.isArray(merged.unlockedSkins) ? merged.unlockedSkins : [];
+    merged.unlockedSkins = Array.from(new Set(['classic', ...savedSkins]));
+    for (const s of SKIN_UNLOCKS) if (merged.bestScore >= s.score && !merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
+    // 已解锁角色对应分数以下的皮肤也一并补齐（如云端解锁了 panda 但 bestScore 偏低的老档）
+    if (merged.unlockedIds.includes('panda')) for (const s of SKIN_UNLOCKS) if (s.score <= 35 && !merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
+    if (merged.unlockedIds.includes('duck')) for (const s of SKIN_UNLOCKS) if (!merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
+    if (!merged.unlockedSkins.includes(merged.ropeSkin)) merged.ropeSkin = 'classic';
     return merged;
   }
 
@@ -124,8 +158,29 @@ export class DouBridgeStore {
   get selectedCharId() { return this.archive.selectedCharId; }
   get unlockedIds() { return this.archive.unlockedIds; }
   get ropeSkin() { return this.archive.ropeSkin; }
+  get unlockedSkins() { return this.archive.unlockedSkins || ['classic']; }
 
   isUnlocked(id) { return this.archive.unlockedIds.includes(id); }
+  isSkinUnlocked(id) { return (this.archive.unlockedSkins || ['classic']).includes(id); }
+
+  /** 记录盲盒开箱结果（结算卡关闭/立即装备后调用，避免重复触发） */
+  markBoxOpened(ids = []) {
+    if (!Array.isArray(this.archive.openedBoxes)) this.archive.openedBoxes = [];
+    let changed = false;
+    for (const id of ids) { if (id && !this.archive.openedBoxes.includes(id)) { this.archive.openedBoxes.push(id); changed = true; } }
+    if (changed) this.save();
+    return changed;
+  }
+  hasOpenedBox(id) { return !id || (Array.isArray(this.archive.openedBoxes) ? this.archive.openedBoxes : []).includes(id); }
+
+  /** 下一个盲盒目标（武器优先按分数、角色穿插）：返回 { kind:'skin'|'char', id, name, score, need } 或 null */
+  nextUnlockGoal(score = this.archive.bestScore) {
+    const cands = [];
+    for (const s of SKIN_UNLOCKS) if (s.score > 0 && !this.isSkinUnlocked(s.id)) cands.push({ kind: 'skin', id: s.id, name: (SKIN_NAMES[s.id] || s.id), score: s.score });
+    for (const c of CHAR_UNLOCKS) if (!this.isUnlocked(c.id)) cands.push({ kind: 'char', id: c.id, name: (CHAR_NAMES[c.id] || c.id), score: c.score });
+    cands.sort((a, b) => a.score - b.score);
+    return cands[0] || null;
+  }
 
   setSelectedChar(id) {
     this.archive.selectedCharId = id;
@@ -139,6 +194,7 @@ export class DouBridgeStore {
 
   submitScore(score, roster = []) {
     const newlyUnlocked = [];
+    const newlyUnlockedSkins = [];
     const isNewRecord = score > this.archive.bestScore;
     if (isNewRecord) this.archive.bestScore = score;
     for (const ch of roster) {
@@ -147,8 +203,16 @@ export class DouBridgeStore {
         newlyUnlocked.push(ch.id);
       }
     }
+    // 盲盒武器解锁：分数达标即开箱（单局任意时刻达标也可在局内实时开，但留到结算前统一开箱）
+    const skins = this.archive.unlockedSkins || (this.archive.unlockedSkins = ['classic']);
+    for (const s of SKIN_UNLOCKS) {
+      if (score >= s.score && !skins.includes(s.id)) {
+        skins.push(s.id);
+        if (s.score > 0) newlyUnlockedSkins.push(s.id);
+      }
+    }
     this.save();
-    return { best: this.archive.bestScore, newlyUnlocked, isNewRecord };
+    return { best: this.archive.bestScore, newlyUnlocked, newlyUnlockedSkins, isNewRecord };
   }
 
   vibrateShort() {

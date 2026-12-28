@@ -167,6 +167,18 @@ export class BeatAudioManager {
     }
   }
 
+
+  /** 120 BPM 锁拍：暴露当前 BGM 播放进度（秒）。小站 InnerAudioContext 与浏览器 <audio> 均读 currentTime；
+   *  暂停/静音/未就绪时返回 null（PLL 心跳仅在播放中推进） */
+  getBgmCurrentTime() {
+    try {
+      const a = this.bgmMode === 'fever' ? this.bgmFever : this.bgmGroove;
+      if (!a || !this.bgmPlaying || this.muted) return null;
+      const t = Number(a.currentTime);
+      return Number.isFinite(t) && t >= 0 ? t : null;
+    } catch (_) { return null; }
+  }
+
   /** 设置 BGM 播放速率（静态 MP3 不支持变速；保留接口兼容 main.js 调用） */
   setBgmRate() {}
 
