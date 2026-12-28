@@ -985,7 +985,7 @@ export class RhythmRopeEngine {
     if (this.paceClears === 4 && !this.mainBeatAnnounced) {
       this.mainBeatAnnounced = true;
       this.speedupGrace = 1;
-      this.spawnFloatingScore('♪ 进入主节拍 · 120 BPM！', '#00F5D4', 1.16);
+      this.spawnFloatingScore(`♪ 进入主节拍 · ${BGM_BPM} BPM！`, '#00F5D4', 1.16);
       this.callbacks.onMainBeat?.();
     }
     // 金绳双摇（paceClears >= 12）：起跳后 +250ms（恰好反拍）进入滞空补点窗口

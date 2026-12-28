@@ -199,7 +199,7 @@ const UI = {
 const engine = new RhythmRopeEngine(canvas, {
   getBgmTime: () => audio.getBgmCurrentTime(),
   onSpeedupPreview: () => {
-    UI.toast = { text: `♪ 进入主节拍 · ${BGM_BPM} BPM！`, at: performance.now(), tone: 'preview' };
+    UI.toast = { text: `♪ 准备提速 · 下 1 跳进入 ${BGM_BPM} BPM`, at: performance.now(), tone: 'preview' };
   },
   onMainBeat: () => {
     UI.toast = { text: `♪ 进入主节拍 · ${BGM_BPM} BPM！`, at: performance.now(), tone: 'gold' };
@@ -724,27 +724,33 @@ function drawShowcaseHero(ch, unlocked, t) {
     // 锁定最稳站姿单帧（IDLE_POSE_FRAME），60fps 脚底锚点呼吸 + 轻盈微摇；切人时叠加轻滑弹入
     const frameIdx = IDLE_POSE_FRAME[ch.id] || 0;
     // 剪影与立绘走同一套呼吸缩放；切人轻滑弹入时脚底锚点整体平移到 x + slideX
-    const srcImg = unlocked ? s.img : (() => {
-      // 未解锁剪影：优先使用预烘焙的整条剪影（0.5x 条带）；未就绪时用离屏单帧缓存兜底
+    // 未解锁剪影：命中预烘焙整条 strip（多帧条带，按 frames 裁单帧）；未就绪走单帧离屏画布 sc（仅 1 帧，绝不能按 8 帧裁）
+    let srcImg, srcFrames, srcFrameIdx;
+    if (unlocked) {
+      srcImg = s.img; srcFrames = s.frames || 8; srcFrameIdx = frameIdx;
+    } else {
       const strip = engine.assets.getBakedSilhouette ? engine.assets.getBakedSilhouette(`${ch.id}_idle`) : null;
-      if (strip) return strip;
-      const cache = drawShowcaseHero._silCache || (drawShowcaseHero._silCache = new Map());
-      const key = `${ch.id}_${frameIdx}`;
-      let sc = cache.get(key);
-      if (!sc) {
-        sc = document.createElement('canvas');
-        sc.width = fw; sc.height = fh;
-        const sx = sc.getContext('2d');
-        sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
-        sx.globalCompositeOperation = 'source-atop';
-        sx.fillStyle = 'rgba(30,34,48,0.78)';
-        sx.fillRect(0, 0, fw, fh);
-        sx.globalCompositeOperation = 'source-over';
-        cache.set(key, sc);
+      if (strip) {
+        srcImg = strip; srcFrames = s.frames || 8; srcFrameIdx = frameIdx;
+      } else {
+        const cache = drawShowcaseHero._silCache || (drawShowcaseHero._silCache = new Map());
+        const key = `${ch.id}_${frameIdx}`;
+        let sc = cache.get(key);
+        if (!sc) {
+          sc = document.createElement('canvas');
+          sc.width = fw; sc.height = fh;
+          const sx = sc.getContext('2d');
+          sx.drawImage(s.img, frameIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+          sx.globalCompositeOperation = 'source-atop';
+          sx.fillStyle = 'rgba(30,34,48,0.78)';
+          sx.fillRect(0, 0, fw, fh);
+          sx.globalCompositeOperation = 'source-over';
+          cache.set(key, sc);
+        }
+        srcImg = sc; srcFrames = 1; srcFrameIdx = 0;
       }
-      return sc;
-    })();
-    drawHeroIdle(ctx, srcImg, t, x + slideX, y, scale, { frames: s.frames || 8, fw, fh, frameIdx });
+    }
+    drawHeroIdle(ctx, srcImg, t, x + slideX, y, scale, { frames: srcFrames, fw, fh, frameIdx: srcFrameIdx });
   } else {
     drawThemeSilhouette(ctx, x, y + 40, 1.0, ch.theme, !unlocked);
   }
@@ -846,7 +852,7 @@ function drawAttractCta(now) {
 
 // ───────────────────────── 局内高爽感纯 Canvas HUD ─────────────────────────
 function drawAudioToggle(now) {
-  // 主工程 H5：保留左上角自绘静音开关（抖音小站容器内由 runtime.isDy 隐藏，这里 runtime 恒为 null）🚧
+  // 主工程 H5：保留左上角自绘静音开关（抖音小站容器内由 runtime.isDy 隐藏，这里 runtime 恒为 null）
   if (runtime) { UI.hit.audioToggle = null; return; }
   // 左上角安全区极简半透明圆形音量开关（避开顶栏胶囊与抖音右上角宿主按钮；热区 88x88）
   // 圆心内移至 x=68 脱离 iOS 左侧 0~20pt 侧滑返回手势延迟区；半径放大到 32（iPhone 视觉 44pt 下限）
@@ -2494,12 +2500,17 @@ if (!runtime) {
     try { handlePointerUp(p); } catch (_) {}
   };
   try {
-    window.addEventListener('pointerdown', h5Down, { passive: false });
-    window.addEventListener('pointerup', h5Up);
-    window.addEventListener('touchstart', h5Down, { passive: false });
-    window.addEventListener('touchend', h5Up, { passive: false });
-    window.addEventListener('mousedown', h5Down);
-    window.addEventListener('mouseup', h5Up);
+    if (typeof window.PointerEvent !== 'undefined') {
+      // 现代浏览器/WebView：Pointer Events 覆盖鼠标+触摸+触控笔，单一绑定时避免 pointer 与 touch/mouse 双触发
+      window.addEventListener('pointerdown', h5Down, { passive: false });
+      window.addEventListener('pointerup', h5Up);
+    } else {
+      // 老内核回退：touch + mouse 分别绑定
+      window.addEventListener('touchstart', h5Down, { passive: false });
+      window.addEventListener('touchend', h5Up, { passive: false });
+      window.addEventListener('mousedown', h5Down);
+      window.addEventListener('mouseup', h5Up);
+    }
   } catch (_) {}
 }
 window.addEventListener('keydown', (e) => {
