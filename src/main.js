@@ -26,7 +26,8 @@ const isFeedPreview = params.get('feed') === '1' || (typeof window !== 'undefine
 
 const SKIN_KEYS = Object.keys(ROPE_SKINS);
 
-let safeTop = 0;
+// 真机 safeTop（抖音顶部作者栏/关闭胶囊占位，iPhone 约 147px）；测试/调试可用 window.__RR_SAFE_TOP__ 注入
+let safeTop = (typeof window !== 'undefined' && typeof window.__RR_SAFE_TOP__ === 'number') ? window.__RR_SAFE_TOP__ : 0;
 
 const GLOBAL_GHOSTS = [
   { name: '东京·Kenji',   score: 5,   rankPct: '前 75%' },
@@ -165,31 +166,36 @@ function pressScale(id) {
 }
 
 // ───────────────────────── 真实墨迹几何中心排版（按钮/胶囊文字不再偏移） ─────────────────────────
+// 注意：抖音原生 2D（Skia）的 measureText 忽略 textAlign='center'，返回 actualBoundingBoxLeft≈0 /
+// actualBoundingBoxRight≈width —— 绝不能用 Left/Right 偏移 X（否则整段文字被向左推半个字宽飞出按钮）。
+// 水平一律 textAlign='center' + x = cx；仅垂直用 ascent/descent 并做 0.26~0.42fs 安全钳制。
 function drawCenteredText(c, text, cx, cy, maxWidth) {
   const prevAlign = c.textAlign, prevBaseline = c.textBaseline;
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
   const m = c.measureText(text);
   const fs = Number((/(\d+(?:\.\d+)?)px/.exec(c.font) || [])[1]) || 26;
-  let y;
-  if (Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent) &&
-      (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) > 4) {
-    c.textBaseline = 'alphabetic';
-    y = cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-  } else {
-    c.textBaseline = 'alphabetic';
-    y = cy + fs * 0.345;
+  let dy = fs * 0.35;
+  if (Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent)) {
+    const rawDy = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    if (rawDy >= fs * 0.26 && rawDy <= fs * 0.42) dy = rawDy;
   }
-  c.textAlign = 'center';
-  let x;
-  if (Number.isFinite(m.actualBoundingBoxLeft) && Number.isFinite(m.actualBoundingBoxRight) &&
-      (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) > 2) {
-    x = cx + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
-  } else {
-    x = cx;
-  }
-  if (maxWidth) c.fillText(text, x, y, maxWidth); else c.fillText(text, x, y);
-  return { x, y };
+  const x = cx;
+  if (maxWidth) c.fillText(text, x, cy + dy, maxWidth); else c.fillText(text, x, cy + dy);
+  c.textAlign = prevAlign;
+  c.textBaseline = prevBaseline;
+}
+
+// ───────────────────────── 圆度补偿（19.5:9 全面屏拉伸把圆画成竖椭圆） ─────────────────────────
+// 画布逻辑 750x1334，但设备 393x852（比例 0.461 vs 0.562）→ 逻辑圆在真机上被纵向拉长 1.22 倍。
+// 绘制圆盘时围绕圆心叠加 ctx.scale(1, circleYScale()) 反向补偿，保证圆在屏幕上仍是正圆。
+function circleYScale() {
+  let dw = 0, dh = 0;
+  try {
+    if (typeof runtime !== 'undefined' && runtime && runtime.deviceW) { dw = runtime.deviceW; dh = runtime.deviceH; }
+  } catch (_) {}
+  if (!dw) { dw = (typeof window !== 'undefined' && window.innerWidth) || 390; dh = (typeof window !== 'undefined' && window.innerHeight) || 844; }
+  return Math.max(0.76, Math.min(1.05, (dw / W) / (dh / H)));
 }
 
 // ───────────────────────── Canvas 矢量绘图辅助 ─────────────────────────
@@ -304,6 +310,9 @@ function drawShowcase(now) {
         ctx.scale(prArrow, prArrow);
         ctx.translate(-cx, -arrowY);
       }
+      // 圆度补偿：19.5:9 全面屏下箭头圆盘被纵向拉长 → 围绕圆心做 y 向反向缩放
+      const cysArrow = circleYScale();
+      ctx.translate(cx, arrowY); ctx.scale(1, cysArrow); ctx.translate(-cx, -arrowY);
       // 软阴影用「多层下移椭圆渐变」代替 shadowBlur（移动端 2D 更快）
       ctx.fillStyle = 'rgba(255,250,240,0.94)';   // 先以不透明/浅色填充重置原生 2D 继承的半透明状态
       const sg = ctx.createRadialGradient(cx, arrowY + 6, R * 0.3, cx, arrowY + 6, R * 1.25);
@@ -424,20 +433,10 @@ function drawShowcase(now) {
       rr(ctx, bx2 + 2, by2 + 2, btnW - 4, btnH - 4, (btnH - 4) / 2); ctx.stroke();
       ctx.fillStyle = 'rgba(150,50,20,0.45)';
       ctx.font = '900 42px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
-      // 先量一次真实墨迹位置，阴影与正面共用同一 (x, y)，阴影只下移 2.5px（避免重复排版造成字距错位）
-      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      const _m = ctx.measureText('开 跳');
-      const _fs = Number((/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [])[1]) || 26;
-      let _y0 = 0, _x0 = 0;
-      if (Number.isFinite(_m.actualBoundingBoxAscent) && Number.isFinite(_m.actualBoundingBoxDescent) && (_m.actualBoundingBoxAscent + _m.actualBoundingBoxDescent) > 4) {
-        _y0 = (_m.actualBoundingBoxAscent - _m.actualBoundingBoxDescent) / 2;
-      } else { _y0 = _fs * 0.345; }
-      if (Number.isFinite(_m.actualBoundingBoxLeft) && Number.isFinite(_m.actualBoundingBoxRight) && (_m.actualBoundingBoxLeft + _m.actualBoundingBoxRight) > 2) {
-        _x0 = (_m.actualBoundingBoxLeft - _m.actualBoundingBoxRight) / 2;
-      }
-      ctx.fillText('开 跳', _x0, _y0 + 2.5);
+      // 阴影与正面统一走 drawCenteredText（水平恒为 cx=0，绝不做 actualBoundingBoxLeft 偏移）
+      drawCenteredText(ctx, '开 跳', 0, 2.5);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText('开 跳', _x0, _y0);
+      drawCenteredText(ctx, '开 跳', 0, 0);
     } else {
       ctx.fillStyle = '#A99F96'; rr(ctx, bx2, by2 + 8, btnW, btnH, btnH / 2); ctx.fill();
       ctx.fillStyle = '#CFC6BD'; rr(ctx, bx2, by2, btnW, btnH, btnH / 2); ctx.fill();
@@ -529,6 +528,9 @@ function drawAudioToggle(now) {
     ctx.scale(prAudio, prAudio);
     ctx.translate(-bx, -by);
   }
+  // 圆度补偿：19.5:9 全面屏下逻辑圆会被纵向拉成竖椭圆 → 围绕圆心做 y 向反向缩放
+  const cysA = circleYScale();
+  ctx.translate(bx, by); ctx.scale(1, cysA); ctx.translate(-bx, -by);
   ctx.fillStyle = 'rgba(20, 14, 30, 0.42)';
   ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.62)'; ctx.lineWidth = 2;
@@ -695,14 +697,15 @@ function drawHUD(now) {
   ctx.restore();
 
   // ── 3) 天空视觉中心：超大号 Q 弹分数 + 随连击升温的 COMBO 徽章
-  const scoreY = 232 + safeTop * 0.6;
+  // 真机 safeTop≈147：分数下移但有上限（不压主角），连击在 scoreY+42、横幅在 scoreY+94
+  const scoreY = Math.min(310, 240 + safeTop * 0.42);
   const popT = Math.max(0, Math.min(1, (now - UI.scorePopAt) / 280));
   const popScale = 1 + 0.30 * Math.pow(1 - popT, 2);
   ctx.save();
   ctx.translate(cx, scoreY);
   ctx.scale(popScale, popScale);
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.font = '900 100px "PingFang SC","Hiragino Sans GB","Arial Rounded MT Bold",system-ui,sans-serif';
+  ctx.font = '900 88px "PingFang SC","Hiragino Sans GB","Arial Rounded MT Bold",system-ui,sans-serif';
   ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(92,43,41,0.55)';
   ctx.fillText(String(st.score ?? 0), 0, 10);
@@ -726,7 +729,7 @@ function drawHUD(now) {
       ? `⚡ ${combo} SUPER COMBO`
       : `${combo} COMBO`;
     ctx.save();
-    ctx.translate(cx, scoreY + 46);
+    ctx.translate(cx, scoreY + 42);
     ctx.scale(cScale, cScale);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 25px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
@@ -752,7 +755,7 @@ function drawHUD(now) {
       : `⚡ 自动暴走中 · 连击狂欢 +${tapCount} ⚡`;
     const tapPop = tapCount > 0 ? 1 + 0.05 * Math.sin(Math.min(1, tapCount / 12) * Math.PI) : 1;
     const bPulse = 1 + 0.028 * Math.sin(now * 0.02);
-    const by = scoreY + 118;
+    const by = scoreY + 94;
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(bPulse * tapPop, bPulse * tapPop);
@@ -779,7 +782,7 @@ function drawHUD(now) {
       ? '⚡ 金绳双摇：起跳滞空再点 1 下 (+3)'
       : '✦ 紫绳鬼步：头顶慢拍，稳住再跳 (+5)';
     const bPulse = 1 + 0.03 * Math.sin(now * 0.02);
-    const by = scoreY + 104;
+    const by = scoreY + 94;
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(bPulse, bPulse);
@@ -839,7 +842,10 @@ function drawGameOver(now) {
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 
-  const cardW = 610, cardH = 704, cx = (W - cardW) / 2, cy = (H - cardH) / 2;
+  // 动态紧凑卡高（消灭中部大片留白）：未解锁横幅存在时 668，否则 564；
+  // 顶边至少留 safeTop+24，避免真机 safeTop≈147 时卡片撞抖音顶部作者栏
+  const hasUnlock = Boolean(UI.newlyUnlocked && UI.newlyUnlocked.length);
+  const cardW = 610, cardH = hasUnlock ? 668 : 564, cx = (W - cardW) / 2, cy = Math.max(safeTop + 24, (H - cardH) / 2);
   ctx.save();
   // 卡片投影：底部错位半透明块（避免 shadowBlur）
   ctx.fillStyle = 'rgba(0,0,0,0.30)';
@@ -928,10 +934,10 @@ function drawGameOver(now) {
     ctx.restore();
   };
 
-  // 底部按钮区：第一行通栏主按钮（522 宽），第二行双按钮（248 宽 ×2，中缝 26），上下行距 28
-  const btnY = cy + cardH - 232;
+  // 底部按钮区：第一行通栏主按钮（522 宽），第二行双按钮（248 宽 ×2，中缝 26），上下行距 30
+  const btnY = cy + cardH - 224;
   drawBtn(cx + 44, btnY, 522, 84, '立 刻 再 战', true, 'restart');
-  const row2Y = btnY + 118;
+  const row2Y = btnY + 114;
   drawBtn(cx + 44, row2Y, 248, 82, '换 人 / 换 绳', false, 'switchChar');
 
   // 第二行右：晒 高 分 战 报（抖音潮酷深色底 + 青→粉渐变描边；纯荣誉展示，不绑定任何奖励）
@@ -1061,36 +1067,39 @@ function drawPoster(now) {
   ctx.fillStyle = botGrad; ctx.fillRect(0, H - 460, W, 460);
   ctx.restore();
 
+  // 真机 safeTop 适配：抖音顶部作者栏与关闭胶囊会占 0..~147px，整体下移让大标题不撞顶栏
+  const pOff = Math.max(0, Math.min(84, safeTop - 52));
   // 立体标题
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.font = '900 86px "PingFang SC","Hiragino Sans GB","Yuanti SC",system-ui,sans-serif';
   ctx.fillStyle = '#2A1418';
-  for (let i = 10; i >= 4; i--) ctx.fillText('节奏跳绳王', cx, 196 + i);
+  for (let i = 10; i >= 4; i--) ctx.fillText('节奏跳绳王', cx, 196 + pOff + i);
   ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 22;
-  ctx.strokeText('节奏跳绳王', cx, 196);
+  ctx.strokeText('节奏跳绳王', cx, 196 + pOff);
   ctx.lineWidth = 13;
-  ctx.strokeText('节奏跳绳王', cx, 196);
-  const tg = ctx.createLinearGradient(0, 120, 0, 208);
+  ctx.strokeText('节奏跳绳王', cx, 196 + pOff);
+  const tg = ctx.createLinearGradient(0, 120 + pOff, 0, 208 + pOff);
   tg.addColorStop(0, '#FFFDF4'); tg.addColorStop(0.55, '#FFF0B8'); tg.addColorStop(1, '#FFD166');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = tg;
-  ctx.fillText('节奏跳绳王', cx, 196);
+  ctx.fillText('节奏跳绳王', cx, 196 + pOff);
   ctx.restore();
 
-  // 荣誉段位印章
+  // 荣誉段位印章（宽度按完整带星文本测量，避免 ★ 溢出胶囊）
   const rank = posterRankInfo(score, (engine.getSnapshot ? engine.getSnapshot().skinKey : null));
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
-  const rw = ctx.measureText(rank.name).width + 76;
+  const rankLabel = '★ ' + rank.name + ' ★';
+  const rw = ctx.measureText(rankLabel).width + 56;
   ctx.fillStyle = rank.bg;
-  rr(ctx, cx - rw / 2, 222, rw, 52, 26); ctx.fill();
+  rr(ctx, cx - rw / 2, 222 + pOff, rw, 52, 26); ctx.fill();
   ctx.strokeStyle = rank.color; ctx.lineWidth = 3;
-  rr(ctx, cx - rw / 2, 222, rw, 52, 26); ctx.stroke();
+  rr(ctx, cx - rw / 2, 222 + pOff, rw, 52, 26); ctx.stroke();
   ctx.fillStyle = rank.color;
-  drawCenteredText(ctx, '★ ' + rank.name + ' ★', cx, 222 + 26);
+  drawCenteredText(ctx, rankLabel, cx, 222 + pOff + 26);
   ctx.restore();
 
   // 核心战绩：超大流金分数
@@ -1099,15 +1108,15 @@ function drawPoster(now) {
   ctx.font = '900 158px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 24;
-  ctx.strokeText(String(score), cx, 408);
-  const fg = ctx.createLinearGradient(0, 270, 0, 420);
+  ctx.strokeText(String(score), cx, 408 + pOff);
+  const fg = ctx.createLinearGradient(0, 270 + pOff, 0, 420 + pOff);
   fg.addColorStop(0, '#FFFDF4'); fg.addColorStop(0.45, '#FFE27A'); fg.addColorStop(1, '#FF9F1C');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = fg;
-  ctx.fillText(String(score), cx, 408);
+  ctx.fillText(String(score), cx, 408 + pOff);
   ctx.font = '900 30px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#FFE4B5';
-  ctx.fillText('分', cx + ctx.measureText(String(score)).width * 0.5 + 30, 408);
+  ctx.fillText('分', cx + ctx.measureText(String(score)).width * 0.5 + 30, 408 + pOff);
   ctx.restore();
 
   // 新纪录标签
@@ -1115,7 +1124,7 @@ function drawPoster(now) {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const pulse = 1 + 0.05 * Math.sin(now * 0.008);
-    ctx.translate(cx, 468);
+    ctx.translate(cx, 468 + pOff);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = '#FF4D6D';
     rr(ctx, -96, -22, 192, 44, 22); ctx.fill();
@@ -1133,10 +1142,10 @@ function drawPoster(now) {
   ctx.textAlign = 'center';
   ctx.font = '800 25px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#EAFBFF';
-  ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击`, cx, UI.isNewRecord ? 516 : 474);
+  ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击`, cx, (UI.isNewRecord ? 516 : 474) + pOff);
   ctx.fillStyle = 'rgba(234,251,255,0.82)';
   ctx.font = '700 21px "PingFang SC",system-ui,sans-serif';
-  ctx.fillText(`历史最佳 ${UI.best} 分`, cx, UI.isNewRecord ? 548 : 506);
+  ctx.fillText(`历史最佳 ${UI.best} 分`, cx, (UI.isNewRecord ? 548 : 506) + pOff);
   ctx.restore();
 
   // 最近一位已超越的全球对手（放在数据行下方、角色头顶之上，避免被角色遮挡）
@@ -1148,7 +1157,7 @@ function drawPoster(now) {
     ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
     const txt = `已踩头超越【${beaten.name}】`;
     const tw = ctx.measureText(txt).width + 60;
-    const ty = UI.isNewRecord ? 600 : 558;
+    const ty = (UI.isNewRecord ? 600 : 558) + pOff;
     ctx.fillStyle = 'rgba(10,16,32,0.72)';
     rr(ctx, cx - tw / 2, ty - 23, tw, 46, 23); ctx.fill();
     ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 2.5;
@@ -1167,7 +1176,7 @@ function drawPoster(now) {
   const sp = engine.assets.sprites;
   const s = sp[`${heroId}_idle`];
   const scale = A.heroScale * 1.13;
-  const heroY = A.groundY + 78;
+  const heroY = A.groundY + 86;   // 角色下移 8px，避免与上方胶囊相撞（段位/分数线整体下移后）
   engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
   if (s && s.img) {
     const fw = 384, fh = 384;
@@ -1284,11 +1293,15 @@ function frame(now) {
     drawShowcase(now);
   } else if (UI.scene === 'poster') {
     drawPoster(now);
+  } else if (UI.scene === 'gameover') {
+    // 结算态：只渲染场景 + 结算卡，不再画局内 HUD（避免白卡顶边露出半截局内大分数/小喇叭叠影）
+    engine.step(now);
+    engine.render();
+    drawGameOver(now);
   } else {
     engine.step(now);
     engine.render();
     drawHUD(now);
-    if (UI.scene === 'gameover') drawGameOver(now);
   }
   requestAnimationFrame(frame);
 }
@@ -1517,7 +1530,6 @@ async function h5SharePoster() {
 
 // 输入源统一：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
 // H5 网页版（!runtime）：画布上直接绑定鼠标 / 触屏事件 → handleTapPoint(toLogical(ev))。
-// 同一次点击可能先后触发 pointerdown + mousedown / touchstart + pointerdown，按「45ms 内且同坐标」去重。
 if (!runtime) {
   let h5LastEvtAt = 0, h5LastX = 0, h5LastY = 0;
   const h5Dedup = (ev) => {
@@ -1529,35 +1541,14 @@ if (!runtime) {
     return p;
   };
   if (typeof window !== 'undefined' && typeof window.PointerEvent === 'function') {
-    canvas.addEventListener('pointerdown', (ev) => {
-      ev.preventDefault();
-      const p = h5Dedup(ev);
-      if (p) handleTapPoint(p);
-    }, { passive: false });
-    canvas.addEventListener('pointerup', (ev) => {
-      const p = toLogical(ev);
-      if (p) handlePointerUp(p);
-    }, { passive: false });
+    canvas.addEventListener('pointerdown', (ev) => { ev.preventDefault(); const p = h5Dedup(ev); if (p) handleTapPoint(p); }, { passive: false });
+    canvas.addEventListener('pointerup', (ev) => { const p = toLogical(ev); if (p) handlePointerUp(p); }, { passive: false });
     canvas.addEventListener('touchstart', (ev) => { ev.preventDefault(); }, { passive: false });
   } else {
-    canvas.addEventListener('touchstart', (ev) => {
-      ev.preventDefault();
-      const p = h5Dedup(ev);
-      if (p) handleTapPoint(p);
-    }, { passive: false });
-    canvas.addEventListener('touchend', (ev) => {
-      const p = toLogical(ev);
-      if (p) handlePointerUp(p);
-    }, { passive: true });
-    canvas.addEventListener('mousedown', (ev) => {
-      ev.preventDefault();
-      const p = h5Dedup(ev);
-      if (p) handleTapPoint(p);
-    }, { passive: false });
-    canvas.addEventListener('mouseup', (ev) => {
-      const p = toLogical(ev);
-      if (p) handlePointerUp(p);
-    }, { passive: true });
+    canvas.addEventListener('touchstart', (ev) => { ev.preventDefault(); const p = h5Dedup(ev); if (p) handleTapPoint(p); }, { passive: false });
+    canvas.addEventListener('touchend', (ev) => { const p = toLogical(ev); if (p) handlePointerUp(p); }, { passive: true });
+    canvas.addEventListener('mousedown', (ev) => { ev.preventDefault(); const p = h5Dedup(ev); if (p) handleTapPoint(p); }, { passive: false });
+    canvas.addEventListener('mouseup', (ev) => { const p = toLogical(ev); if (p) handlePointerUp(p); }, { passive: true });
   }
 }
 

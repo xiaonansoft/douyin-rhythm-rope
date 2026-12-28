@@ -1906,6 +1906,7 @@ export class RhythmRopeEngine {
       const y = H * 0.62;
       ctx.save();
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
       ctx.font = '900 34px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
       const txt = '准备起跳！';
       const w = ctx.measureText(txt).width + 76;
@@ -1916,7 +1917,8 @@ export class RhythmRopeEngine {
       ctx.strokeStyle = 'rgba(255,220,150,0.95)'; ctx.lineWidth = 4;
       rrRound(ctx, cx - w / 2, y - 34, w, 68, 34); ctx.stroke();
       ctx.fillStyle = '#FFF3C4';
-      ctx.fillText(txt, cx, y + 12);
+      // 水平居中恒为 cx，垂直按 34px 字号的 0.35 基准偏移（不用 actualBoundingBoxLeft 偏移 X）
+      ctx.fillText(txt, cx, y + 34 * 0.35);
       ctx.restore();
     }
     if (this.tutorialSlowActive) {
@@ -1924,10 +1926,13 @@ export class RhythmRopeEngine {
       const y = gy + (Number.isFinite(this.heroYOffset) ? this.heroYOffset : 0) + 78;
       ctx.save();
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
       ctx.font = '900 32px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
       const txt = '点击屏幕起跳！';
       const tw = ctx.measureText(txt).width;
-      const w = tw + 116;
+      // 左侧圆点(直径28) + 间距(14) + 文字 作为整体居中组：起点 g0，圆点在 g0+14，文字中心在 g0+42+tw/2
+      const g0 = -(28 + 14 + tw) / 2;
+      const w = tw + 28 + 14 + 44;   // 左右各留 22px 内边距
       const pulse = 1 + 0.03 * Math.sin(performance.now() * 0.012);
       ctx.translate(Number.isFinite(base.heroX) ? base.heroX : W / 2, y);
       ctx.scale(pulse, pulse);
@@ -1935,8 +1940,8 @@ export class RhythmRopeEngine {
       rrRound(ctx, -w / 2, -32, w, 64, 32); ctx.fill();
       ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 5;
       rrRound(ctx, -w / 2, -32, w, 64, 32); ctx.stroke();
-      // 手指图标（纯矢量，无 Emoji 依赖）
-      const fx = -w / 2 + 40;
+      // 手指图标（纯矢量，无 Emoji 依赖）：圆心在整体组起点 g0+14
+      const fx = g0 + 14;
       ctx.fillStyle = '#FFFDF5';
       ctx.beginPath(); ctx.arc(fx, 0, 14, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 3;
@@ -1945,7 +1950,7 @@ export class RhythmRopeEngine {
       ctx.moveTo(fx - 22, 0); ctx.lineTo(fx - 13, 0); ctx.moveTo(fx + 13, 0); ctx.lineTo(fx + 22, 0);
       ctx.stroke();
       ctx.fillStyle = '#FFFDF5';
-      ctx.fillText(txt, 16, 11);
+      ctx.fillText(txt, g0 + 42 + tw / 2, 32 * 0.35);
       ctx.restore();
     }
   }

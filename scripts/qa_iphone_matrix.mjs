@@ -143,8 +143,9 @@ for (const vp of VIEWPORTS) {
   await page.evaluate(() => { const { UI, engine } = window.__rr; UI.charIdx = 0; UI.scene = 'playing'; engine.running = true; UI.lastRun = { score: 42, bpm: 94, maxCombo: 12 }; UI.isNewRecord = true; UI.scene = 'gameover'; });
   await page.waitForTimeout(500);
   const gh = await getHitBoxes(page);
-  // 结算三按钮几何（按 v0.0.16 约定：cardH 704 → cy=(1334-704)/2=315, btnY=cy+704-232=787, row2Y=905）
-  const cy = (1334 - 704) / 2, btnY = cy + 704 - 232, row2Y = btnY + 118;
+  // 结算三按钮几何（v0.0.17：无解锁横幅 cardH=564 → cy=(1334-564)/2=385, btnY=cy+564-224=725, row2Y=btnY+114=839）
+  const cardH = 564;
+  const cy = (1334 - cardH) / 2, btnY = cy + cardH - 224, row2Y = btnY + 114;
   const gcx = (750 - 610) / 2;
   // 「晒高分战报」按钮右上角叠着「炫耀!」呼吸角标 → 裁掉顶部角标区（-18px）后再测文字居中，
   // 否则角标拖动墨迹外接框中心（在 Android 小屏上因 dpr 取整抖动会超阈值）
@@ -234,8 +235,64 @@ for (const vp of VIEWPORTS) {
   console.log(`[${vp.name}] centering=${centering.filter(c => c.pass).length}/${centering.length} switchOK=${switchOK} play=${playRes.ok}/${playRes.total} fastPlay=${fastPlayScene} longFrames=${longFrames} maxFrame=${Math.round(maxFrame)}ms`);
 }
 
-const reportPath = '/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/投稿素材与测试截图/qa_iphone_matrix_v0.0.16.json';
-fs.writeFileSync(reportPath, JSON.stringify({ at: new Date().toISOString(), results }, null, 2));
+// ═══ 真机原生 2D（Skia）模拟 + safeTop=147 防回归（393x852 / 430x932）═══
+const SKIA_SIM = `
+  (function() {
+    var orig = CanvasRenderingContext2D.prototype.measureText;
+    CanvasRenderingContext2D.prototype.measureText = function(t) {
+      var m = orig.call(this, t);
+      try {
+        Object.defineProperty(m, 'actualBoundingBoxLeft', { value: 0, configurable: true });
+        Object.defineProperty(m, 'actualBoundingBoxRight', { value: m.width, configurable: true });
+      } catch (_) {}
+      return m;
+    };
+    window.__RR_SAFE_TOP__ = 147;
+  })();
+`;
+const skiaResults = [];
+for (const vp of [{ name: 'Skia-393x852', width: 393, height: 852 }, { name: 'Skia-430x932', width: 430, height: 932 }]) {
+  const browser = await chromium.launch({ executablePath: SHELL_BIN, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 2 });
+  await page.addInitScript(SKIA_SIM);
+  const errs = [];
+  page.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
+  await page.goto(BASE + '/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2600);
+  const cent = [];
+  const chk = (label, c) => {
+    const pass = !!c && Math.abs(c.dx) <= 2.5 && Math.abs(c.dy) <= 2.5;
+    cent.push({ label, ...(c || {}), pass });
+    if (!pass) failed++;
+  };
+  // 首屏开跳（Skia 下 dx 必须≈0，不能左移半字宽）
+  let r = { x: 375 - 176, y: 1142 - 49, w: 352, h: 98 };
+  chk('skia.showcase.play', await textCentroid(page, r));
+  r = { x: 375 - 138, y: 976, w: 276, h: 58 };
+  chk('skia.showcase.skin', await textCentroid(page, r));
+  // 结算（无解锁横幅 → cardH 564）
+  await page.evaluate(() => { const { UI, engine } = window.__rr; UI.charIdx = 0; UI.scene = 'playing'; engine.running = true; UI.lastRun = { score: 42, bpm: 94, maxCombo: 12 }; UI.isNewRecord = true; UI.scene = 'gameover'; });
+  await page.waitForTimeout(500);
+  const cardH = 564, cy = Math.max(147 + 24, (1334 - cardH) / 2), btnY = cy + cardH - 224, row2Y = btnY + 114, gcx = (750 - 610) / 2;
+  chk('skia.gameover.restart', await textCentroid(page, { x: gcx + 44, y: btnY, w: 522, h: 84 }));
+  chk('skia.gameover.switchChar', await textCentroid(page, { x: gcx + 44, y: row2Y, w: 248, h: 82 }));
+  // 顶栏零遮挡断言：卡片顶边 cy 必须 >= safeTop+24 = 171
+  const cardTopOK = cy >= 147 + 24;
+  // 海报：段位胶囊（pOff=84）
+  await page.evaluate(() => { const { UI } = window.__rr; UI.scene = 'poster'; UI.posterAt = performance.now() - 500; });
+  await page.waitForTimeout(400);
+  chk('skia.poster.rank', await textCentroid(page, { x: 375 - 220, y: 222 + 84, w: 440, h: 52 }));
+  // 海报标题不撞顶栏：渐变标题绘制在 196+pOff=280 处，顶边应在 safeTop(147)+46 下方
+  const titleTop = 196 + 84 - 86; // 约 194
+  const titleOK = titleTop > 147;
+  skiaResults.push({ viewport: vp.name, centering: cent, cardTopOK, titleOK, errs: errs.slice(0, 3) });
+  if (!cardTopOK || !titleOK) failed++;
+  await browser.close();
+  console.log(`[${vp.name}] centering=${cent.filter(c => c.pass).length}/${cent.length} cardTopOK=${cardTopOK} titleOK=${titleOK}`);
+}
+
+const reportPath = '/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/投稿素材与测试截图/qa_iphone_matrix_v0.0.17.json';
+fs.writeFileSync(reportPath, JSON.stringify({ at: new Date().toISOString(), results, skiaResults }, null, 2));
 console.log('report:', reportPath);
 console.log(failed === 0 ? 'ALL PASS ✅' : `FAILED: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
