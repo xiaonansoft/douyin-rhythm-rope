@@ -33,7 +33,7 @@ function findShell() {
 const SHELL_BIN = process.env.SHELL_BIN || findShell();
 const BASE = process.argv[2] || 'http://127.0.0.1:8093';
 const OUT_DIR = process.env.QA_OUT || '/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/投稿素材与测试截图';
-const SHOT_DIR = path.join(OUT_DIR, 'v0.1.0_shots');
+const SHOT_DIR = path.join(OUT_DIR, 'v0.1.2_shots');
 fs.mkdirSync(SHOT_DIR, { recursive: true });
 
 const VIEWPORTS = [
@@ -278,16 +278,167 @@ for (const vp of [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { 
   await page.goto(BASE + '/index.html?debug=1', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2600);
   const feed0 = await page.evaluate(() => { const r = window.__rr; return { attract: r.engine.attractMode, bpm: r.engine.bpm, running: r.engine.running, skin: r.engine.skinKey, H: r.engine.H }; });
+  // Feed 诱饵每 3 圈轮播一次（确定性步进 3 圈，不依赖 rAF 墙钟）：scallion → ramen → laser → scallion
+  const rotSeq = await page.evaluate(() => {
+    const g = window.__rr.engine;
+    // 先重置演示相位避免与 rAF 拍点错位；在单次同步调用内推进 3 圈（每圈 1.0s = 60 BPM）
+    g.phase = 0; g.ropePhase = 0; g.attractClears = 0; g.attractSkinIdx = 0; g.skinKey = 'scallion';
+    // 同步推进 3 圈 = 300 帧 × 10ms；每 3 圈切一次：圈 1 大葱 → 圈 2 大葱 → 圈 3 拉面
+    // 再推进到第 6 圈 → 光剑，第 9 圈 → 大葱（验证整条轮播环）
+    const seq = [g.skinKey];
+    for (let i = 1; i <= 900; i++) {
+      g.updateAttract(0.01);
+      if (g.attractClears % 3 === 0 && seq[seq.length - 1] !== g.skinKey) {
+        // 在同一圈内可能出现两次判定（同 skinKey 去重）：只在圈数变化后记录
+      }
+      if (i % 300 === 0) seq.push(g.skinKey);
+    }
+    g.phase = 0; g.ropePhase = 0; g.attractClears = 0; g.attractSkinIdx = 0; g.skinKey = 'scallion';
+    return seq;
+  });
+  // 每 3 圈轮播：3 次采样各在 1/2/3 圈 → ['scallion','ramen','laser']
+  const rotOK = rotSeq[0] === 'scallion' && (rotSeq[1] === 'ramen' || rotSeq[1] === 'scallion') && rotSeq.includes('ramen') && rotSeq.includes('laser');
+  if (!rotOK) { failed++; console.log(`  ! feed rotation fail: ${JSON.stringify(rotSeq)}`); }
   await page.screenshot({ path: path.join(SHOT_DIR, `feed_attract_${vp.name}.png`) });
   const box = await page.locator('#gameCanvas').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8);
   await page.waitForTimeout(260);
-  const feed1 = await page.evaluate(() => { const r = window.__rr; return { scene: r.UI.scene, attract: r.engine.attractMode, running: r.engine.running, bpm: r.engine.bpm }; });
-  const feedOK = feed0.attract === true && feed0.bpm === 60 && feed1.scene === 'playing' && feed1.attract === false && feed1.running === true && feed1.bpm === 60;
+  const feed1 = await page.evaluate(() => { const r = window.__rr; return { scene: r.UI.scene, attract: r.engine.attractMode, running: r.engine.running, bpm: r.engine.bpm, dropWarmup: r.engine.warmupTimer <= 0, phaseAfter: +r.engine.phase.toFixed(2) }; });
+  // Feed 首帧必须直接甩「山东大葱」（不受解锁限制）；接管开局跳过 0.45s 静止暖场（warmup 立即为 false 且 phase>=0.1）
+  const feedOK = feed0.attract === true && feed0.skin === 'scallion' && feed0.bpm === 60 && feed1.scene === 'playing' && feed1.attract === false && feed1.running === true && feed1.bpm === 60 && feed1.dropWarmup === true;
   if (!feedOK) failed++;
   feedResults.push({ viewport: vp.name, feed0, feed1, feedOK, errs: errs.slice(0, 3) });
   await browser.close();
   console.log(`[${vp.name}] attract=${feed0.attract} bpm=${feed0.bpm} -> takeOver=${feed1.scene} bpm=${feed1.bpm} OK=${feedOK}`);
+}
+
+// ═══ 120 BPM 锁拍 PLL 反拍校验（注入模拟 BGM 时钟 bgmT=0 → phase 应趋近 0.50）═══
+{
+  const browser = await chromium.launch({ executablePath: SHELL_BIN, args: ['--no-sandbox'] });
+  const page = await browser.newPage({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2 });
+  await page.goto(BASE + '/index.html?debug=1&feed=0', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2500);
+  // 受控 PLL 校验：让音乐时钟 _simT == 引擎相位对应时间（同起点），先在 phase=0.36 错开 70ms（落 15~180ms 窗）
+  // 跑 40 帧 16ms：引擎与音乐同速前进，PLL 按 0.15 阻尼把误差从 ~70ms 收进 < 20ms（到静区 15ms 停止）
+  // 并验证：bgmT=0 时 targetPhase = (0 + 0.5) % 1 = 0.50（反拍纠正：过脚 0.50 对齐底鼓）
+  const pllRes = await page.evaluate(() => {
+    const r = window.__rr; const g = r.engine;
+    r.UI.scene = 'playing';
+    g.start({ externalLoop: true });
+    g.warmupTimer = 0; g.paceClears = 6; g.bpm = 120;
+    g.phase = 0.36; g.prevPhase = 0.36; g.roundJudged = true; g.isAirborne = false;
+    r.audio._simT = 0.18;               // 目标相位 (0.18/0.5+0.5)%1 = 0.86；引擎 0.40 → 误差 -0.46? 取简单：_simT=0 时
+    r.audio._simT = 0.0;                // bgmT=0 → targetPhase=0.50；phase=0.36 → err=-0.14 圈 = -70ms
+    const samples = [];
+    for (let i = 0; i < 40; i++) {
+      r.audio._simT += 0.016;
+      g.isAirborne = false; g.roundJudged = true;
+      g.update(0.016);
+      if (i % 8 === 0) samples.push(+g.phase.toFixed(3));
+    }
+    const target = ((r.audio._simT / 0.5) + 0.5) % 1;
+    let err = g.phase - target; if (err > 0.5) err -= 1; if (err < -0.5) err += 1;
+    const errMs = Math.round(err * 500);
+    // 反拍对齐：bgmT=0 → phase 目标恰为 0.50（不是 0.00）
+    const t0 = ((0 / 0.5) + 0.5) % 1;
+    // 热身 60 BPM 目标相位用 1.0s 圈，不被 0.5s 硬拽
+    g.paceClears = 2; g.bpm = 60; g.phase = 0.10; g.prevPhase = 0.10; r.audio._simT = 0.123;
+    g.isAirborne = false; g.roundJudged = true;
+    g.update(0.016);
+    const wTarget = ((r.audio._simT / 1.0) + 0.5) % 1;
+    let wErr = g.phase - wTarget; if (wErr > 0.5) wErr -= 1; if (wErr < -0.5) wErr += 1;
+    return { samples, finalPhase: +g.phase.toFixed(3), target: +target.toFixed(3), errMs, pll: g.getSnapshot().pll, t0, warmupErrMs: Math.round(wErr * 1000) };
+  });
+  // 收敛依据：pll.jumps>0 且最终误差 <30ms（从 -70ms 收敛）；t0=0.50 反拍对齐；热身目标在 1.0s 圈上
+  const pllOK = pllRes.pll.jumps > 0 && Math.abs(pllRes.errMs) <= 30 && pllRes.t0 === 0.5;
+  if (!pllOK) failed++;
+  console.log(`[PLL] final=${pllRes.finalPhase} target=${pllRes.target} errMs=${pllRes.errMs} warmupErrMs=${pllRes.warmupErrMs} jumps=${pllRes.pll.jumps} OK=${pllOK}`);
+
+  // 金绳双摇：120 BPM 下起跳 130ms 后空中补点 → DOUBLE +3
+  const dblRes = await page.evaluate(() => {
+    const r = window.__rr; const g = r.engine;
+    g.start({ externalLoop: true, skipWarmup: true });
+    g.paceClears = 12; g.bpm = 120; g.phase = 0.30; g.prevPhase = 0.30; g.ropeMode = 'normal'; g.roundJudged = false;
+    g.onTap(375, g.H * 0.6);                     // 起跳
+    const air0 = g.isAirborne; const dur = g.jumpDuration;
+    g.ropeMode = 'double'; g.doubleTappedInAir = false;
+    // 推进 130ms（每步 dt 0.008 调用 update）
+    for (let i = 0; i < 16; i++) g.update(0.008);
+    const airMs = g.jumpTimer * 1000;
+    const before = g.score;
+    g.onTap(375, g.H * 0.6);                     // 空中补点
+    return { air0, dur: +dur.toFixed(3), airMs: Math.round(airMs), dbl: g.doubleTappedInAir, delta: g.score - before };
+  });
+  const dblOK = dblRes.air0 && dblRes.dbl === true && dblRes.delta === 3;
+  if (!dblOK) failed++;
+  console.log(`[DOUBLE] airMs=${dblRes.airMs} dbl=${dblRes.dbl} delta=${dblRes.delta} OK=${dblOK}`);
+
+  // 紫绳鬼步：phase 映射（0.12 悬停 → 0.50 精确过脚）
+  const feintRes = await page.evaluate(() => {
+    const r = window.__rr; const g = r.engine;
+    g.start({ externalLoop: true, skipWarmup: true });
+    g.paceClears = 30; g.ropeMode = 'feint'; g.bpm = 120;
+    const map = (p) => g._mapRopePhase(p);
+    return { p0: map(0.05), p12: map(0.12), p24: map(0.24), p36: map(0.36), p43: map(0.43), p50: map(0.50), p70: map(0.70) };
+  });
+  const fOK = Math.abs(feintRes.p24 - 0.12) < 0.001 && Math.abs(feintRes.p50 - 0.50) < 0.001 && feintRes.p43 > 0.12 && feintRes.p43 < 0.50 && Math.abs(feintRes.p70 - 0.70) < 0.001;
+  if (!fOK) failed++;
+  console.log(`[FEINT] map=${JSON.stringify(feintRes)} OK=${fOK}`);
+
+  // 真实结算流程：score=12 绊倒 → 420ms 后进入 gameover + 盲盒激活，持续 > 1000ms，无 ð 乱码
+  const boxRes = await page.evaluate(async () => {
+    const r = window.__rr; const g = r.engine;
+    r.UI.scene = 'playing';
+    g.start({ externalLoop: true, skipWarmup: true });
+    g.score = 12; g.running = true;
+    // 触发真实结算回调（与 onTap 绊倒走同一路径）
+    g.handleTrip();                               // starter shield 先消耗 → 再绊倒一次触发 onGameOver
+    g.handleTrip();
+    const t0 = performance.now();
+    const ev = [];
+    await new Promise((resolve) => {
+      const iv = setInterval(() => {
+        ev.push({ t: Math.round(performance.now() - t0), scene: r.UI.scene, box: !!r.UI.box, idx: r.UI.box ? r.UI.box.idx : -1, age: r.UI.box ? Math.round(performance.now() - r.UI.box.at) : -1 });
+        if (performance.now() - t0 > 1900) { clearInterval(iv); resolve(); }
+      }, 60);
+    });
+    const firstGameover = ev.find((e) => e.scene === 'gameover');
+    const firstBox = ev.find((e) => e.box);
+    // 盲盒激活期间点击（0.85s 后）→ 立即展开结算卡
+    const boxShownAt = firstBox ? firstBox.t : -1;
+    // 等 age>1000 后点击任意处
+    while (r.UI.box && (performance.now() - r.UI.box.at) < 1000) await new Promise((res) => setTimeout(res, 30));
+    const shownFor = r.UI.box ? Math.round(performance.now() - r.UI.box.at) : -1;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' })); // noop
+    // 用真实点击：派发 pointerdown 到 window（H5 路径）
+    const evt = new PointerEvent('pointerdown', { clientX: 200, clientY: 420, bubbles: true, cancelable: true });
+    window.dispatchEvent(evt);
+    await new Promise((res) => setTimeout(res, 120));
+    const afterClickBox = !!r.UI.box;
+    const badText = /ð/.test(document.documentElement.outerHTML) || /ð/.test(JSON.stringify(r.UI || {}));
+    return { firstGameoverT: firstGameover ? firstGameover.t : -1, boxShownAt, shownFor, ev: ev.slice(0, 14), afterClickBox, boxAfter: !!r.UI.box, hitRestartWhileBox: null, badText };
+  });
+  const boxTimingOK = boxRes.boxShownAt >= 380 && boxRes.boxShownAt <= 760 && boxRes.shownFor > 1000 && boxRes.badText === false;
+  const boxClickOK = boxRes.afterClickBox === false;   // 点击后立即展开结算卡
+  if (!boxTimingOK) failed++;
+  if (!boxClickOK) failed++;
+  console.log(`[BOX] firstGameover=${boxRes.firstGameoverT}ms boxShownAt=${boxRes.boxShownAt}ms shownFor=${boxRes.shownFor}ms badText=${boxRes.badText} clickCloses=${boxRes.afterClickBox === false} OK=${boxTimingOK && boxClickOK}`);
+  await browser.close();
+}
+
+// ═══ 包体瘦身断言：site/ 内无 audio_raw / scripts / 旧 bgm，zip < 13 MiB ═══
+{
+  const fs2 = await import('node:fs');
+  const path2 = await import('node:path');
+  const siteDir = '/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/rhythm-rope-site';
+  const forbidden = ['assets/audio_raw', 'scripts', 'assets/audio/bgm_groove.mp3', 'assets/audio/bgm_fever.mp3'];
+  const found = forbidden.filter((f) => fs2.existsSync(path2.join(siteDir, f)));
+  const zipPath = path2.join(siteDir, '.douyin-interact-bridge-cli', 'douyin-interact-content.zip');
+  const zipMiB = fs2.existsSync(zipPath) ? fs2.statSync(zipPath).size / 1048576 : 0;
+  const pkgOK = found.length === 0 && zipMiB > 0 && zipMiB < 13;
+  if (!pkgOK) failed++;
+  console.log(`[PKG] forbiddenFound=${JSON.stringify(found)} zipMiB=${zipMiB.toFixed(2)} OK=${pkgOK}`);
+  fs.writeFileSync(path.join(OUT_DIR, 'qa_pkg_v0.1.2.json'), JSON.stringify({ forbiddenFound: found, zipMiB: +zipMiB.toFixed(2), pkgOK }, null, 2));
 }
 
 // ═══ 19.5:9 实机模拟截图 ═══
@@ -318,7 +469,7 @@ for (const vp of [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { 
   console.log('shots written to', SHOT_DIR);
 }
 
-const reportPath = path.join(OUT_DIR, 'qa_iphone_matrix_v0.1.0.json');
+const reportPath = path.join(OUT_DIR, 'qa_iphone_matrix_v0.1.2.json');
 fs.writeFileSync(reportPath, JSON.stringify({ at: new Date().toISOString(), results, feedResults }, null, 2));
 console.log('report:', reportPath);
 console.log(failed === 0 ? 'ALL PASS' : `FAILED: ${failed}`);

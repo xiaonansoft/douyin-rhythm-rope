@@ -483,6 +483,7 @@ export class RhythmRopeEngine {
   }
 
   resetState() {
+    this.attractMode = false;
     this.running = false;
     this.score = 0;
     this.combo = 0;
@@ -493,6 +494,7 @@ export class RhythmRopeEngine {
     this.prevPhase = 0.0;
     this.ropePhase = 0.0;          // 绳子渲染相位（紫绳顶停时冻结，其余同 phase）
     this.mainBeatAnnounced = false; // 第 4 跳后「进入主节拍」提示只弹一次
+    this.speedupPreviewed = false;  // 第 3 跳后「准备提速」预告只弹一次
     this.pllReported = { jumps: 0, skipped: 0, maxJumpMs: 0, lastErrorMs: 0 };  // PLL 锁相统计
     this.tapErrorMs = 0;
     this.roundJudged = false;
@@ -509,6 +511,7 @@ export class RhythmRopeEngine {
     // 过绳圈数（BPM 曲线按它查表，狂点加分不增加 paceClears）
     this.paceClears = 0;
     this.missedCount = 0;
+    this.speedupGrace = 0;          // 第 5 跳（切入 120 BPM 第 1 圈）额外宽容保护：不耗护盾的 1 圈适应宽窗
     // Fever 2.0：全自动连跳 + 狂点解压
     this.feverTapCount = 0;
     this.feverAutoJumpCount = 0;
@@ -553,7 +556,7 @@ export class RhythmRopeEngine {
     this.heroSprite.play('idle', true);
   }
 
-  start({ externalLoop = false } = {}) {
+  start({ externalLoop = false, skipWarmup = false } = {}) {
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -561,6 +564,13 @@ export class RhythmRopeEngine {
     this.externalLoop = Boolean(externalLoop);
     this.resetState();
     this.running = true;
+    if (skipWarmup) {
+      // Feed 接管开跳：跳过 0.45s 静止暖场，直接从可起跳相位起步（第一圈半拍 1.0s）
+      this.warmupTimer = 0;
+      this.phase = 0.16;
+      this.prevPhase = 0.16;
+      this.ropePhase = 0.16;
+    }
     this.lastTs = performance.now();
     this.callbacks.onStateChange?.(this.getSnapshot());
     if (!this.externalLoop) {
@@ -615,6 +625,7 @@ export class RhythmRopeEngine {
       attractMode: Boolean(this.attractMode),
       attractSkinKey: this.attractMode ? this.skinKey : null,
       mainBeat: this.mainBeatAnnounced,
+      speedupGrace: this.speedupGrace,
       beatMult: this.getBeatMult(this.paceClears),
       pll: this.pllReported,
       heroId: this.heroId,
@@ -815,7 +826,7 @@ export class RhythmRopeEngine {
     // 120 BPM 锁拍：起跳后 +250ms 恰好踩反拍滞空补点（提前点不算，避免糊按拿分）
     if (this.isAirborne && this.ropeMode === 'double' && !this.doubleTappedInAir) {
       const airMs = this.jumpTimer * 1000;
-      if (airMs < 200) return;
+      if (airMs < 95) return;   // 离地 ~0.1s 后空中任意高点补点即可触发 360° 金绳双摇
       this.doubleTappedInAir = true;
       this.doubleSpinTimer = 0.28;
       this.heroSprite.play('double', true);
@@ -908,9 +919,17 @@ export class RhythmRopeEngine {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.paceClears += 1;
 
-    // 120 BPM 锁拍：第 4 跳结束（热身段完成）→ 弹出轻量提示并无缝切入主节拍全拍 120 BPM
+    // 120 BPM 锁拍：
+    //   第 3 跳完成 → 顶栏弹出醒目预告「♪ 准备提速！下 1 跳进入 120 BPM 主节拍」
+    //   第 4 跳完成 → 无缝切入主节拍全拍 120 BPM（本圈与下一圈之间 2 倍速变化，用预告 + 宽窗缓冲）
+    //   第 5 跳（切入 120 BPM 第 1 圈）→ 不耗护盾的 1 圈适应宽窗
+    if (this.paceClears === 3 && !this.speedupPreviewed) {
+      this.speedupPreviewed = true;
+      this.callbacks.onSpeedupPreview?.();
+    }
     if (this.paceClears === 4 && !this.mainBeatAnnounced) {
       this.mainBeatAnnounced = true;
+      this.speedupGrace = 1;
       this.spawnFloatingScore('♪ 进入主节拍 · 120 BPM！', '#00F5D4', 1.16);
       this.callbacks.onMainBeat?.();
     }
@@ -1145,15 +1164,10 @@ export class RhythmRopeEngine {
     }
 
     let speedMult = 1.0;
-    // 紫绳切分（>=28）：头顶停满 1 拍（0.500s）再顺滑甩下，过脚仍精准落在下一拍重鼓上
-    // 头顶区间 phase∈[0.12, 0.33) 时 ropePhase 冻结（速度 2x 只推进 ropePhase 2*0.16=0.32 圈），
-    // 0.33 处释放后以 2x 速度冲出 0.34 圈，恰好用剩余半拍甩到 0.5 过脚点。
+    // 紫绳鬼步（paceClears >= 28）：phase 仍按完整 2 拍推进（speedMult=0.5 → 1.000s/圈，不破坏 120 BPM 整拍），
+    // 视觉绳用纯函数 _mapRopePhase(phase) 映射：头顶悬停蓄力 → 0.36 起 ease-in 加速甩下 → phase=0.50 精确过脚。
     const feintHold = this.ropeMode === 'feint' && !this.isFever && this.paceClears >= 28;
-    if (feintHold && this.phase > 0.12 && this.phase < 0.33) {
-      this.ropePhase = 0.12;
-    } else if (feintHold && this.phase >= 0.33 && this.phase < 0.51) {
-      speedMult = 2.0;
-    }
+    if (feintHold) speedMult = 0.5;
     if (this.isFever) speedMult *= 1.0; // 120 BPM 锁拍：暴走期同样严格每拍 1 圈（0.500s）
 
     // 2.1 前 2 跳智能子弹时间托底：新手在 0.40~0.50 还没起跳 → 0.18x 慢动作，最长 1.0s
@@ -1174,12 +1188,8 @@ export class RhythmRopeEngine {
     const phaseDelta = (this.bpm / 60) * dt * speedMult;
     this.prevPhase = this.phase;
     this.phase += phaseDelta;
-    // 绳子渲染相位（与判定相位同值；仅紫绳顶停瞬间冻结）
-    if (feintHold && this.phase > 0.12 && this.phase < 0.33) {
-      this.ropePhase = 0.12;
-    } else {
-      this.ropePhase += phaseDelta;
-    }
+    // 绳子渲染相位：普通/双摇/金绳 = phase；紫绳鬼步 = 纯函数映射（视觉与判定不再分离）
+    this.ropePhase = this._mapRopePhase(this.phase);
 
     // 记录刀光轨迹历史（固定槽位原地覆写，避免每帧对象分配与数组搬家）
     const curveNow = this.computeRopeCurve(this.ropePhase);
@@ -1261,24 +1271,44 @@ export class RhythmRopeEngine {
     }
 
     // 错过底部判定区 -> 绊倒或护盾救回
+    // 第 5 跳（切入 120 BPM 第 1 圈）speedupGrace=1：不耗护盾的 1 圈适应宽窗，自动托底救起
     const missThreshold =
       0.5 + ((GAME_CONFIG.judge.greatMs + GAME_CONFIG.judge.forgivenessMs) / 1000) * (this.bpm / 60);
     if (!this.roundJudged && this.prevPhase <= missThreshold && this.phase > missThreshold) {
-      this.handleTrip();
-      return;
+      if (this.speedupGrace > 0) {
+        this.speedupGrace = 0;
+        this.roundJudged = true;
+        if (!this.isAirborne) {
+          this.isAirborne = true;
+          this.jumpTimer = 0;
+          this.jumpDuration = 0.30;
+          this.heroSprite.play('jump', true);
+        }
+        this.spawnFloatingScore('适应宽窗!', '#00F5D4', 1.1);
+        this.callbacks.onJudge?.({ tag: 'SHIELD', delta: 0, score: this.score, combo: this.combo, isFever: this.isFever });
+        this.callbacks.onStateChange?.(this.getSnapshot());
+      } else {
+        this.handleTrip();
+        return;
+      }
     }
 
-    // 2.8 混合锁相环（PLL）：正常匀速阶段比对 120 BPM 音乐真实播放时间与理论拍点相位差，
-    //     差值落在 15ms ~ 180ms 时按 0.15 阻尼柔和校正，确保玩 3 分钟绳子依然丝毫不偏拍。
-    const bgmT = this._readBgmBeatPos();
+    // 2.8 混合锁相环（PLL）：bgm_main_120.mp3 的重底鼓在 bgmT = 0.0（每 0.500s），而跳绳过脚抽地/起跳在 phase = 0.50。
+    //     因此目标相位必须把 phase=0.50 对齐到 bgmT=0：targetPhase = ((t / cycleSec) + 0.5) % 1。
+    //     热身段 60 BPM 时 cycleSec = 1.000s（2 拍），绝不能拿 0.5s 去拽 1.0s 的热身绳；误差用最短环向差。
+    const bgmT = this._readBgmTime();
     if (bgmT != null && !this.tutorialSlowActive && !this.warmupTimer && !feintHold) {
-      const err = this.phase - bgmT;          // 正：引擎超前于音乐；负：引擎落后
-      const errMs = err * BPM_BEAT_SEC * 1000;
+      const cycleSec = 60 / this.bpm;                       // 当前圈时长：热身 1.000s / 主律动 0.500s / Fever 0.500s
+      const targetPhase = ((bgmT / cycleSec) + 0.5) % 1;
+      let err = this.phase - targetPhase;
+      if (err > 0.5) err -= 1;
+      if (err < -0.5) err += 1;
+      const errMs = err * cycleSec * 1000;                  // 正：引擎超前于音乐；负：引擎落后
       const absMs = Math.abs(errMs);
-      const beatPad = this.isFever ? 34 : 0;  // Fever 切入副歌瞬间允许更大间隙
+      const beatPad = this.isFever ? 34 : 0;
       if (absMs >= 15 + beatPad && absMs <= 180) {
         this.phase -= err * 0.15;
-        this.ropePhase -= err * 0.15;
+        this.ropePhase = this._mapRopePhase(this.phase);
         this.pllReported.jumps += 1;
         this.pllReported.lastErrorMs = Math.round(errMs);
         if (absMs > this.pllReported.maxJumpMs) this.pllReported.maxJumpMs = Math.round(absMs);
@@ -1288,7 +1318,7 @@ export class RhythmRopeEngine {
     // 完成一整圈 -> 进入下一拍并触发头顶反拍电子律动
     if (this.phase >= 1.0) {
       this.phase -= 1.0;
-      this.ropePhase = this.phase;
+      this.ropePhase = this._mapRopePhase(this.phase);
       this.roundJudged = false;
       this.whooshPlayedThisRound = false;
       this.slapPlayedThisRound = false;
@@ -1322,9 +1352,8 @@ export class RhythmRopeEngine {
     this.callbacks.onStateChange?.(this.getSnapshot());
   }
 
-  /** 读取 120 BPM 音乐当前拍点相位（0..1，拍点处为 0，过脚点 0.5 对应半拍）；
-   *  切歌/切后台恢复（时间回退或跳变 >0.4s）时返回 null，由引擎重新锚定 */
-  _readBgmBeatPos() {
+  /** 读取 BGM 当前播放时间（秒）；切歌/切后台恢复（时间回退或跳变 >0.4s）时返回 null，由引擎重新锚定 */
+  _readBgmTime() {
     let t = null;
     try { t = this.callbacks.getBgmTime ? this.callbacks.getBgmTime() : null; } catch (_) { t = null; }
     if (!Number.isFinite(t) || t < 0) return null;
@@ -1333,7 +1362,7 @@ export class RhythmRopeEngine {
       if (delta < -0.05 || delta > 0.4) { this._pllPrevBgmT = t; return null; }
     }
     this._pllPrevBgmT = t;
-    return (t / BPM_BEAT_SEC) % 1;
+    return t;
   }
 
   /** 供外部主循环每帧调用一次，彻底消除双 rAF 覆盖 HUD 的闪烁 */
@@ -1959,6 +1988,23 @@ export class RhythmRopeEngine {
     ctx.drawImage(img, dx, dy, dw, dh);
   }
 
+  /** 紫绳鬼步视觉映射（纯函数）：判定 phase → 绳子渲染相位 ropePhase
+   *  [0, 0.12] 正常升到头顶 → [0.12, 0.36] 悬停微蓄力停在 0.12 → [0.36, 0.50] ease-in 从 0.12 甩到 0.50 → [0.50, 1] 正常回摆 */
+  _mapRopePhase(phase = this.phase) {
+    const feintVisual = this.ropeMode === 'feint' && !this.isFever && this.paceClears >= 28;
+    if (!feintVisual) return phase;
+    let p = phase;
+    if (p >= 1.0) p -= Math.floor(p);
+    if (p <= 0.12) return p;
+    if (p < 0.36) return 0.12;                       // 头顶悬停一整拍蓄力
+    if (p <= 0.50) {
+      const k = (p - 0.36) / (0.50 - 0.36);          // 0..1
+      const ease = k * k * (3 - 2 * k);              // smoothstep ease-in-out（两端速度为 0，衔接自然）
+      return 0.12 + 0.38 * ease;                     // 精确：k=1 → 0.50
+    }
+    return p;                                         // 0.50..1.0 正常回摆
+  }
+
   /** 120 BPM 节拍脉冲（0..1）：整拍处为峰值 1，用于舞台呼吸缩放与柴犬随拍律动 */
   getBeatPulse() {
     return Math.pow(Math.max(0, 1 - Math.abs(this.phase - 0.5) * 4), 2);
@@ -1977,6 +2023,9 @@ export class RhythmRopeEngine {
       this.attractRopeCount = 0;
       this.attractSkinIdx = 0;
       this.attractClears = 0;
+      // Feed 首帧直接以「山东大葱」开甩（不受玩家解锁状态限制，纯演示）
+      this.attractPool = ['scallion', 'ramen', 'laser'];
+      if (!skinKey) this.skinKey = 'scallion';
       this.ropeMode = 'normal';
       this.isFever = false;
       this.warmupTimer = 0;
@@ -2038,9 +2087,9 @@ export class RhythmRopeEngine {
       this.phase -= 1.0;
       this.ropePhase = this.phase;
       this.attractClears = (this.attractClears || 0) + 1;
-      // 每 4 圈自动轮播展示整活武器：山东大葱 → 兰州拉面 → 光剑激光
-      if (this.attractClears % 4 === 0) {
-        const showSkins = ['scallion', 'ramen', 'laser'];
+      // 每 3 圈轮播整活武器：山东大葱 → 兰州拉面 → 赛博光剑
+      if (this.attractClears % 3 === 0) {
+        const showSkins = this.attractPool || ['scallion', 'ramen', 'laser'];
         this.attractSkinIdx = ((this.attractSkinIdx || 0) + 1) % showSkins.length;
         this.skinKey = showSkins[this.attractSkinIdx];
         this.callbacks.onAttractSkin?.(this.skinKey);

@@ -77,6 +77,9 @@ export class BeatAudioManager {
     this.perfectStreak = 0;      // PERFECT 连音爬梯计数（GREAT/CLOSE 归零）
     this._poolReady = false;    // 惰性建池：首帧画完 60ms 后 / 首次 unlock 时才创建 InnerAudio 实例
     this._interruptionBound = false;
+    // 续播游标：记录各曲目被暂停/切走时的播放位置，恢复时从断点续播（真机 pause 后 play 从头开始的兜底）
+    this._resumeAt = { groove: null, fever: null };
+    this._bgmStyle = null;      // 播放样式：'groove' | 'fever' | null
 
     // 实例字段先占位（initPool 里才真正创建 Audio 实例，避免首帧加载被 16 个 InnerAudio 争抢）
     this.bgmGroove = null;
@@ -121,10 +124,10 @@ export class BeatAudioManager {
       try {
         const dyObj = (typeof window !== 'undefined' && window.dy) || (typeof dy !== 'undefined' ? dy : null);
         if (dyObj && typeof dyObj.onAudioInterruptionBegin === 'function') {
-          dyObj.onAudioInterruptionBegin(() => { this._pauseBgm(); });
+          dyObj.onAudioInterruptionBegin(() => { this._interrupted = true; this._pauseBgm(); });
         }
         if (dyObj && typeof dyObj.onAudioInterruptionEnd === 'function') {
-          dyObj.onAudioInterruptionEnd(() => { this.setPageVisible(true); });
+          dyObj.onAudioInterruptionEnd(() => { this._interrupted = false; this.setPageVisible(true); });
         }
       } catch (_) {}
     }
@@ -163,7 +166,7 @@ export class BeatAudioManager {
       // 只暂停 BGM，不清 feverActive：保留当前 bgmMode，解除静音时能按原曲目续播
       this._pauseBgm();
     } else if (this.unlocked && this.bgmWanted) {
-      if (this.bgmMode === 'fever') this._startFever(); else this._startGroove();
+      if (this.bgmMode === 'fever') this._startFever(true); else this._startGroove();
     }
   }
 
@@ -172,6 +175,7 @@ export class BeatAudioManager {
    *  暂停/静音/未就绪时返回 null（PLL 心跳仅在播放中推进） */
   getBgmCurrentTime() {
     try {
+      if (Number.isFinite(this._simT)) return this._simT;      // 自动化测试注入的锁拍时钟（真实运行恒为 undefined）
       const a = this.bgmMode === 'fever' ? this.bgmFever : this.bgmGroove;
       if (!a || !this.bgmPlaying || this.muted) return null;
       const t = Number(a.currentTime);
@@ -182,37 +186,63 @@ export class BeatAudioManager {
   /** 设置 BGM 播放速率（静态 MP3 不支持变速；保留接口兼容 main.js 调用） */
   setBgmRate() {}
 
+  /** 记录当前曲目播放位置作为续播游标（暂停/切走/静音前调用） */
+  _capturePos(style, a) {
+    try {
+      if (a && typeof a.currentTime === 'number' && a.currentTime >= 0) this._resumeAt[style] = a.currentTime;
+    } catch (_) {}
+  }
+
   _startGroove() {
     if (!this.unlocked || this.muted) return;
     const g = this.bgmGroove, f = this.bgmFever;
-    if (f) safe(() => { f.pause && f.pause(); });
+    if (f) { this._capturePos('fever', f); safe(() => { f.pause && f.pause(); }); }
+    // 缓动续播：同曲目从暂停断点继续（保持拍点相位），切曲/新一轮则从 0 开始
+    const resumePos = this._bgmStyle === 'groove' ? this._resumeAt.groove : null;
     if (g) {
       safe(() => { g.loop = true; });
+      if (resumePos != null && resumePos > 0.02) {
+        if (typeof g.seek === 'function') safe(() => { g.seek(resumePos); });
+        else if (typeof g.currentTime !== 'undefined') safe(() => { g.currentTime = resumePos; });
+      } else {
+        rewind(g);
+      }
       safe(() => { if ('volume' in g) g.volume = BGM_VOL.groove; });
       safe(() => { const p = g.play && g.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
     }
     this.bgmPlaying = true;
     this.bgmMode = 'groove';
     this.feverActive = false;
+    this._bgmStyle = 'groove';
   }
 
-  _startFever() {
+  _startFever(resume = false) {
     if (!this.unlocked || this.muted) return;
     const g = this.bgmGroove, f = this.bgmFever;
-    if (g) safe(() => { g.pause && g.pause(); });
+    if (g) { this._capturePos('groove', g); safe(() => { g.pause && g.pause(); }); }
+    // resume=true：静音/切后台恢复续播断点；false：新进入 Fever 从副歌开头起拍
+    const resumePos = resume && this._bgmStyle === 'fever' ? this._resumeAt.fever : null;
     if (f) {
       safe(() => { f.loop = true; });
       safe(() => { if ('volume' in f) f.volume = BGM_VOL.fever; });
-      rewind(f);
+      if (resumePos != null && resumePos > 0.02) {
+        if (typeof f.seek === 'function') safe(() => { f.seek(resumePos); });
+        else if (typeof f.currentTime !== 'undefined') safe(() => { f.currentTime = resumePos; });
+      } else {
+        rewind(f);
+      }
       safe(() => { const p = f.play && f.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
     }
     this.bgmPlaying = true;
     this.bgmMode = 'fever';
     this.feverActive = true;
+    this._bgmStyle = 'fever';
   }
 
   _pauseBgm() {
     const g = this.bgmGroove, f = this.bgmFever;
+    if (this._bgmStyle === 'groove') this._capturePos('groove', g);
+    if (this._bgmStyle === 'fever') this._capturePos('fever', f);
     if (g) safe(() => { g.pause && g.pause(); });
     if (f) safe(() => { f.pause && f.pause(); });
     this.bgmPlaying = false;
@@ -222,7 +252,10 @@ export class BeatAudioManager {
   startBgm() {
     this.bgmWanted = true;
     this.perfectStreak = 0;        // 新一局：连音爬梯归零
+    this._resumeAt.groove = null;  // 新一局从第 1 拍重头开始
+    this._resumeAt.fever = null;
     if (this.feverActive) return;
+    this._bgmStyle = null;
     this._startGroove();
   }
 
@@ -230,6 +263,9 @@ export class BeatAudioManager {
   stopBgm() {
     this.bgmWanted = false;
     this._pauseBgm();
+    this._resumeAt.groove = null;
+    this._resumeAt.fever = null;
+    this._bgmStyle = null;
     this.bgmMode = 'groove';
     this.feverActive = false;
   }
@@ -238,11 +274,15 @@ export class BeatAudioManager {
   setFeverMode(active) {
     if (active) {
       this.bgmWanted = true;
+      this._resumeAt.fever = null;
       this._startFever();
       this.playFeverStart();
     } else {
       this.feverActive = false;
-      if (this.bgmWanted) this._startGroove();
+      if (this.bgmWanted) {
+        this._resumeAt.groove = null;   // 副歌结束：主曲回到开头起拍，与引擎 phase≈0.02 整拍对齐
+        this._startGroove();
+      }
     }
   }
 
@@ -251,7 +291,8 @@ export class BeatAudioManager {
     if (!visible) {
       this._pauseBgm();
     } else if (this.unlocked && !this.muted && this.bgmWanted) {
-      if (this.bgmMode === 'fever') this._startFever(); else this._startGroove();
+      // 恢复时从断点续播（不再 rewind 到 0），避免切后台回来拍子重置、PLL 大幅跳帧
+      if (this.bgmMode === 'fever') this._startFever(true); else this._startGroove();
     }
   }
 

@@ -115,9 +115,10 @@ function quipForScore(score, opts = {}) {
 }
 
 /** 盲盒开箱动画 / 结算卡 状态机 */
-const BOX_DURATION_MS = 850;
-// 盲盒特写显示时长：前 0.85s 为仪式动画（掉落/抖动/开箱），随后停留到结算卡弹出（至少 1.15s 读完标签）
-const BOX_BOX_MS = 1150;
+const BOX_DURATION_MS = 850;   // 仪式动画：0~0.85s 掉落→抖动→金光→礼花炸开
+// 盲盒特写总展示时长：0~0.85s 仪式动画，0.85~2.2s 清晰展示新武器/新潮玩 + 魔性梗标签（可点击继续）
+const BOX_TOTAL_MS = 2200;
+const BOX_TAP_MIN_MS = 850;    // 0.85s 后任意点击可直接切下一件盲盒或立即展开结算卡
 function makeBoxItems(newlyUnlockedSkins = [], newlyUnlockedChars = [], score = 0) {
   const items = [];
   for (const id of newlyUnlockedChars || []) {
@@ -136,18 +137,26 @@ function makeBoxItems(newlyUnlockedSkins = [], newlyUnlockedChars = [], score = 
 // 真机 safeTop（抖音顶部作者栏/关闭胶囊占位，iPhone 约 147px）；测试/调试可用 window.__RR_SAFE_TOP__ 注入
 let safeTop = (typeof window !== 'undefined' && typeof window.__RR_SAFE_TOP__ === 'number') ? window.__RR_SAFE_TOP__ : 0;
 
-const GLOBAL_GHOSTS = [
-  { name: '东京·Kenji',   score: 5,   rankPct: '前 75%' },
-  { name: '首尔·Mina',    score: 14,  rankPct: '前 58%' },
-  { name: '成都·阿杰',    score: 28,  rankPct: '前 42%' },
-  { name: '巴黎·Lucas',   score: 48,  rankPct: '前 28%' },
-  { name: '纽约·Chloe',   score: 72,  rankPct: '前 18%' },
-  { name: '上海·电音手',  score: 100, rankPct: '前 10%' },
-  { name: '伦敦·Oliver',  score: 135, rankPct: '前 5%' },
-  { name: '台北·闪电脚',  score: 175, rankPct: '前 2%' },
-  { name: '柏林·Max',     score: 225, rankPct: '前 0.5%' },
-  { name: '全球榜首·神速', score: 300, rankPct: '全球第 1' },
+// ── 局内追逐目标：全部盲盒解锁后改为国民段位冲刺（无假外文人名）──
+const TIER_LADDER = [
+  { score: 25,  name: '广场舞预备役' },
+  { score: 45,  name: '葱省节奏大师' },
+  { score: 75,  name: '甩面宗师' },
+  { score: 120, name: '全国跳绳王' },
 ];
+
+/** 顶栏/局内追逐目标：返回 { kind:'box'|'tier', ... } —— 盲盒解锁实况优先，全解锁后切段位冲刺 */
+function hudChaseGoal(curScore) {
+  const g = nextBlindGoal(curScore);
+  if (g) {
+    return { kind: g.kind, id: g.id, name: g.name, score: g.score, need: Math.max(0, g.score - curScore), goal: g };
+  }
+  // 全部盲盒已解锁：冲刺下一段国民段位
+  const tierNow = tierForScore(curScore);
+  const next = TIER_LADDER.find((t) => t.score > curScore) || null;
+  if (next) return { kind: 'tier', name: next.name, score: next.score, need: Math.max(0, next.score - curScore), curTier: tierNow };
+  return { kind: 'max', name: '全国跳绳王', score: curScore, need: 0, curTier: tierNow };
+}
 
 const UI = {
   scene: 'showcase', // showcase | playing | gameover
@@ -160,8 +169,7 @@ const UI = {
   unlockAt: 0,
   hit: {},
   state: null,
-  nextGhostIdx: 0,
-  prevGhostScore: 0,
+  reachedBoxes: [],
   toast: null,
   scorePopAt: 0,
   comboPopAt: 0,
@@ -170,8 +178,13 @@ const UI = {
   posterAt: 0,
   posterToastShown: false,
   pressed: null,
-  box: null,           // 盲盒开箱动画状态 { items, idx, at, done }
-  gameoverDelay: 0,    // 结算入场延迟（先摇盲盒再弹结算卡）
+  box: null,           // 盲盒开箱动画状态 { items, idx, at, opened }
+  boxPending: null,    // 420ms 摔倒动画期间暂存的盲盒物品（进入 gameover 时才建 UI.box）
+  gameoverTimer: null,
+  gameoverDelay: 0,    // 结算入场延迟（先播放 420ms 摔倒动画再进 gameover）
+  showcaseToast: null, // 首屏皮肤胶囊点击提示 { text, at }
+  showcaseShakeAt: 0,  // 首屏皮肤胶囊轻晃
+  boxBanner: null,     // 局内顶栏「已达成盲盒」流光提示 { name, at }
   missedCount: 0,
   attractSkinToast: null,
   shakeAt: 0,          // 未解锁按钮点击轻晃提示时间戳
@@ -181,8 +194,12 @@ const UI = {
 
 const engine = new RhythmRopeEngine(canvas, {
   getBgmTime: () => audio.getBgmCurrentTime(),
+  onSpeedupPreview: () => {
+    // 第 3 跳完成 → 顶栏醒目预告下 1 跳进入 120 BPM 主节拍（紫色流光）
+    UI.toast = { text: '♪ 准备提速！下 1 跳进入 120 BPM 主节拍', at: performance.now(), tone: 'preview' };
+  },
   onMainBeat: () => {
-    UI.toast = { text: '♪ 进入主节拍 · 120 BPM！', at: performance.now() };
+    UI.toast = { text: '♪ 进入主节拍 · 120 BPM！', at: performance.now(), tone: 'gold' };
   },
   onAttractSkin: (skinKey) => {
     UI.attractSkinToast = { skinKey, at: performance.now() };
@@ -197,8 +214,6 @@ const engine = new RhythmRopeEngine(canvas, {
   },
   onFeverChange: (active) => {
     if (active) {
-      UI.nextGhostIdx = GLOBAL_GHOSTS.filter((g) => g.score <= (engine.score || 0)).length;
-      UI.prevGhostScore = UI.nextGhostIdx > 0 ? GLOBAL_GHOSTS[UI.nextGhostIdx - 1].score : 0;
       // 进入 Fever：暂停 groove → 从头播放 bgmFever + 闪耀和弦
       audio.setFeverMode(true);
       store.vibrateLong();
@@ -226,27 +241,28 @@ const engine = new RhythmRopeEngine(canvas, {
       UI.popups.push({ text: labelMap[ev.tag], tag: ev.tag, at: now });
     }
 
-    // 逐级检查是否超越下一位全球对手（彻底修复旧版只触发 index 0 的 Bug）
+    // 盲盒达标瞬间：本局第一次达到某盲盒分数 → 顶栏金青流光「★ 已达成盲盒【xxx】！本局结束立即开箱！」+ 彩带
     const curScore = ev.score || 0;
-    let passedGhost = null;
-    while (UI.nextGhostIdx < GLOBAL_GHOSTS.length && curScore >= GLOBAL_GHOSTS[UI.nextGhostIdx].score) {
-      passedGhost = GLOBAL_GHOSTS[UI.nextGhostIdx];
-      UI.prevGhostScore = passedGhost.score;
-      UI.nextGhostIdx++;
+    const reachedIds = Array.isArray(UI.reachedBoxes) ? UI.reachedBoxes : [];
+    const newHit = [];
+    for (const b of BLIND_BOX_SKINS) {
+      if (b.score > 0 && curScore >= b.score && !store.isSkinUnlocked(b.id) && !store.hasOpenedBox('skin:' + b.id) && !reachedIds.includes(b.id)) newHit.push({ id: b.id, name: ROPE_SKINS[b.id] ? ROPE_SKINS[b.id].name : b.id, score: b.score });
     }
-    if (passedGhost) {
-      UI.toast = {
-        text: `已超越【${passedGhost.name}】· 晋升${passedGhost.rankPct}！`,
-        at: now,
-      };
+    for (const c of CHARACTER_ROSTER) {
+      if ((c.unlockScore || 0) > 0 && curScore >= c.unlockScore && !isUnlocked(c.id) && !store.hasOpenedBox('char:' + c.id) && !reachedIds.includes(c.id)) newHit.push({ id: c.id, name: c.name, score: c.unlockScore });
+    }
+    if (newHit.length) {
+      UI.reachedBoxes = [...reachedIds, ...newHit.map((h) => h.id)];
+      const h0 = newHit[0];
+      UI.boxBanner = { name: h0.name, score: h0.score, at: now };
+      UI.toast = { text: `已达成盲盒【${h0.name}】！本局结束立即开箱！`, at: now, tone: 'gold' };
       audio.playOvertake();
       engine.spawnConfetti(22);
       store.vibrateShort();
-    } else {
-      audio.playJudge(ev);
-      if (ev.tag === 'PERFECT' || ev.tag === 'DOUBLE' || ev.tag === 'FEINT') {
-        store.vibrateShort();
-      }
+    }
+    audio.playJudge(ev);
+    if (ev.tag === 'PERFECT' || ev.tag === 'DOUBLE' || ev.tag === 'FEINT') {
+      store.vibrateShort();
     }
   },
   onGameOver: ({ score, bpm, maxCombo, missed }) => {
@@ -264,24 +280,28 @@ const engine = new RhythmRopeEngine(canvas, {
     UI.hit.posterBack = null; UI.hit.posterShare = null; UI.hit.feedShareCta = null;
     try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
     const boxItems = makeBoxItems(UI.newlyUnlockedSkins, UI.newlyUnlocked, score).filter((it) => !store.hasOpenedBox(it.kind + ':' + it.id));
-    // 阶段二：盲盒开箱优先级 新武器>新角色；结算前先播 0.85s 盲盒特写
+    // 阶段二：盲盒开箱（新武器>新角色）。时序：
+    //   绊倒 → 420ms 播放角色摔倒动画 → 切 gameover 并「此刻」设置 UI.box.at → 2200ms 盲盒特写（0.85s 仪式 + 展示标签）→ 结算卡
+    const delayMs = 420;
+    UI.boxPending = boxItems.length ? { items: boxItems } : null;
+    UI.boxEquip = boxItems.length ? { kind: boxItems[0].kind, id: boxItems[0].id, name: boxItems[0].name } : null;
     if (boxItems.length) {
-      UI.box = { items: boxItems, idx: 0, at: performance.now(), opened: [] };
-      UI.boxEquip = { kind: boxItems[0].kind, id: boxItems[0].id, name: boxItems[0].name };
       store.markBoxOpened(boxItems.map((it) => it.kind + ':' + it.id));
-      audio.playOvertake && audio.playOvertake();
-      engine.spawnConfetti(38);
-    } else {
-      UI.boxEquip = null;
-      if (newlyUnlocked.length || UI.newlyUnlockedSkins.length || UI.isNewRecord) engine.spawnConfetti(34);
+    } else if (newlyUnlocked.length || UI.newlyUnlockedSkins.length || UI.isNewRecord) {
+      engine.spawnConfetti(34);
     }
-    const delay = boxItems.length ? BOX_BOX_MS + 40 : 520;
-    UI.gameoverDelay = delay;
-    UI.boxDoneAt = performance.now() + delay;
-    setTimeout(() => {
-      // 盲盒特写由 frame 在 BOX_BOX_MS 后收起并放出结算卡；此处只负责切到 gameover 场景
-      if (!engine.running) { UI.scene = 'gameover'; }
-    }, delay);
+    UI.gameoverDelay = delayMs;
+    UI.gameoverTimer = setTimeout(() => {
+      UI.boxPending = null;
+      if (engine.running) return;          // 已被复活/重开打断
+      UI.scene = 'gameover';
+      if (boxItems.length) {
+        // 关键：盲盒计时从进入 gameover 的这一刻开始（不能记在绊倒瞬间）
+        UI.box = { items: boxItems, idx: 0, at: performance.now(), opened: [] };
+        audio.playOvertake && audio.playOvertake();
+        engine.spawnConfetti(38);
+      }
+    }, delayMs);
   },
 });
 
@@ -531,7 +551,13 @@ function drawShowcase(now) {
   if (!isFeedPreview) {
     const sKey = currentSkinKey();
     const sCfg = ROPE_SKINS[sKey];
-    const skinText = `跳绳：${sCfg.name}  ▶`;
+    const unlockedSkinCount = unlockedSkinKeys().length;
+    const nextBoxSkin = BLIND_BOX_SKINS.find((b) => !store.isSkinUnlocked(b.id));
+    // 只有 classic 时明确告知下一个盲盒目标，去掉误导性的 ▶ 箭头
+    const nextBoxName = nextBoxSkin ? ((ROPE_SKINS[nextBoxSkin.id] && ROPE_SKINS[nextBoxSkin.id].name) || nextBoxSkin.id) : '';
+    const skinText = unlockedSkinCount <= 1 && nextBoxSkin
+      ? `跳绳：${sCfg.name} · ${nextBoxSkin.score}分解锁${nextBoxSkin.id === 'scallion' ? '大葱' : nextBoxName}`
+      : `跳绳：${sCfg.name}  ▶`;
 
     // 盲盒解锁进度条（顶部纪录胶囊下方）：距开盲盒【山东大葱】还差 3 分！
     {
@@ -562,6 +588,13 @@ function drawShowcase(now) {
       ctx.scale(prSkin, prSkin);
       ctx.translate(-(sx + sw / 2), -(sy + sh / 2));
     }
+    // 点击胶囊（仅经典绳时）轻晃提示
+    if (UI.showcaseShakeAt) {
+      const sAge = performance.now() - UI.showcaseShakeAt;
+      if (sAge < 260) {
+        ctx.translate(Math.sin(sAge / 260 * Math.PI * 5) * 8 * (1 - sAge / 260), 0);
+      } else UI.showcaseShakeAt = 0;
+    }
     ctx.fillStyle = 'rgba(28, 32, 52, 0.80)';
     rr(ctx, sx, sy, sw, sh, 25); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2;
@@ -575,6 +608,31 @@ function drawShowcase(now) {
     ctx.restore();
     // 拇指友好热区：左右各外扩 56（覆盖右侧 ▶ 外沿指腹落点），上下各外扩 30，高度 118
     UI.hit.skin = { x: sx - 56, y: sy - 30, w: sw + 112, h: 118 };
+    // 轻提示气泡（点击胶囊后 2.2s 内显示）
+    if (UI.showcaseToast) {
+      const sAge = performance.now() - UI.showcaseToast.at;
+      if (sAge > 2400) UI.showcaseToast = null;
+      else {
+        const a = sAge < 2000 ? 1 : Math.max(0, (2400 - sAge) / 400);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '800 21px "PingFang SC",system-ui,sans-serif';
+        const txt = UI.showcaseToast.text;
+        const tbw = Math.min(W - 36, ctx.measureText(txt).width + 56);
+        const tby = sy + sh + 30;
+        ctx.translate(W / 2, tby);
+        const pk = 0.9 + 0.1 * Math.min(1, sAge / 160);
+        ctx.scale(pk, pk);
+        ctx.fillStyle = 'rgba(20, 14, 34, 0.86)';
+        rr(ctx, -tbw / 2, -22, tbw, 44, 22); ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 214, 102, 0.95)'; ctx.lineWidth = 2.5;
+        rr(ctx, -tbw / 2, -22, tbw, 44, 22); ctx.stroke();
+        ctx.fillStyle = '#FFE9A8';
+        drawCenteredText(ctx, txt, 0, 0, tbw - 28);
+        ctx.restore();
+      }
+    }
   } else {
     UI.hit.skin = null;
   }
@@ -705,25 +763,42 @@ function drawAttractOverlay(now) {
   ctx.fillStyle = bg2; ctx.fillRect(0, H - 340, W, 340);
   ctx.restore();
 
-  // 同步引擎当前轮播的武器到 UI（用于主界面与角标）
+  // 顶部立体主标题（紧凑排布在 safeTop 下方，0.5 秒钩住路人）
   const sk = engine.skinKey;
   const sc = ROPE_SKINS[sk] || ROPE_SKINS.classic;
+  const topBase = safeTop + 96;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.font = '900 54px "PingFang SC","Hiragino Sans GB","Yuanti SC",system-ui,sans-serif';
+  ctx.fillStyle = '#2A1418';
+  for (let i = 7; i >= 3; i--) ctx.fillText('节奏跳绳王', W / 2, topBase + i);
+  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 14;
+  ctx.strokeText('节奏跳绳王', W / 2, topBase);
+  const tg2 = ctx.createLinearGradient(0, topBase - 54, 0, topBase + 8);
+  tg2.addColorStop(0, '#FFFDF4'); tg2.addColorStop(0.55, '#FFF0B8'); tg2.addColorStop(1, '#FFD166');
+  ctx.fillStyle = '#000000';
+  ctx.fillStyle = tg2;
+  ctx.fillText('节奏跳绳王', W / 2, topBase);
+  ctx.restore();
+
+  // 副胶囊：★ 魔性武器演示：山东大葱（绿点 + 武器名随轮播切换）
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
-  const label = `当前武器：${sc.name}`;
+  ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
+  const label = `★ 魔性武器演示：${sc.name}`;
   const lw = ctx.measureText(label).width + 64;
-  const ly = Math.max(safeTop + 40, 84);
-  ctx.fillStyle = 'rgba(20, 14, 34, 0.72)';
-  rr(ctx, (W - lw) / 2, ly - 24, lw, 48, 24); ctx.fill();
-  ctx.strokeStyle = sc.color; ctx.lineWidth = 3;
-  rr(ctx, (W - lw) / 2, ly - 24, lw, 48, 24); ctx.stroke();
+  const ly = topBase + 34;
+  ctx.fillStyle = 'rgba(20, 14, 34, 0.78)';
+  rr(ctx, (W - lw) / 2, ly - 21, lw, 42, 21); ctx.fill();
+  ctx.strokeStyle = sc.color || '#FFD166'; ctx.lineWidth = 3;
+  rr(ctx, (W - lw) / 2, ly - 21, lw, 42, 21); ctx.stroke();
   ctx.fillStyle = '#FFFDF5';
   drawCenteredText(ctx, label, W / 2, ly);
   ctx.restore();
 }
 
-/** 呼吸主引导胶囊：👆 点屏幕任意处 · 亲自接管开跳（文案纯 BMP 矢量手势图标，避免 Emoji 豆腐块） */
+/** 呼吸主引导胶囊：点屏幕任意处 · 亲自接管开跳（纯矢量手势图标，零 Emoji 豆腐块） */
 function drawAttractCta(now) {
   const pulse = 1 + 0.028 * Math.sin(now * 0.0045);
   const text = '点屏幕任意处 · 亲自接管开跳';
@@ -814,29 +889,20 @@ function drawHUD(now) {
   const topY = safeTop + 14;
   drawAudioToggle(now);
 
-  // ── 1) 顶部全球追逐超车胶囊栏（带实时追赶进度底色 + 临近超车红金闪烁压迫感）
-  const ghost = GLOBAL_GHOSTS[UI.nextGhostIdx] || null;
-  const diff = ghost ? Math.max(0, ghost.score - (st.score || 0)) : 0;
-  const almostThere = ghost && diff > 0 && diff <= 3;
+  // ── 1) 顶部盲盒解锁进度胶囊栏（真实奖励进度；全解锁后切段位冲刺）+ 达标瞬间金青流光
   const curScore = st.score || 0;
-
-  // 超车成功提示：1.5s 内顶栏原位变青蓝流光底（不再在画面中央额外挂横幅）
+  const goal = hudChaseGoal(curScore);              // { kind:'skin'|'char'|'tier'|'max', name, score, need }
+  const almostThere = goal.kind !== 'max' && goal.need > 0 && goal.need <= 3;
+  const reachedNow = Boolean(UI.boxBanner) && (now - UI.boxBanner.at) / 1000 <= 1.5;
+  if (UI.boxBanner && (now - UI.boxBanner.at) / 1000 > 1.5) UI.boxBanner = null;
   const overtakeToast = UI.toast;
   const toastAge = overtakeToast ? (now - overtakeToast.at) / 1000 : 99;
-  const showOvertake = toastAge >= 0 && toastAge <= 1.5;
+  const showOvertake = reachedNow || (toastAge >= 0 && toastAge <= 1.5 && overtakeToast && overtakeToast.tone === 'gold');
   if (UI.toast && toastAge > 1.5) UI.toast = null;
+  const showPreview = Boolean(UI.toast) && UI.toast.tone === 'preview' && (now - UI.toast.at) / 1000 <= 2.2;
 
-  // 临门一脚钩子：距离下一只未解锁潮玩只差 1~5 分 → 顶栏优先金色闪烁
-  let nearUnlock = null;
-  for (const c of CHARACTER_ROSTER) {
-    if (c.unlockScore > 0 && !isUnlocked(c.id)) {
-      const d = c.unlockScore - curScore;
-      if (d >= 1 && d <= 5) { nearUnlock = { ch: c, d }; break; }
-    }
-  }
-
-  const barPulse = (almostThere || nearUnlock) ? 1 + 0.018 * Math.sin(now * 0.018) : 1;
-  const pulse = barPulse;
+  const barPulse = (almostThere || showOvertake) ? 1 + 0.018 * Math.sin(now * 0.018) : 1;
+  const pulse = showPreview ? 1 + 0.03 * Math.sin(now * 0.022) : barPulse;
 
   const barW = 668, barH = 52, barX = (W - barW) / 2, barY = topY;
   ctx.save();
@@ -844,35 +910,41 @@ function drawHUD(now) {
   ctx.scale(pulse, pulse);
   ctx.translate(-cx, -(barY + barH / 2));
 
-  // 胶囊下的柔和投影（径向渐变，避免 shadowBlur）
-  ctx.fillStyle = '#000000';   // 先重置原生 2D 继承的半透明填充状态，再切渐变
+  // 胶囊下的柔和投影
+  ctx.fillStyle = '#000000';
   const bsg = ctx.createLinearGradient(0, barY + barH - 8, 0, barY + barH + 16);
   bsg.addColorStop(0, 'rgba(92,43,41,0.20)'); bsg.addColorStop(1, 'rgba(92,43,41,0)');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = bsg;
   rr(ctx, barX + 10, barY + barH - 8, barW - 20, 22, 11); ctx.fill();
+
   if (showOvertake) {
-    // 超车瞬间：顶栏青蓝流光底
+    // 达标瞬间：顶栏金→青流光底
     ctx.fillStyle = '#000000';
     const og = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-    og.addColorStop(0, '#00E8D0'); og.addColorStop(0.55, '#38BDF8'); og.addColorStop(1, '#7C9BFF');
+    og.addColorStop(0, '#FFE27A'); og.addColorStop(0.5, '#00E8D0'); og.addColorStop(1, '#38BDF8');
     ctx.fillStyle = '#000000';
     ctx.fillStyle = og;
     rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
-  } else if (nearUnlock) {
-    ctx.fillStyle = 'rgba(255, 236, 179, 0.97)';
+  } else if (showPreview) {
+    ctx.fillStyle = 'rgba(0, 245, 212, 0.94)';
+    rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
+  } else if (almostThere) {
+    ctx.fillStyle = 'rgba(255, 244, 214, 0.95)';
     rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
   } else {
-    ctx.fillStyle = almostThere ? 'rgba(255, 244, 214, 0.95)' : 'rgba(255, 250, 240, 0.88)';
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.88)';
     rr(ctx, barX, barY, barW, barH, 26); ctx.fill();
   }
 
-  // 追赶进度内衬填充（超车提示 / 临门一脚时让位于整条底色）
-  if (ghost && !showOvertake && !nearUnlock) {
-    const span = Math.max(1, ghost.score - UI.prevGhostScore);
-    const prog = Math.max(0, Math.min(1, ((st.score || 0) - UI.prevGhostScore) / span));
+  // 进度内衬（本段进度 = (curScore - prevGoalScore)/(goal.score - prevGoalScore)）
+  if (goal.kind !== 'max' && !showOvertake && !showPreview) {
+    let prevScore = 0;
+    for (const b of BLIND_BOX_SKINS) if (store.isSkinUnlocked(b.id)) prevScore = Math.max(prevScore, b.score);
+    for (const c of CHARACTER_ROSTER) if ((c.unlockScore || 0) <= 75 && isUnlocked(c.id) && c.unlockScore <= goal.score) prevScore = Math.max(prevScore, c.unlockScore || 0);
+    if (prevScore > goal.score) prevScore = 0;
+    const prog = Math.max(0, Math.min(1, (curScore - prevScore) / Math.max(1, goal.score - prevScore)));
     if (prog > 0.02) {
-      // 无 clip：用圆角进度条直接绘制（宽度随进度，右端圆角自然收口）
       const wProg = Math.max(10, barW * prog);
       rr(ctx, barX + 2, barY + 2, wProg - 4, barH - 4, 24);
       ctx.fillStyle = almostThere ? 'rgba(255, 168, 76, 0.28)' : 'rgba(0, 210, 180, 0.14)';
@@ -880,24 +952,33 @@ function drawHUD(now) {
     }
   }
 
-  ctx.strokeStyle = showOvertake ? 'rgba(255,255,255,0.95)' : nearUnlock ? '#FFB300' : almostThere ? '#FF8A3D' : 'rgba(255,255,255,0.88)';
-  ctx.lineWidth = (almostThere || nearUnlock) ? 3 : 2;
+  ctx.strokeStyle = showOvertake ? 'rgba(255,255,255,0.95)' : showPreview ? '#FFFFFF' : almostThere ? '#FF8A3D' : 'rgba(255,255,255,0.88)';
+  ctx.lineWidth = (almostThere || showOvertake) ? 3 : 2;
   rr(ctx, barX, barY, barW, barH, 26); ctx.stroke();
 
-  // 右侧 BPM 胶囊几何先行计算：ghostText 用 maxWidth 限宽，绝不与右侧 BPM 胶囊相撞
-  const bpmText = `${Math.round(st.bpm || 94)} BPM`;
+  // 右侧 BPM 胶囊几何先行计算
+  const bpmText = `${Math.round(st.bpm || 120)} BPM`;
   ctx.font = '900 21px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
   const bpmW = ctx.measureText(bpmText).width + 28;
   const bpmX = barX + barW - bpmW - 10, bpmY = barY + 7, bpmH = barH - 14;
 
   let ghostText;
-  if (showOvertake) ghostText = `★ ${overtakeToast.text}`;
-  else if (nearUnlock) ghostText = `★ 再拿 ${nearUnlock.d} 分解锁新潮玩【${nearUnlock.ch.name}】！`;
-  else if (ghost) ghostText = almostThere ? `⚡ 再拿 ${diff} 分即刻超车【${ghost.name}】！` : `距超越【${ghost.name}】还差 ${diff} 分`;
-  else ghostText = '★ 已登顶【全球实时榜首】！';
+  if (showOvertake) {
+    ghostText = UI.boxBanner ? `★ 已达成盲盒【${UI.boxBanner.name}】！本局结束立即开箱！` : `★ ${overtakeToast ? overtakeToast.text : ''}`;
+  } else if (showPreview) {
+    ghostText = UI.toast.text;
+  } else if (goal.kind === 'tier') {
+    ghostText = almostThere ? `★ 再拿 ${goal.need} 分晋升【${goal.name}】！` : `距晋升【${goal.name}】还差 ${goal.need} 分`;
+  } else if (goal.kind === 'max') {
+    ghostText = '★ 已解锁全部盲盒 · 全国跳绳王就是你！';
+  } else if (goal.kind === 'skin') {
+    ghostText = almostThere ? `★ 距开盲盒【${goal.name}】还差 ${goal.need} 分！` : `距开盲盒【${goal.name}】还差 ${goal.need} 分`;
+  } else {
+    ghostText = almostThere ? `★ 再拿 ${goal.need} 分解锁【${goal.name}】！` : `距解锁【${goal.name}】还差 ${goal.need} 分`;
+  }
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.font = '800 22px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
-  ctx.fillStyle = showOvertake ? '#FFFFFF' : nearUnlock ? '#8A4B00' : almostThere ? '#C83E1D' : '#5C2B29';
+  ctx.fillStyle = showOvertake ? '#2A1418' : showPreview ? '#053B38' : almostThere ? '#C83E1D' : '#5C2B29';
   ctx.fillText(ghostText, barX + 24, barY + barH / 2 + 1, bpmX - barX - 34);
 
   // 右侧 BPM 节拍脉冲胶囊绘制
@@ -1088,13 +1169,33 @@ function drawHUD(now) {
 
 }
 
-// ───────────────────────── 盲盒开箱特写（0.85s：掉落→抖动→礼花炸开→新武器/新潮玩） ─────────────────────────
+/** 盲盒推进：idx 递增展示下一件（重新 2200ms 计时），全部展示完则收起并放出结算卡；返回是否还有下一件 */
+function advanceBlindBox(now) {
+  const box = UI.box;
+  if (!box) return false;
+  if (box.idx + 1 < box.items.length) {
+    box.idx += 1;
+    box.at = now;
+    engine.spawnConfetti(24);
+    return true;
+  }
+  // 全部开完：底部主按钮「立即装备再战」默认装备最后开出的一件（或第一件）
+  const first = box.items[0];
+  UI.boxEquip = first ? { kind: first.kind, id: first.id, name: first.name } : null;
+  UI.box = null;
+  engine.spawnConfetti(20);
+  return false;
+}
+
+// ───────────────────────── 盲盒开箱特写（0~0.85s：掉落→抖动→礼花炸开；0.85~2.2s 展示+标签+点击继续） ─────────────────────────
 function drawBlindBox(now) {
   const box = UI.box;
   if (!box) return;
   const item = box.items[box.idx % box.items.length];
   const age = Math.max(0, now - box.at);
-  const t = Math.min(1, age / BOX_DURATION_MS);
+  const tAnim = Math.min(1, age / BOX_DURATION_MS);       // 0~0.85s 仪式动画进度
+  const t = tAnim;                                         // 动画曲线取值同前
+  const showK = Math.max(0, Math.min(1, (age - BOX_TAP_MIN_MS) / 160));   // 展示阶段淡入
   const cx = W / 2, cy = H * 0.42;
   const eased = 1 - Math.pow(1 - t, 3);
 
@@ -1148,8 +1249,12 @@ function drawBlindBox(now) {
     }
   }
 
-  // 3) 盲盒本体（3D 立体小盒，抖动 + 开盖）
+  // 3) 盲盒本体（3D 立体小盒，抖动 + 开盖）；开盖展示阶段（t>=0.58）本体渐隐到 0.22，突出新物品
   const openK = Math.min(1, Math.max(0, (t - 0.50) / 0.18));
+  const fadeK = Math.min(1, Math.max(0, (t - 0.58) / 0.16));
+  const bodyAlpha = 0.22 + 0.78 * (1 - fadeK);
+  ctx.save();
+  ctx.globalAlpha = bodyAlpha;
   const boxW = 180, boxH = 150;
   const bx = cx - boxW / 2 + shakeX, by = cy - boxH / 2 + dropY + 20;
   ctx.save();
@@ -1181,13 +1286,14 @@ function drawBlindBox(now) {
   ctx.beginPath(); ctx.ellipse(26, -34, 20, 13, 0.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
   ctx.restore();
+  ctx.restore();   // bodyAlpha 保存层
 
   // 4) 开箱后展示新武器/新潮玩 + 魔性梗标签
   if (openK > 0.2) {
     const popK = Math.min(1, (t - 0.56) / 0.2);
     const sc = 0.6 + 0.4 * (1 - Math.pow(1 - popK, 2)) + 0.04 * Math.sin(now * 0.02);
     ctx.save();
-    ctx.translate(cx, cy - 60);
+    ctx.translate(cx, cy - 112);
     ctx.scale(sc, sc);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // 新武器：画一条小身材质粒子（或角色小头像）
@@ -1238,14 +1344,42 @@ function drawBlindBox(now) {
     ctx.restore();
   }
 
-  // 提示文字
-  ctx.save();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.globalAlpha = Math.min(1, 0.55 + t * 1.2);
-  ctx.font = '800 24px "PingFang SC",system-ui,sans-serif';
-  ctx.fillStyle = '#FFFDF5';
-  drawCenteredText(ctx, item.kind === 'char' ? '恭喜开出新潮玩！' : '恭喜开出新武器！', cx, H - 100);
-  ctx.restore();
+  // 顶部小标题：已开出 + 连开进度（单局连开多件时显示 2/3）
+  if (showK > 0) {
+    ctx.save();
+    ctx.globalAlpha = showK;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
+    ctx.fillStyle = 'rgba(16, 10, 28, 0.92)';
+    const hd = `★ 已开盲盒 · ${item.kind === 'char' ? '新潮玩' : '新武器'}${box.items.length > 1 ? ` ${box.idx + 1}/${box.items.length}` : ''}`;
+    const hw = ctx.measureText(hd).width + 56;
+    const hy = Math.max(safeTop + 56, 110);
+    rr(ctx, cx - hw / 2, hy - 24, hw, 48, 24); ctx.fill();
+    ctx.strokeStyle = item.color || '#FFD166'; ctx.lineWidth = 3.5;
+    rr(ctx, cx - hw / 2, hy - 24, hw, 48, 24); ctx.stroke();
+    ctx.fillStyle = '#FFFDF5';
+    drawCenteredText(ctx, hd, cx, hy);
+    ctx.restore();
+  }
+
+  // 展示阶段：底部「点击继续」提示（呼吸箭头，0.85s 后点击任意处切下一件 / 展开结算卡）
+  if (showK > 0) {
+    const isLast = box.idx + 1 >= box.items.length;
+    const hint = isLast ? '点击继续 · 查看战报' : `点击继续 · 再开 1 个`;
+    ctx.save();
+    ctx.globalAlpha = showK;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
+    const hw2 = ctx.measureText(hint).width + 70;
+    const hy2 = H - 118 + 3 * Math.sin(age / 1000 * 6);
+    ctx.fillStyle = 'rgba(16, 10, 28, 0.92)';
+    rr(ctx, cx - hw2 / 2, hy2 - 28, hw2, 56, 28); ctx.fill();
+    ctx.strokeStyle = '#FFD166'; ctx.lineWidth = 3.5;
+    rr(ctx, cx - hw2 / 2, hy2 - 28, hw2, 56, 28); ctx.stroke();
+    ctx.fillStyle = '#FFE27A';
+    drawCenteredText(ctx, hint, cx, hy2);
+    ctx.restore();
+  }
 }
 
 // ───────────────────────── 结算战报（3D 潮玩礼券卡 + 盲盒进度 + 段位印章） ─────────────────────────
@@ -1375,16 +1509,16 @@ function drawGameOver(now) {
   {
     const tier = tierForScore(score);
     ctx.save();
-    // 印章挂在顶栏左下边缘（压住顶栏下沿），与 NEW! 错开
-    ctx.translate(cx + 172, cy + 172);
-    ctx.rotate(-0.07);
+    // 印章（高 34）挂在顶栏右侧、探头头像左上方，与下方 cy+250 的 92px 大分数彻底拉开间距
+    ctx.translate(cx + cardW - 256, cy + 78);
+    ctx.rotate(-0.08);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
-    const tw = ctx.measureText(tier.name).width + 40;
+    ctx.font = '900 20px "PingFang SC",system-ui,sans-serif';
+    const tw = ctx.measureText(tier.name).width + 34;
     ctx.fillStyle = '#FFFDF5';
-    rr(ctx, -tw / 2, -20, tw, 40, 20); ctx.fill();
-    ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 4;
-    rr(ctx, -tw / 2, -20, tw, 40, 20); ctx.stroke();
+    rr(ctx, -tw / 2, -17, tw, 34, 17); ctx.fill();
+    ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 3.5;
+    rr(ctx, -tw / 2, -17, tw, 34, 17); ctx.stroke();
     ctx.fillStyle = themeCol;
     drawCenteredText(ctx, tier.name, 0, 1);
     ctx.restore();
@@ -1453,8 +1587,8 @@ function drawGameOver(now) {
     ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
     const barText = goal
       ? (goal.kind === 'skin'
-        ? `🎁 距开盲盒【${goal.name}】还差 ${Math.max(0, goal.score - curBest)} 分！`
-        : `🎁 距解锁【${goal.name}】还差 ${Math.max(0, goal.score - curBest)} 分！`)
+        ? `★ 距开盲盒【${goal.name}】还差 ${Math.max(0, goal.score - curBest)} 分！`
+        : `★ 距解锁【${goal.name}】还差 ${Math.max(0, goal.score - curBest)} 分！`)
       : `★ 已解锁全部盲盒 · 冲刺【${tierForScore(Math.max(curBest, 0)).name}】`;
     ctx.fillStyle = '#FFFDF5';
     ctx.lineJoin = 'round';
@@ -1532,9 +1666,8 @@ function drawGameOver(now) {
   rr(ctx, sx, row2Y, sw, sh, 30); ctx.fill();
   const sg2 = ctx.createLinearGradient(sx, 0, sx + sw, 0);
   sg2.addColorStop(0, '#00F5D4'); sg2.addColorStop(1, '#FF4D6D');
-  ctx.fillStyle = '#000000';
-  ctx.fillStyle = sg2;
   ctx.lineWidth = 3.5;
+  ctx.strokeStyle = sg2;                 // 顶栏青→粉霓虹渐变描边（必须用 strokeStyle，不是 fillStyle）
   rr(ctx, sx + 2, row2Y + 2, sw - 4, sh - 4, 28); ctx.stroke();
   ctx.fillStyle = '#FFFDF5';
   ctx.font = '900 27px "PingFang SC",system-ui,sans-serif';
@@ -1749,7 +1882,8 @@ function drawPoster(now) {
     ctx.restore();
   }
 
-  // C 位潮玩角色（1.18x）+ 脚下圆盘胶囊
+  // C 位潮玩角色 + 脚下圆盘胶囊
+  // 高屏（H>1420）按 H 弹性分配垂直位置：heroY = statsY + (ty2 - statsY)*0.72，放大到 1.14x，消灭中部断层空白
   const A = GAME_CONFIG.anchors;
   const ch = CHARACTER_ROSTER[UI.charIdx % CHARACTER_ROSTER.length];
   const st = engine.getSnapshot ? engine.getSnapshot() : {};
@@ -1757,8 +1891,13 @@ function drawPoster(now) {
   const heroCh = CHARACTER_ROSTER.find((c) => c.id === heroId) || ch;
   const sp = engine.assets.sprites;
   const s = sp[`${heroId}_idle`];
-  const scale = A.heroScale * 1.04;   // 角色立绘顶边约 y=662，与上方「已踩头超越」胶囊留 120px+ 净空
-  const heroY = Math.max(safeTop + 420, H - 386);   // 16:9: 948；相对 H 底部对齐
+  const tall = H > 1420;
+  const ty2P = H - 300;                                // 话题条中心
+  const quipY = statsY + 38;
+  const scale = A.heroScale * (tall ? 1.14 : 1.04);
+  const heroY = tall
+    ? Math.round(Math.max(quipY + 22 + 384 * scale * 0.55, Math.min(ty2P - 46 - 23, statsY + (ty2P - statsY) * 0.72)))
+    : Math.max(safeTop + 420, H - 386);                // 16:9: 948
   engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
   if (s && s.img) {
     const fw = 384, fh = 384;
@@ -1773,7 +1912,7 @@ function drawPoster(now) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '800 23px "PingFang SC",system-ui,sans-serif';
   const cw2 = ctx.measureText(capText).width + 56;
-  const capY = heroY + 16;   // 16:9: 964；名牌高 46，底边 987
+  const capY = heroY + 16;   // 16:9: 964；名牌高 46；高屏底边紧贴 ty2-46（不压话题条）
   ctx.fillStyle = 'rgba(12,18,34,0.82)';
   rr(ctx, cx - cw2 / 2, capY - 23, cw2, 46, 23); ctx.fill();
   ctx.strokeStyle = 'rgba(0,245,212,0.85)'; ctx.lineWidth = 2.5;
@@ -1820,9 +1959,8 @@ function drawPoster(now) {
     rr(ctx, sb.x, sb.y, sb.w, sb.h, 45); ctx.fill();
     const hg2 = ctx.createLinearGradient(sb.x, 0, sb.x + sb.w, 0);
     hg2.addColorStop(0, '#00F5D4'); hg2.addColorStop(1, '#FF4D6D');
-    ctx.fillStyle = '#000000';
-    ctx.fillStyle = hg2;
     ctx.lineWidth = 3.5;
+    ctx.strokeStyle = hg2;               // 青→粉渐变描边（strokeStyle）
     rr(ctx, sb.x + 2, sb.y + 2, sb.w - 4, sb.h - 4, 43); ctx.stroke();
     ctx.fillStyle = '#FFFDF5';
     drawCenteredText(ctx, '分享 / 保存高清战报图', cx, sb.y + sb.h / 2);
@@ -1933,14 +2071,18 @@ function drawFeedPoster(now) {
   drawCenteredText(ctx, quip, cx, qy);
   ctx.restore();
 
-  // 角色
+  // 角色（高屏弹性：与普通海报同规则）
   const A = GAME_CONFIG.anchors;
   const st = engine.getSnapshot ? engine.getSnapshot() : {};
   const heroId = st.heroId || (CHARACTER_ROSTER[UI.charIdx % CHARACTER_ROSTER.length] || {}).id || 'girl';
   const sp = engine.assets.sprites;
   const spr = sp[`${heroId}_idle`];
-  const scale = A.heroScale * 1.04;
-  const heroY = Math.max(safeTop + 420, H - 386);
+  const ty2F = H - 300;
+  const tallF = H > 1420;
+  const scale = A.heroScale * (tallF ? 1.14 : 1.04);
+  const heroY = tallF
+    ? Math.round(Math.max(qy + 22 + 384 * scale * 0.52, Math.min(ty2F - 46 - 23, statsY + (ty2F - statsY) * 0.72)))
+    : Math.max(safeTop + 420, H - 386);
   engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
   if (spr && spr.img) {
     const fw = 384, fh = 384;
@@ -1963,6 +2105,15 @@ function drawFeedPoster(now) {
   rr(ctx, cx - tw2 / 2, ty2 - 28, tw2, 56, 28); ctx.stroke();
   ctx.fillStyle = '#08202a';
   drawCenteredText(ctx, topicText, cx, ty2);
+  ctx.restore();
+
+  // 底部轻量提示（轻触返回战报）
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.globalAlpha = 0.85;
+  ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
+  ctx.fillStyle = '#D8E8FF';
+  drawCenteredText(ctx, '轻触屏幕返回战报', cx, H - 78);
   ctx.restore();
 
   // 底部主 CTA：去详情页评论区晒分（视觉矩形 440x88 + 外扩热区）
@@ -1996,11 +2147,13 @@ function frame(now) {
     engine.render();
     if (UI.box) {
       const age = now - UI.box.at;
-      if (age < BOX_BOX_MS) { drawBlindBox(now); }
-      else {
-        // 开箱完：切到下一件或结束（保留结算卡，底部主按钮变「立即装备再战」）
-        UI.box = null;
-        engine.spawnConfetti(20);
+      if (age < BOX_TOTAL_MS) {
+        drawBlindBox(now);
+        // 盲盒激活期间拦截结算卡底层按钮热区（防止误触重开/换人/分享）
+        UI.hit.restart = null; UI.hit.switchChar = null; UI.hit.sharePoster = null; UI.hit.shareBadge = null;
+      } else {
+        // 到时自动：还有下一件盲盒 → 递增 idx 重新计时；否则收起盲盒露出结算卡
+        advanceBlindBox(now);
       }
     }
     if (!UI.box) drawGameOver(now);   // 盲盒特写期间不叠画结算卡
@@ -2043,8 +2196,12 @@ function startNewRun() {
   engine.setHero(targetId);
   engine.setSkin(currentSkinKey());
 
-  // Feed 诱饵点击接管：立刻清零 attract 演示态，无缝切入正式 120 BPM 开局
+  // Feed 诱饵点击接管：立刻清零 attract 演示态，跳过 0.45s 静止暖场，无缝切入正式 120 BPM 开局
+  const fromFeedAttract = Boolean(engine.attractMode);
   if (engine.attractMode) engine.setAttractMode(false);
+  // 取消尚未触发的结算入场/盲盒：重开时绝不残留定时器
+  if (UI.gameoverTimer) { clearTimeout(UI.gameoverTimer); UI.gameoverTimer = null; }
+  UI.box = null; UI.boxPending = null;
   audio.unlock();
   audio.stopBgm();          // 先复位（上一局可能停在 fever 模式），再起 groove 主循环
   audio.startBgm();
@@ -2055,14 +2212,14 @@ function startNewRun() {
   UI.isNewRecord = false;
   UI.unlockAt = 0;
   UI.popups = [];
-  UI.nextGhostIdx = 0;
-  UI.prevGhostScore = 0;
+  UI.reachedBoxes = [];
+  UI.boxBanner = null;
   UI.scorePopAt = 0;
   UI.comboPopAt = 0;
   UI.modePreview = 'normal';
 
   store.setSelectedChar(targetId);
-  engine.start({ externalLoop: true });
+  engine.start({ externalLoop: true, skipWarmup: fromFeedAttract });
 }
 
 function nextChar(dir) {
@@ -2082,10 +2239,14 @@ function nextChar(dir) {
 function cycleSkin() {
   const list = unlockedSkinKeys();
   if (list.length <= 1) {
-    // 只有经典竞技绳：提示盲盒解锁进度，而不是静默无反应
-    const goal = nextBlindGoal(UI.best || 0);
-    const tip = goal ? `再拿 ${Math.max(0, goal.score - (UI.best || 0))} 分盲盒开【${goal.name}】！` : '已解锁全部武器！';
-    UI.toast = { text: '🎁 ' + tip, at: performance.now() };
+    // 只有经典竞技绳：弹清晰提示气泡 + 轻晃 + 原生 toast，绝不静默无反应
+    const nb = BLIND_BOX_SKINS.find((b) => !store.isSkinUnlocked(b.id));
+    const nbName = nb ? ((ROPE_SKINS[nb.id] && ROPE_SKINS[nb.id].name) || nb.id) : '';
+    const tip = nb ? `单局满 ${nb.score} 分立即开盲盒解锁【${nbName}】！` : '已解锁全部武器！';
+    UI.toast = { text: '★ ' + tip, at: performance.now() };
+    UI.showcaseToast = { text: tip, at: performance.now() };
+    UI.showcaseShakeAt = performance.now();
+    try { runtime && runtime.showToast && runtime.showToast({ title: tip, icon: 'none', duration: 2200 }); } catch (_) {}
     store.vibrateShort();
     return;
   }
@@ -2105,10 +2266,8 @@ function cycleSkin() {
 function syncAttractMode() {
   const want = Boolean(isFeedPreview && UI.scene === 'showcase' && !engine.running);
   if (want) {
-    // 轮播用已解锁的整活武器：优先大葱→拉面→光剑中已解锁者；全锁时退回当前皮肤
-    const showcasePool = ['scallion', 'ramen', 'laser'].filter((id) => store.isSkinUnlocked(id));
-    const first = showcasePool[0] || currentSkinKey();
-    engine.setAttractMode(true, { heroId: (hasCharSprite('girl') ? 'girl' : (engine.heroId || 'girl')), skinKey: first });
+    // Feed 首帧直接甩「山东大葱」（不受玩家解锁状态限制），每 3 圈轮播 大葱→拉面→赛博光剑
+    engine.setAttractMode(true, { heroId: (hasCharSprite('girl') ? 'girl' : (engine.heroId || 'girl')), skinKey: 'scallion' });
     UI.hit.left = null; UI.hit.right = null; UI.hit.skin = null;
     UI.hit.play = { x: 0, y: 0, w: W, h: H };
   } else if (engine.attractMode) {
@@ -2133,7 +2292,7 @@ function hitTest(p) {
 
 let lastTapAt = 0;
 // 按按钮 ID 独立冷却（互不锁死）：切人/换绳 55ms 极速连按；开跳/再战/换人/分享/音量 各自 160ms
-const MENU_COOLDOWN = { left: 55, right: 55, skin: 55, play: 160, restart: 160, switchChar: 160, sharePoster: 160, audio: 160 };
+const MENU_COOLDOWN = { left: 55, right: 55, skin: 55, play: 160, restart: 160, switchChar: 160, sharePoster: 160, audio: 160, boxNext: 120 };
 let menuCooldownMap = {};
 // 菜单场景 onTouchEnd 抬手兜底状态：记录每次按下的起点/时间/该按下是否已触发按钮
 let downPt = null, downTime = 0, downHandled = false;
@@ -2161,7 +2320,7 @@ function handleTapPoint(p) {
   if (UI.scene === 'showcase') {
     // Feed 静默诱饵态：点屏幕任意处 → 立刻清零接管，播放 120 BPM 正式开局（唯一音频解锁出口）
     if (isFeedPreview || engine.attractMode) {
-      if (guardMenuTap('play')) { engine.setAttractMode(false); startNewRun(); }
+      if (guardMenuTap('play')) startNewRun();   // startNewRun 内捕获 attractMode 后自清并 skipWarmup
       return;
     }
     // 用户在选人橱窗的首次真实触摸：允许音频发声（Feed 预览态未点击前保持静音）
@@ -2176,6 +2335,18 @@ function handleTapPoint(p) {
   }
 
   if (UI.scene === 'gameover') {
+    // 盲盒特写激活期间：拦截底层所有按钮热区；0.85s 后点击任意处 → 切下一件盲盒或立即展开结算卡
+    if (UI.box) {
+      const boxAge = now - UI.box.at;
+      if (boxAge < BOX_TAP_MIN_MS) return;           // 仪式动画期间不响应，防止误触跳过
+      UI.hit.restart = null; UI.hit.switchChar = null; UI.hit.sharePoster = null; UI.hit.shareBadge = null;
+      if (guardMenuTap('boxNext')) {
+        advanceBlindBox(now);
+      }
+      return;
+    }
+    // 盲盒物品展示完后若仍有待开箱（旧路径兜底）
+    if (UI.boxPending) { UI.box = { items: UI.boxPending.items, idx: 0, at: now, opened: [] }; UI.boxPending = null; return; }
     // 先判「晒高分战报」：其右上角「炫耀!」呼吸角标是独立扩展热区（贴合气泡外沿）
     if (hit(UI.hit.sharePoster) || hit(UI.hit.shareBadge)) { if (guardMenuTap('sharePoster')) enterPoster(); return; }
     if (hit(UI.hit.restart)) { if (guardMenuTap('restart')) startNewRun(); return; }
