@@ -61,6 +61,7 @@ const UI = {
   modePreview: 'normal',
   posterAt: 0,
   posterToastShown: false,
+  pressed: null,
 };
 
 const engine = new RhythmRopeEngine(canvas, {
@@ -148,6 +149,17 @@ const engine = new RhythmRopeEngine(canvas, {
 });
 
 window.__rr = { engine, UI, store, audio };
+
+// ───────────────────────── 按压回弹反馈（110ms 0.94x） ─────────────────────────
+const PRESS_FEEDBACK_MS = 110;
+function pressScale(id) {
+  const pr = UI.pressed;
+  if (!pr || pr.id !== id) return 1;
+  const age = performance.now() - pr.at;
+  if (age >= PRESS_FEEDBACK_MS) { UI.pressed = null; return 1; }
+  const k = age / PRESS_FEEDBACK_MS;
+  return 1 - 0.06 * Math.sin(Math.PI * Math.min(1, k));
+}
 
 // ───────────────────────── Canvas 矢量绘图辅助 ─────────────────────────
 function rr(c, x, y, w, h, r) {
@@ -255,7 +267,13 @@ function drawShowcase(now) {
   const arrowY = 740, R = 35;
   if (!isFeedPreview) {
     const drawArrow = (cx, dir) => {
+      const prArrow = pressScale(dir < 0 ? 'left' : 'right');
       ctx.save();
+      if (prArrow !== 1) {
+        ctx.translate(cx, arrowY);
+        ctx.scale(prArrow, prArrow);
+        ctx.translate(-cx, -arrowY);
+      }
       // 软阴影用「多层下移椭圆渐变」代替 shadowBlur（移动端 2D 更快）
       ctx.fillStyle = 'rgba(255,250,240,0.94)';   // 先以不透明/浅色填充重置原生 2D 继承的半透明状态
       const sg = ctx.createRadialGradient(cx, arrowY + 6, R * 0.3, cx, arrowY + 6, R * 1.25);
@@ -284,8 +302,9 @@ function drawShowcase(now) {
     };
     drawArrow(130, -1);
     drawArrow(620, 1);
-    UI.hit.left = { x: 130 - 48, y: arrowY - 48, w: 96, h: 96 };
-    UI.hit.right = { x: 620 - 48, y: arrowY - 48, w: 96, h: 96 };
+    // 拇指友好热区（与角色名牌胶囊/换肤胶囊零重叠）：左侧贴边、右侧贴边，106<->106
+    UI.hit.left = { x: 20, y: 662, w: 196, h: 156 };
+    UI.hit.right = { x: 534, y: 662, w: 196, h: 156 };
   } else {
     UI.hit.left = null; UI.hit.right = null;
   }
@@ -319,7 +338,13 @@ function drawShowcase(now) {
     ctx.save();
     ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
     const sw = Math.max(268, ctx.measureText(skinText).width + 64);
-    const sh = 50, sx = (W - sw) / 2, sy = unlocked ? 992 : 1004;
+    const sh = 58, sx = (W - sw) / 2, sy = unlocked ? 986 : 998;
+    const prSkin = pressScale('skin');
+    if (prSkin !== 1) {
+      ctx.translate(sx + sw / 2, sy + sh / 2);
+      ctx.scale(prSkin, prSkin);
+      ctx.translate(-(sx + sw / 2), -(sy + sh / 2));
+    }
     ctx.fillStyle = 'rgba(28, 32, 52, 0.80)';
     rr(ctx, sx, sy, sw, sh, 25); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 2;
@@ -331,8 +356,8 @@ function drawShowcase(now) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(skinText, sx + sw / 2 + 8, sy + sh / 2 + 1);
     ctx.restore();
-    // 点击热区高度扩充至 88px 满足小站规范
-    UI.hit.skin = { x: sx - 12, y: sy - 19, w: sw + 24, h: 88 };
+    // 拇指友好热区：左右各外扩 44（完整覆盖右侧 ▶ 外沿指腹落点），上下各外扩 26，高度 110
+    UI.hit.skin = { x: sx - 44, y: sy - 26, w: sw + 88, h: 110 };
   } else {
     UI.hit.skin = null;
   }
@@ -341,9 +366,10 @@ function drawShowcase(now) {
   if (!isFeedPreview) {
     const btnW = 340, btnH = 96, cx = W / 2, cy = 1148;
     const breathe = 1 + 0.024 * Math.sin(t * 3.0);
+    const prPlay = pressScale('play');
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(breathe, breathe);
+    ctx.scale(breathe * prPlay, breathe * prPlay);
     const bx2 = -btnW / 2, by2 = -btnH / 2;
     if (unlocked) {
       ctx.fillStyle = '#D94B30';
@@ -373,7 +399,8 @@ function drawShowcase(now) {
       ctx.fillText(`满 ${ch.unlockScore} 分解锁`, 0, 2);
     }
     ctx.restore();
-    UI.hit.play = { x: cx - btnW / 2 - 16, y: cy - btnH / 2 - 10, w: btnW + 32, h: btnH + 36 };
+    // 拇指友好热区：完整包住 1.024x 呼吸放大上沿与底部 3D 厚度层外侧
+    UI.hit.play = { x: cx - 220, y: 1084, w: 440, h: 160 };
   } else if (isFeedPreview && UI.scene === 'showcase') {
     UI.hit.play = { x: 0, y: 0, w: W, h: H };
   }
@@ -426,6 +453,12 @@ function drawAudioToggle(now) {
   const bx = 54, by = safeTop + 108, br = 27;
   const muted = Boolean(audio.muted);
   ctx.save();
+  const prAudio = pressScale('audio');
+  if (prAudio !== 1) {
+    ctx.translate(bx, by);
+    ctx.scale(prAudio, prAudio);
+    ctx.translate(-bx, -by);
+  }
   ctx.fillStyle = 'rgba(20, 14, 30, 0.42)';
   ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.62)'; ctx.lineWidth = 2;
@@ -447,7 +480,8 @@ function drawAudioToggle(now) {
     ctx.beginPath(); ctx.arc(bx + 3, by, 12, -0.7, 0.7); ctx.stroke();
   }
   ctx.restore();
-  UI.hit.audioToggle = { x: bx - 44, y: by - 44, w: 88, h: 88 };
+  // 热区向左直通屏幕边缘 x=0，防止点左边缘穿透误跳
+  UI.hit.audioToggle = { x: 0, y: Math.max(0, by - 56), w: 116, h: 112 };
 }
 
 function drawHUD(now) {
@@ -799,8 +833,14 @@ function drawGameOver(now) {
     ctx.restore();
   }
 
-  const drawBtn = (bx, by, bw, bh, label, primary) => {
+  const drawBtn = (bx, by, bw, bh, label, primary, pressId) => {
     ctx.save();
+    const prBtn = pressId ? pressScale(pressId) : 1;
+    if (prBtn !== 1) {
+      ctx.translate(bx + bw / 2, by + bh / 2);
+      ctx.scale(prBtn, prBtn);
+      ctx.translate(-(bx + bw / 2), -(by + bh / 2));
+    }
     if (primary) {
       ctx.fillStyle = '#D94B30';
       rr(ctx, bx, by + 6, bw, bh, 30); ctx.fill();
@@ -822,14 +862,20 @@ function drawGameOver(now) {
   };
 
   // 底部按钮区：第一行通栏主按钮（522 宽），第二行双按钮（252 宽 ×2，间距 18），热区均 >= 88x88
-  const btnY = cy + cardH - 216;
-  drawBtn(cx + 44, btnY, 522, 84, '立 刻 再 战', true);
-  const row2Y = btnY + 102;
-  drawBtn(cx + 44, row2Y, 252, 82, '换 人 / 换 绳', false);
+  const btnY = cy + cardH - 222;
+  drawBtn(cx + 44, btnY, 522, 84, '立 刻 再 战', true, 'restart');
+  const row2Y = btnY + 108;
+  drawBtn(cx + 44, row2Y, 252, 82, '换 人 / 换 绳', false, 'switchChar');
 
   // 第二行右：晒 高 分 战 报（抖音潮酷深色底 + 青→粉渐变描边；纯荣誉展示，不绑定任何奖励）
   const sx = cx + 314, sw = 252, sh = 82;
   ctx.save();
+  const prShare = pressScale('sharePoster');
+  if (prShare !== 1) {
+    ctx.translate(sx + sw / 2, row2Y + sh / 2);
+    ctx.scale(prShare, prShare);
+    ctx.translate(-(sx + sw / 2), -(row2Y + sh / 2));
+  }
   ctx.fillStyle = '#181A2A';
   rr(ctx, sx, row2Y, sw, sh, 30); ctx.fill();
   const sg2 = ctx.createLinearGradient(sx, 0, sx + sw, 0);
@@ -860,9 +906,14 @@ function drawGameOver(now) {
   }
   ctx.restore();
 
-  UI.hit.restart = { x: cx + 44, y: btnY - 3, w: 522, h: 90 };
-  UI.hit.switchChar = { x: cx + 44, y: row2Y - 3, w: 252, h: 90 };
-  UI.hit.sharePoster = { x: sx, y: row2Y - 3, w: sw, h: 90 };
+  // 拇指友好热区：主按钮左右各外扩 28、底部包住 +8px 3D 厚度层
+  UI.hit.restart = { x: cx + 16, y: btnY - 22, w: 578, h: 118 };
+  // 「换人/换绳」向左外扩 28、向右延伸至两按钮中缝（x=374）、底部外扩 24
+  UI.hit.switchChar = { x: cx + 16, y: row2Y - 10, w: 288, h: 116 };
+  // 「晒高分战报」自中缝 x=376 起、向右外扩 32，底部包住 3D 厚度层
+  UI.hit.sharePoster = { x: 376, y: row2Y - 11, w: 292, h: 117 };
+  // 右上角「炫耀!」呼吸角标专属热区
+  UI.hit.shareBadge = (UI.isNewRecord || score >= 35) ? { x: sx + sw - 70, y: row2Y - 26, w: 106, h: 48 } : null;
   ctx.restore();
 }
 
@@ -888,7 +939,7 @@ function enterPoster() {
   UI.posterAt = performance.now();
   UI.posterToastShown = true;
   UI.hit.left = null; UI.hit.right = null; UI.hit.skin = null;
-  UI.hit.restart = null; UI.hit.switchChar = null; UI.hit.play = null;
+  UI.hit.restart = null; UI.hit.switchChar = null; UI.hit.play = null; UI.hit.shareBadge = null;
   UI.hit.posterBack = { x: 0, y: 0, w: W, h: H };
   UI.hit.posterShare = null;
   // 小站环境：提示可截屏发抖音/评论区（合规荣誉展示）
@@ -898,7 +949,7 @@ function enterPoster() {
   // Feed 态：海报底部额外提供“去详情页评论区晒分”胶囊（唯一使用 dy.createInteractiveButton 的场景，离开立即销毁）
   const isFeed = isFeedPreview;
   const capRect = isFeed
-    ? { x: W / 2 - 220, y: 1078, w: 440, h: 90 }
+    ? { x: W / 2 - 240, y: 1060, w: 480, h: 126 }
     : null;
   if (runtime && runtime.syncShareButton) {
     try {
@@ -1103,7 +1154,7 @@ function drawPoster(now) {
 
   // 主工程 H5：海报底部“分享 / 保存高清战报图”（小站构建 runtime 存在，不显示）
   if (!runtime) {
-    const sb = { x: cx - 230, y: 1078, w: 460, h: 90 };
+    const sb = { x: cx - 260, y: 1058, w: 520, h: 130 };
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
@@ -1226,10 +1277,11 @@ function cycleSkin() {
 
 function toLogical(ev) {
   const r = canvas.getBoundingClientRect();
-  // TouchEvent 下 clientX/clientY 挂在 touches[0]/changedTouches[0] 上，直接读 ev.clientX 会得到 undefined → NaN
-  const t = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]) || ev;
-  const cx = t.clientX ?? t.pageX ?? 0;
-  const cy = t.clientY ?? t.pageY ?? 0;
+  // TouchEvent 下本次新按下的触点优先取 changedTouches[0]：多指/握持时 touches[0] 可能是手掌常驻触点，
+  // 先取 touches[0] 会把按钮点击吞掉；同时兼容 clientX/pageX/screenX/x 四种坐标字段
+  const t = (ev.changedTouches && ev.changedTouches[0]) || (ev.touches && ev.touches[0]) || ev;
+  const cx = t.clientX ?? t.pageX ?? t.screenX ?? t.x ?? 0;
+  const cy = t.clientY ?? t.pageY ?? t.screenY ?? t.y ?? 0;
   const rw = r && r.width > 0 ? r.width : (window.innerWidth || 390);
   const rh = r && r.height > 0 ? r.height : (window.innerHeight || 844);
   return { x: ((cx - (r ? r.left : 0)) / rw) * W, y: ((cy - (r ? r.top : 0)) / rh) * H };
@@ -1245,50 +1297,68 @@ let lastMenuTapAt = 0;
 function handleTapPoint(p) {
   if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
   const now = performance.now();
-  // 分级防抖：菜单/按钮（换人、换绳、开跳、结算、海报、音量开关）用 130ms 冷却防误连跳；
-  // 局内跳绳点击保持 25ms 极速响应（支持双拇指交替狂点与高速金绳二连点）。
-  const isMenuTap = UI.scene !== 'playing' || (UI.hit.audioToggle && hitTest(p)(UI.hit.audioToggle));
-  if (isMenuTap) {
-    if (now - lastMenuTapAt < 130) return;
+  const hit = hitTest(p);
+
+  // 菜单防连跳只在「真实命中某个按钮」时才启动冷却：擦边点空背景不会吞掉紧接着的第二次有效点击
+  const guardMenuTap = (id) => {
+    if (now - lastMenuTapAt < 130) return false;
     lastMenuTapAt = now;
     lastTapAt = now;
-  } else {
-    if (now - lastTapAt < 25) return;
-    lastTapAt = now;
-  }
-
-  const hit = hitTest(p);
+    UI.pressed = { id, at: now };   // 110ms 按压微缩反馈
+    return true;
+  };
 
   if (UI.scene === 'showcase') {
     // 用户在选人橱窗的首次真实触摸：允许音频发声（Feed 预览态未点击前保持静音）
     audio.unlock();
-    if (hit(UI.hit.left)) { nextChar(-1); return; }
-    if (hit(UI.hit.right)) { nextChar(1); return; }
-    if (hit(UI.hit.skin)) { cycleSkin(); return; }
+    if (hit(UI.hit.left)) { if (guardMenuTap('left')) nextChar(-1); return; }
+    if (hit(UI.hit.right)) { if (guardMenuTap('right')) nextChar(1); return; }
+    if (hit(UI.hit.skin)) { if (guardMenuTap('skin')) cycleSkin(); return; }
     if (isFeedPreview || hit(UI.hit.play)) {
-      startNewRun();
+      if (guardMenuTap('play')) startNewRun();
     }
     return;
   }
 
   if (UI.scene === 'gameover') {
-    if (hit(UI.hit.restart)) { startNewRun(); return; }
-    if (hit(UI.hit.switchChar)) { UI.scene = 'showcase'; return; }
-    if (hit(UI.hit.sharePoster)) { enterPoster(); return; }
+    // 先判「晒高分战报」：其右上角「炫耀!」呼吸角标是独立扩展热区（贴合气泡外沿）
+    if (hit(UI.hit.sharePoster) || hit(UI.hit.shareBadge)) { if (guardMenuTap('sharePoster')) enterPoster(); return; }
+    if (hit(UI.hit.restart)) { if (guardMenuTap('restart')) startNewRun(); return; }
+    if (hit(UI.hit.switchChar)) {
+      if (!guardMenuTap('switchChar')) return;
+      // Feed 态结算里没有选人页可退：请求宿主进入详情页再切回选人橱窗
+      if (isFeedPreview) {
+        try { runtime && runtime.enterDetail && runtime.enterDetail(); } catch (_) {}
+      }
+      UI.scene = 'showcase';
+      return;
+    }
     return;
   }
 
   if (UI.scene === 'poster') {
-    // 海报页：点击任意处返回战报（Feed 态下 CTA 胶囊由原生按钮接管，不落到画布点击）
-    if (isFeedPreview && UI.hit.feedShareCta && hit(UI.hit.feedShareCta)) return;
+    // 海报页：点击任意处返回战报
+    // Feed 态 CTA 胶囊由原生按钮接管；若手指从圆角穿透落到画布上，直接进详情页（不再空 return）
+    if (isFeedPreview && UI.hit.feedShareCta && hit(UI.hit.feedShareCta)) {
+      try { runtime && runtime.enterDetail && runtime.enterDetail(); } catch (_) {}
+      return;
+    }
     // H5 网页版：点“分享 / 保存高清战报图”按钮 → 系统分享或下载 PNG（不退出海报）
     if (!runtime && UI.hit.posterShare && hit(UI.hit.posterShare)) { h5SharePoster(); return; }
     exitPoster();
     return;
   }
 
-  // 局内左上角音量开关（热区 88x88）
-  if (hit(UI.hit.audioToggle)) { audio.setMuted(!audio.muted); return; }
+  // 局内左上角音量开关（菜单类，走 130ms 冷却）
+  if (hit(UI.hit.audioToggle)) {
+    if (!guardMenuTap('audio')) return;
+    audio.setMuted(!audio.muted);
+    return;
+  }
+
+  // 局内跳绳点击：保持 25ms 极速响应（双拇指交替狂点 / 高速金绳二连点）
+  if (now - lastTapAt < 25) return;
+  lastTapAt = now;
 
   audio.unlock();
   engine.onTap(p.x, p.y);
