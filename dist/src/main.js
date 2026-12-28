@@ -889,8 +889,6 @@ function enterPoster() {
   UI.hit.restart = null; UI.hit.switchChar = null; UI.hit.play = null;
   UI.hit.posterBack = { x: 0, y: 0, w: W, h: H };
   UI.hit.posterShare = null;
-  UI.h5Sharing = false;
-  UI.posterToast = null;
   // 小站环境：提示可截屏发抖音/评论区（合规荣誉展示）
   try { runtime && runtime.showToast && runtime.showToast({ title: '截屏即可发抖音或评论区晒战绩！', icon: 'none', duration: 2500 }); } catch (_) {}
   // 主工程 H5：记录即将触发渲染，真机外环境提供分享/保存按钮
@@ -919,49 +917,6 @@ function exitPoster() {
   UI.hit.feedShareCta = null;
   UI.h5Sharing = false;
   try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
-}
-
-
-
-/** H5 环境：调用系统分享 / 保存战报图（仅主工程浏览器预览使用；小站构建不包含此按钮） */
-async function h5SharePoster() {
-  if (UI.h5Sharing) return;
-  UI.h5Sharing = true;
-  const { score } = UI.lastRun || { score: 0 };
-  const text = `我在 #节奏跳绳王 跳出了 ${score} 分，敢来破我纪录吗？`;
-  const title = '节奏跳绳王战报';
-  const fileName = `rhythm-rope-poster-${score}分.png`;
-  try {
-    const blob = await new Promise((resolve) => {
-      if (canvas.toBlob) canvas.toBlob((b) => resolve(b), 'image/png');
-      else resolve(null);
-    });
-    if (!blob) throw new Error('toBlob failed');
-    const file = (typeof File !== 'undefined') ? new File([blob], fileName, { type: 'image/png' }) : null;
-    let shared = false;
-    if (file && typeof navigator !== 'undefined' && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title, text });
-        shared = true;
-      } catch (err) {
-        if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) shared = true;
-      }
-    }
-    if (!shared) {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 4000);
-    }
-    UI.posterToast = { text: shared ? '战报已分享' : '战报图已保存为高清 PNG', at: performance.now() };
-  } catch (_) {
-    UI.posterToast = { text: '分享失败，请长按海报手动保存', at: performance.now() };
-  } finally {
-    UI.h5Sharing = false;
-  }
 }
 
 function drawPoster(now) {
@@ -1314,7 +1269,6 @@ function handleTapPoint(p) {
   if (UI.scene === 'poster') {
     // 海报页：点击任意处返回战报（Feed 态下 CTA 胶囊由原生按钮接管，不落到画布点击）
     if (isFeedPreview && UI.hit.feedShareCta && hit(UI.hit.feedShareCta)) return;
-    if (UI.hit.posterShare && hit(UI.hit.posterShare)) { h5SharePoster(); return; }
     exitPoster();
     return;
   }
@@ -1326,13 +1280,8 @@ function handleTapPoint(p) {
   engine.onTap(p.x, p.y);
 }
 
-// H5 本地输入：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
-// 主工程浏览器预览没有 dy，这里用 pointer/touch 事件换算逻辑坐标后走同一个 handleTapPoint(p)（单一入口，无双事件竞争）。
-function onLocalPointerDown(ev) {
-  if (ev && ev.cancelable) ev.preventDefault();
-  handleTapPoint(toLogical(ev));
-}
-window.addEventListener('pointerdown', onLocalPointerDown);
+// 输入源统一：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
+// 不再在 canvas 上重复绑定 pointerdown/touchstart/mousedown（避免双事件竞争与 TouchEvent clientX NaN）。
 // 键盘 Space/ArrowUp 仅保留供本地浏览器调试。
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'ArrowUp') {

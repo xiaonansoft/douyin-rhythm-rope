@@ -317,8 +317,20 @@ export class RhythmRopeEngine {
   }
 
   async init(heroId = 'girl') {
-    this.canvas.width = GAME_CONFIG.designWidth;
-    this.canvas.height = GAME_CONFIG.designHeight;
+    // 注意：写 canvas.width/height 会重置 2D 上下文状态（imageSmoothingEnabled/Quality、transform 等），
+    // 而 main.js 的 ctx 与 this.ctx 是 init 之前缓存的同一上下文：重置后需重新设回，
+    // 否则小站版里文字/图片平滑设置丢失（首次点击前测到的画面与点击后不一致的隐患）
+    const dw = GAME_CONFIG.designWidth, dh = GAME_CONFIG.designHeight;
+    if (this.canvas.width !== dw) this.canvas.width = dw;
+    if (this.canvas.height !== dh) this.canvas.height = dh;
+    if (this.canvas.width !== dw) this.canvas.width = dw;
+    if (this.canvas.height !== dh) this.canvas.height = dh;
+    try {
+      if (this.ctx) {
+        this.ctx.imageSmoothingEnabled = true;
+        this.ctx.imageSmoothingQuality = 'medium';
+      }
+    } catch (_) {}
     // Tier-0：只等 5 张关键图就出首帧（解决门户首屏截图超时）；其余 15 张由 loadTier1 后台渐进补齐
     const status = await this.assets.loadTier0(ASSET_MANIFEST, heroId || 'girl');
     return status;
