@@ -168,7 +168,7 @@ const UI = {
   skinIdx: 0,
   best: 0,
   isNewRecord: false,
-  lastRun: { score: 0, bpm: 120, maxCombo: 0, heroId: 'girl', skinKey: 'classic' },
+  lastRun: { score: 0, bpm: 104, maxCombo: 0, heroId: 'girl', skinKey: 'classic' },
   newlyUnlocked: [],
   unlockAt: 0,
   hit: {},
@@ -199,11 +199,10 @@ const UI = {
 const engine = new RhythmRopeEngine(canvas, {
   getBgmTime: () => audio.getBgmCurrentTime(),
   onSpeedupPreview: () => {
-    // 第 3 跳完成 → 顶栏醒目预告下 1 跳进入 120 BPM 主节拍（紫色流光）
-    UI.toast = { text: '♪ 准备提速！下 1 跳进入 120 BPM 主节拍', at: performance.now(), tone: 'preview' };
+    UI.toast = { text: `♪ 进入主节拍 · ${BGM_BPM} BPM！`, at: performance.now(), tone: 'preview' };
   },
   onMainBeat: () => {
-    UI.toast = { text: '♪ 进入主节拍 · 120 BPM！', at: performance.now(), tone: 'gold' };
+    UI.toast = { text: `♪ 进入主节拍 · ${BGM_BPM} BPM！`, at: performance.now(), tone: 'gold' };
   },
   onAttractSkin: (skinKey) => {
     UI.attractSkinToast = { skinKey, at: performance.now() };
@@ -966,7 +965,7 @@ function drawHUD(now) {
   rr(ctx, barX, barY, barW, barH, 26); ctx.stroke();
 
   // 右侧 BPM 胶囊几何先行计算
-  const bpmText = `${Math.round(st.bpm || 120)} BPM`;
+  const bpmText = `${Math.round(st.bpm || 104)} BPM`;
   ctx.font = '900 21px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
   const bpmW = ctx.measureText(bpmText).width + 28;
   const bpmX = barX + barW - bpmW - 10, bpmY = barY + 7, bpmH = barH - 14;
@@ -2205,7 +2204,7 @@ function startNewRun() {
   engine.setHero(targetId);
   engine.setSkin(currentSkinKey());
 
-  // Feed 诱饵点击接管：立刻清零 attract 演示态，跳过 0.45s 静止暖场，无缝切入正式 120 BPM 开局
+  // Feed 诱饵点击接管：立刻清零 attract 演示态，跳过静止暖场，无缝切入正式 104 BPM 开局
   const fromFeedAttract = Boolean(engine.attractMode);
   if (engine.attractMode) engine.setAttractMode(false);
   // 取消尚未触发的结算入场/盲盒：重开时绝不残留定时器
@@ -2303,14 +2302,19 @@ function hitTest(p) {
 
 let lastTapAt = 0;
 // 按按钮 ID 独立冷却（互不锁死）：切人/换绳 55ms 极速连按；开跳/再战/换人/分享/音量 各自 160ms
-const MENU_COOLDOWN = { left: 55, right: 55, skin: 55, play: 160, restart: 160, switchChar: 160, sharePoster: 160, audio: 160, boxNext: 120 };
+const MENU_COOLDOWN = { left: 140, right: 140, skin: 140, play: 200, restart: 200, switchChar: 200, sharePoster: 200, audio: 180, boxNext: 150 };
 let menuCooldownMap = {};
 // 菜单场景 onTouchEnd 抬手兜底状态：记录每次按下的起点/时间/该按下是否已触发按钮
 let downPt = null, downTime = 0, downHandled = false;
+// 全局防重入锁：双源触摸（dy.onTouchStart + 浏览器 pointer/touch 兜底）在同一物理点击 65ms 内、坐标差 <40px 到达时直接忽略，
+// 且绝不重置 downHandled（否则抬手兜底会再点一次 → "点一下换两个人"）
+let lastRawDownAt = 0, lastRawX = -1, lastRawY = -1;
 /** 统一入口：接收 750x1334 逻辑坐标（dy.onTouchStart 与本地浏览器事件都走这里） */
 function handleTapPoint(p) {
   if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
   const now = performance.now();
+  if (now - lastRawDownAt < 65 && Math.hypot(p.x - lastRawX, p.y - lastRawY) < 40) return;   // 双源重入：直接丢弃，不动 downHandled
+  lastRawDownAt = now; lastRawX = p.x; lastRawY = p.y;
   downPt = { x: p.x, y: p.y };
   downTime = now;
   downHandled = false;
@@ -2329,7 +2333,7 @@ function handleTapPoint(p) {
   };
 
   if (UI.scene === 'showcase') {
-    // Feed 静默诱饵态：点屏幕任意处 → 立刻清零接管，播放 120 BPM 正式开局（唯一音频解锁出口）
+    // Feed 静默诱饵态：点屏幕任意处 → 立刻清零接管，播放 104 BPM 正式开局（唯一音频解锁出口）
     if (isFeedPreview || engine.attractMode) {
       if (guardMenuTap('play')) startNewRun();   // startNewRun 内捕获 attractMode 后自清并 skipWarmup
       return;
@@ -2406,22 +2410,23 @@ function handleTapPoint(p) {
 }
 
 
-/** 菜单场景抬手兜底（iOS 指腹从按钮外斜按进框内）：!downHandled 且轻点、位移 <=55 时补判一次按钮命中 */
+/** 菜单场景抬手兜底（iOS 指腹从按钮外斜按进框内）：
+ *  仅当本次 pointerdown 完全没有命中任何菜单按钮（downHandled===false）、按下时长 <=240ms、位移 <=45px 时，
+ *  抬手（或按下/抬手中点）补判一次；一旦 downHandled===true，抬手绝对不再触发二次点击。 */
 function handlePointerUp(upPt) {
   if (!upPt || !isFinite(upPt.x) || !isFinite(upPt.y)) return;
-  if (downHandled) return;
+  if (downHandled) return;                                  // 按下已命中按钮：抬手绝不二次触发
+  if (UI._upFallbackDone) return;                           // 本轮兜底只做一次（重复 onTouchEnd 不二次触发）
   const onAudio = UI.hit.audioToggle && hitTest(upPt)(UI.hit.audioToggle);
   if (UI.scene === 'playing' && !onAudio) return;
-  if (!downPt || performance.now() - downTime > 280) return;
-  if (Math.hypot(upPt.x - downPt.x, upPt.y - downPt.y) > 55) return;
-  if (UI._upFallbackDone) return;        // 本轮抬手兜底只做一次（重复 onTouchEnd 不二次触发）
+  if (!downPt) return;
+  const heldMs = performance.now() - downTime;
+  if (heldMs > 240) return;
+  if (Math.hypot(upPt.x - downPt.x, upPt.y - downPt.y) > 45) return;
   UI._upFallbackDone = true;
-  const prevHandled = downHandled;
-  downHandled = false;                    // 允许本次补判走正常按钮命中路径
   handleTapPoint(upPt);
-  if (downHandled) return;                // 抬手点已命中按钮 → 立即结束，不再试中点
+  if (downHandled) return;
   handleTapPoint({ x: (downPt.x + upPt.x) / 2, y: (downPt.y + upPt.y) / 2 });
-  if (!downHandled) downHandled = prevHandled;
 }
 /** H5 环境（!runtime）：调用系统分享 / 保存战报图（仅主工程浏览器预览使用；小站构建不包含此按钮） */
 async function h5SharePoster() {

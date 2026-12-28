@@ -11,8 +11,8 @@
  */
 
 /** 全曲锁拍常量：BGM 严格 120 BPM（1 拍 = 0.500s） */
-export const BGM_BPM = 120;
-export const BPM_BEAT_SEC = 60 / BGM_BPM;   // 0.500s
+export const BGM_BPM = 104;                  // 黄金舒适节拍：每拍 0.577s，贴合人脚自然跳绳频率
+export const BPM_BEAT_SEC = 60 / BGM_BPM;    // 0.5769s
 
 /** 动态 1:1 视口：逻辑宽固定 750，逻辑高随屏幕实际宽高比计算（16:9→1334 / 19.5:9→1633 / 20:9→1667，钳制 1280~1720） */
 export function calcLogicalHeight(dw, dh) {
@@ -41,14 +41,15 @@ export const GAME_CONFIG = {
     turnerRight: { x: 618, y: 858, handOffsetX: -58, handOffsetY: -138 },
   },
   judge: {
-    perfectMs: 82,      // 宽窗口卡点评级：已从 52 放宽到 82ms，静音/新手也能稳定出 PERFECT
-    greatMs: 165,
-    forgivenessMs: 45,  // 允许提前最多 220ms 预判起跳、延后 145ms 极限擦脚救回
+    centerPhase: 0.45,  // 判定中心前移到 0.45（绳子刚掠过膝盖准备抽地前的自然起跳点；0.50 扫地时角色正好腾空在绳上方）
+    perfectMs: 78,      // PERFECT 覆盖 ±78ms（104 BPM 下约 phase 0.32..0.58）
+    greatMs: 155,       // GREAT 覆盖 ±155ms
+    forgivenessMs: 45,
   },
-  // 120 BPM 真音乐锁拍分段（1 拍 = 0.500s）：热身半拍 60 → 主律动全拍 120
+  // 黄金舒适节奏曲线：前 3 跳轻缓起步 88 BPM（0.68s/圈），第 4 跳起平滑进入 104 BPM 主律动（0.577s/圈）
   bpmCurve: [
-    [0, 60],
-    [4, 120],
+    [0, 88],
+    [4, 104],
   ],
   feverTargetEnergy: 10, // 约 7 次 Perfect 即可进首波 Fever，新手也能很快体验高潮
   feverDurationSec: 10,
@@ -488,7 +489,7 @@ export class RhythmRopeEngine {
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
-    this.bpm = GAME_CONFIG.bpmCurve[0][1];   // 热身半拍 = 60 BPM（120 BPM 的半拍）
+    this.bpm = GAME_CONFIG.bpmCurve[0][1];   // 88 BPM 轻缓起步
 
     this.phase = 0.0;
     this.prevPhase = 0.0;
@@ -502,7 +503,7 @@ export class RhythmRopeEngine {
     this.slapPlayedThisRound = false;
 
     // 开局预备缓冲 + 前 2 跳教学慢动作 + 开局元气护盾
-    this.warmupTimer = 0.50;   // 精确 1 拍（120 BPM = 0.500s）
+    this.warmupTimer = 0.35;   // 干脆的 0.35s 开局预备（不再拖沓；Feed 接管时 0）
     this.jumpBufferTimer = 0;      // 落地前 110ms 预输入缓冲（手感飞跃）
     this.tutorialSlowActive = false;
     this.tutorialSlowTime = 0;
@@ -635,14 +636,18 @@ export class RhythmRopeEngine {
     };
   }
 
-  /** 120 BPM 锁拍分段节奏：返回当前段每圈跳跃所需的拍数倍率（全部严格落在 120 BPM 拍点上） */
+  /** 黄金舒适节奏分段：前 3 跳 88 BPM（0.68s/圈）→ 第 4 跳起 104 BPM 主律动（0.577s/圈） */
   getBeatMult(clears = this.paceClears) {
-    return clears < 4 ? 0.5 : 1.0;   // <4：半拍（每 2 拍 1 跳 = 1.000s）；>=4：全拍（每拍 1 跳 = 0.500s）
+    return clears < 4 ? 88 / BGM_BPM : 1.0;
   }
 
   getTargetBPM(clears) {
-    // 严格锁定 120 BPM 音乐拍点：热身段半拍 60 BPM，主律动段全拍 120 BPM
-    return BGM_BPM * this.getBeatMult(clears);
+    // 按 bpmCurve 取目标：88（轻缓起步）→ 104（主律动），无 2 倍断崖
+    let target = GAME_CONFIG.bpmCurve[0][1];
+    for (const [threshold, bpm] of GAME_CONFIG.bpmCurve) {
+      if (clears >= threshold) target = bpm;
+    }
+    return target;
   }
 
   _capLen(arr, cap) { while (arr.length > cap) arr.shift(); }
@@ -844,10 +849,10 @@ export class RhythmRopeEngine {
     if (!this.isAirborne && this.roundJudged && this.phase > 0.50) return;
 
     if (this.isAirborne) {
-      // 落地前 110ms 预输入缓冲：跳跃进度 >= 70% 时的点击不丢弃，落地瞬间自动起跳
+      // 落地预输入缓冲（防「我按了没跳」）：滞空后半段 prog>=0.55 的点击均暂存 0.14s，落地瞬间自动起跳
       if (this.isFever) return;
       const prog = this.jumpTimer / Math.max(0.01, this.jumpDuration);
-      if (prog >= 0.70) this.jumpBufferTimer = 0.11;
+      if (prog >= 0.55) this.jumpBufferTimer = 0.14;
       return;
     }
 
@@ -863,12 +868,13 @@ export class RhythmRopeEngine {
       this.tutorialSlowTime = 0;
     }
 
-    // 2. 结合延迟校准，计算距最低点 (0.5) 的误差毫秒
-    // 120 BPM 锁拍：热身段每 2 拍 1 圈（60 BPM），主律动段每拍 1 圈（120 BPM），故单圈 beatSec 恒为 0.5s
+    // 2. 结合延迟校准，计算距判定中心 (0.45) 的误差毫秒
+    // 判定中心前移至 0.45（绳子刚掠过膝盖准备抽地前的自然起跳点）：0.50 扫地时角色正好腾空在绳子正上方
     const beatSec = 60 / this.bpm;
     const offsetPhase = (this.audioOffsetMs / 1000) / beatSec;
     const effectivePhase = this.phase - offsetPhase;
-    let deltaPhase = effectivePhase - 0.5;
+    const centerPhase = GAME_CONFIG.judge.centerPhase ?? 0.45;
+    let deltaPhase = effectivePhase - centerPhase;
     if (deltaPhase < -0.5) deltaPhase += 1;
     if (deltaPhase > 0.5) deltaPhase -= 1;
     const errorMs = Math.abs(deltaPhase * beatSec * 1000);
@@ -880,7 +886,7 @@ export class RhythmRopeEngine {
     this.isAirborne = true;
     this.doubleTappedInAir = false;
     this.landingSquashTimer = 0;
-    this.jumpDuration = Math.max(0.22, Math.min(0.42, beatSec * 0.58));
+    this.jumpDuration = Math.min(0.28, beatSec * 0.48);   // 滞空永不超过半圈：落地留 >52% 宽裕准备时间
     this.jumpTimer = 0;
     this.heroSprite.play('jump', true);
 
@@ -958,7 +964,8 @@ export class RhythmRopeEngine {
       this.spawnShockwave('#C77DFF', 215, 7);
       this.spawnFloatingScore(`+${finalAdd} 鬼步!`, '#E0AAFF', 1.28);
     } else if (grade === 'PERFECT') {
-      this.triggerJuice({ hitstop: 0.020, shake: 7.5, zoom: 1.024, flashColor: '#00F5D4', flashAlpha: 0.12 });
+      // 普通 PERFECT 彻底去掉 hitstop 冻帧（仅保留镜头推镜/音爆环/星芒/挤压拉伸），根除绳子一顿一顿发粘的手感
+      this.triggerJuice({ hitstop: 0, shake: 7.5, zoom: 1.026, flashColor: '#00F5D4', flashAlpha: 0.12 });
       this.spawnShockwave('#00F5D4', 175, 5.5);
       this.spawnFloatingScore(`+${finalAdd}`, this.isFever ? '#00F5D4' : '#FFFDF0', 1.05);
       if (!this.isFever) {
@@ -1170,20 +1177,8 @@ export class RhythmRopeEngine {
     if (feintHold) speedMult = 0.5;
     if (this.isFever) speedMult *= 1.0; // 120 BPM 锁拍：暴走期同样严格每拍 1 圈（0.500s）
 
-    // 2.1 前 2 跳智能子弹时间托底：新手在 0.40~0.50 还没起跳 → 0.18x 慢动作，最长 1.0s
-    if (this.score < 2 && !this.roundJudged && !this.isAirborne && this.phase >= 0.40 && this.phase <= 0.50) {
-      if (!this.tutorialSlowActive && this.tutorialSlowTime < 1.0) this.tutorialSlowActive = true;
-      if (this.tutorialSlowActive) {
-        this.tutorialSlowTime += dt;
-        if (this.tutorialSlowTime >= 1.0) {
-          this.tutorialSlowActive = false; // 超时后恢复原速，不会永远卡住
-        } else {
-          speedMult = 0.18;
-        }
-      }
-    } else if (this.tutorialSlowActive && (this.isAirborne || this.phase > 0.50)) {
-      this.tutorialSlowActive = false;
-    }
+    // 已移除前 2 跳 0.18x 子弹时间刹停（它会突然把绳子刹停，制造"卡顿/发粘"错觉）；保留开局 1 次金色元气护盾兜底
+    this.tutorialSlowActive = false;
 
     const phaseDelta = (this.bpm / 60) * dt * speedMult;
     this.prevPhase = this.phase;
@@ -1296,18 +1291,18 @@ export class RhythmRopeEngine {
     // 2.8 混合锁相环（PLL）：bgm_main_120.mp3 的重底鼓在 bgmT = 0.0（每 0.500s），而跳绳过脚抽地/起跳在 phase = 0.50。
     //     因此目标相位必须把 phase=0.50 对齐到 bgmT=0：targetPhase = ((t / cycleSec) + 0.5) % 1。
     //     热身段 60 BPM 时 cycleSec = 1.000s（2 拍），绝不能拿 0.5s 去拽 1.0s 的热身绳；误差用最短环向差。
+    // 柔和化 PLL（阻尼 0.06）：只在 104 BPM 主律动匀速段、且误差 25~160ms 时微调，消除肉眼可见的绳速抽搐
     const bgmT = this._readBgmTime();
-    if (bgmT != null && !this.tutorialSlowActive && !this.warmupTimer && !feintHold) {
-      const cycleSec = 60 / this.bpm;                       // 当前圈时长：热身 1.000s / 主律动 0.500s / Fever 0.500s
+    if (bgmT != null && !this.warmupTimer && !feintHold && !this.isFever && this.paceClears >= 4) {
+      const cycleSec = 60 / this.bpm;                       // 主律动 104 BPM → 0.5769s
       const targetPhase = ((bgmT / cycleSec) + 0.5) % 1;
       let err = this.phase - targetPhase;
       if (err > 0.5) err -= 1;
       if (err < -0.5) err += 1;
       const errMs = err * cycleSec * 1000;                  // 正：引擎超前于音乐；负：引擎落后
       const absMs = Math.abs(errMs);
-      const beatPad = this.isFever ? 34 : 0;
-      if (absMs >= 15 + beatPad && absMs <= 180) {
-        this.phase -= err * 0.15;
+      if (absMs >= 25 && absMs <= 160) {
+        this.phase -= err * 0.06;
         this.ropePhase = this._mapRopePhase(this.phase);
         this.pllReported.jumps += 1;
         this.pllReported.lastErrorMs = Math.round(errMs);
@@ -1332,7 +1327,7 @@ export class RhythmRopeEngine {
       this.jumpTimer += dt;
       const t = Math.min(1, this.jumpTimer / this.jumpDuration);
       const maxJumpH = this.doubleTappedInAir ? 236 : 186;
-      const snappyArc = Math.pow(Math.sin(t * Math.PI), 0.70);
+      const snappyArc = Math.pow(Math.sin(t * Math.PI), 0.62);   // 离地爆发更快、落地更干脆
       this.heroYOffset = -snappyArc * maxJumpH;
       if (t >= 1) {
         this.isAirborne = false;
@@ -1341,7 +1336,7 @@ export class RhythmRopeEngine {
         this.heroSprite.play('idle', true);
         // 落地瞬间消化预输入缓冲：仅当绳子相位处于可起跳窗口（0.18~0.62）才自动起跳，
         // 避免刚落地时 phase 还太早（空跳/过早判罚）；窗口外保留缓冲等下一帧。
-        if (this.jumpBufferTimer > 0 && !this.isFever && !this.roundJudged && this.phase >= 0.18 && this.phase <= 0.62) {
+        if (this.jumpBufferTimer > 0 && !this.isFever && !this.roundJudged && this.phase >= 0.14 && this.phase <= 0.65) {
           this.jumpBufferTimer = 0;
           this.onTap();
         }

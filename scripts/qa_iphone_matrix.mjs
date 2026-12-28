@@ -166,17 +166,25 @@ for (const vp of VIEWPORTS) {
     requestAnimationFrame(loop);
   });
   await page.waitForTimeout(400);
+  // 完整按下抬起流程：pointerdown → 90ms → pointerup（真实手感）；单击 1 次右箭头必须严格 +1，绝不跳 +2
   const seq = [];
+  const strictPlus1 = [];
   for (let i = 0; i < 4; i++) {
     const h = await getHitBoxes(page);
     const r = h.right;
     const q = L(r.x + r.w / 2, r.y + r.h / 2);
-    await page.mouse.click(q.x, q.y);
-    await page.waitForTimeout(60);
-    seq.push(await page.evaluate(() => window.__rr.UI.charIdx));
+    const before = await page.evaluate(() => window.__rr.UI.charIdx);
+    await page.mouse.move(q.x, q.y);
+    await page.mouse.down();
+    await page.waitForTimeout(90);
+    await page.mouse.up();
+    await page.waitForTimeout(190);
+    const after = await page.evaluate(() => window.__rr.UI.charIdx);
+    seq.push(after);
+    strictPlus1.push((after - before + 4) % 4 === 1);
   }
   const expectSeq = [1, 2, 3, 0];
-  const switchOK = seq.length === 4 && seq.every((v, i) => v === expectSeq[i]);
+  const switchOK = seq.length === 4 && seq.every((v, i) => v === expectSeq[i]) && strictPlus1.every(Boolean);
   const frames = await page.evaluate(() => window.__frames.slice(2));
   const longFrames = frames.filter((f) => f > 50).length;
   const maxFrame = frames.length ? Math.max(...frames) : 0;
@@ -250,7 +258,8 @@ for (const vp of VIEWPORTS) {
       }
     }, 4);
   }));
-  const locked = bpmDuring.length >= 6 && bpmDuring[5].bpm === 120 && bpmDuring[5].pace >= 4 && bpmDuring[5].mb === true && bpmDuring[0].bpm <= 60;
+  // 黄金舒适节奏：前 3 跳 88 BPM 起步 → 第 4 跳起 104 BPM 主律动（无 2 倍断崖）
+  const locked = bpmDuring.length >= 6 && bpmDuring[0].bpm === 88 && bpmDuring[5].bpm === 104 && bpmDuring[5].pace >= 4 && bpmDuring[5].mb === true;
   if (!locked) failed++;
   await page.evaluate(() => { window.__rr.engine.running = false; });
 
@@ -306,7 +315,8 @@ for (const vp of [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { 
   await page.waitForTimeout(260);
   const feed1 = await page.evaluate(() => { const r = window.__rr; return { scene: r.UI.scene, attract: r.engine.attractMode, running: r.engine.running, bpm: r.engine.bpm, dropWarmup: r.engine.warmupTimer <= 0, phaseAfter: +r.engine.phase.toFixed(2) }; });
   // Feed 首帧必须直接甩「山东大葱」（不受解锁限制）；接管开局跳过 0.45s 静止暖场（warmup 立即为 false 且 phase>=0.1）
-  const feedOK = feed0.attract === true && feed0.skin === 'scallion' && feed0.bpm === 60 && feed1.scene === 'playing' && feed1.attract === false && feed1.running === true && feed1.bpm === 60 && feed1.dropWarmup === true;
+  // 接管开局：scene=playing、attract 关闭、running、跳过暖场（warmupTimer<=0）且起步 88 BPM
+  const feedOK = feed0.attract === true && feed0.skin === 'scallion' && feed0.bpm === 60 && feed1.scene === 'playing' && feed1.attract === false && feed1.running === true && feed1.bpm === 88 && feed1.dropWarmup === true;
   if (!feedOK) failed++;
   feedResults.push({ viewport: vp.name, feed0, feed1, feedOK, errs: errs.slice(0, 3) });
   await browser.close();
@@ -319,51 +329,51 @@ for (const vp of [{ name: 'Feed-iPhone15-393x852', width: 393, height: 852 }, { 
   const page = await browser.newPage({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2 });
   await page.goto(BASE + '/index.html?debug=1&feed=0', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2500);
-  // 受控 PLL 校验：让音乐时钟 _simT == 引擎相位对应时间（同起点），先在 phase=0.36 错开 70ms（落 15~180ms 窗）
-  // 跑 40 帧 16ms：引擎与音乐同速前进，PLL 按 0.15 阻尼把误差从 ~70ms 收进 < 20ms（到静区 15ms 停止）
-  // 并验证：bgmT=0 时 targetPhase = (0 + 0.5) % 1 = 0.50（反拍纠正：过脚 0.50 对齐底鼓）
+  // 受控 PLL 校验（v0.1.3：104 BPM 主律动、阻尼 0.06、仅 25~160ms 生效；bgmT=0 → targetPhase=0.50 反拍对齐）
+  // 用 phase=0.33、_simT=0 → 误差 -0.17 圈 ≈ -98ms（在 25~160ms 窗内）；跑 240 帧 16ms 应被 0.06 阻尼收进 < 30ms
   const pllRes = await page.evaluate(() => {
     const r = window.__rr; const g = r.engine;
     r.UI.scene = 'playing';
     g.start({ externalLoop: true });
-    g.warmupTimer = 0; g.paceClears = 6; g.bpm = 120;
-    g.phase = 0.36; g.prevPhase = 0.36; g.roundJudged = true; g.isAirborne = false;
-    r.audio._simT = 0.18;               // 目标相位 (0.18/0.5+0.5)%1 = 0.86；引擎 0.40 → 误差 -0.46? 取简单：_simT=0 时
-    r.audio._simT = 0.0;                // bgmT=0 → targetPhase=0.50；phase=0.36 → err=-0.14 圈 = -70ms
+    g.warmupTimer = 0; g.paceClears = 6; g.bpm = 104;
+    g.phase = 0.33; g.prevPhase = 0.33; g.roundJudged = true; g.isAirborne = false;
+    r.audio._simT = 0.0;
+    const CY = 60 / 104;   // 0.5769s
     const samples = [];
-    for (let i = 0; i < 40; i++) {
+    let jumped0 = 0;
+    for (let i = 0; i < 240; i++) {
       r.audio._simT += 0.016;
       g.isAirborne = false; g.roundJudged = true;
       g.update(0.016);
-      if (i % 8 === 0) samples.push(+g.phase.toFixed(3));
+      if (i === 0) jumped0 = g.pllReported.jumps;
+      if (i % 40 === 0) samples.push(+g.phase.toFixed(3));
     }
-    const target = ((r.audio._simT / 0.5) + 0.5) % 1;
+    const target = ((r.audio._simT / CY) + 0.5) % 1;
     let err = g.phase - target; if (err > 0.5) err -= 1; if (err < -0.5) err += 1;
-    const errMs = Math.round(err * 500);
-    // 反拍对齐：bgmT=0 → phase 目标恰为 0.50（不是 0.00）
-    const t0 = ((0 / 0.5) + 0.5) % 1;
-    // 热身 60 BPM 目标相位用 1.0s 圈，不被 0.5s 硬拽
-    g.paceClears = 2; g.bpm = 60; g.phase = 0.10; g.prevPhase = 0.10; r.audio._simT = 0.123;
+    const errMs = Math.round(err * CY * 1000);
+    // 反拍对齐：bgmT=0 → targetPhase = 0.50
+    const t0 = ((0 / CY) + 0.5) % 1;
+    // 热身 88 BPM 起步段不参与 PLL（paceClears<4）：phase 应保持自然推进不被拽
+    g.paceClears = 2; g.bpm = 88; g.phase = 0.20; g.prevPhase = 0.20; const j0 = g.pllReported.jumps; r.audio._simT = 0.123;
     g.isAirborne = false; g.roundJudged = true;
     g.update(0.016);
-    const wTarget = ((r.audio._simT / 1.0) + 0.5) % 1;
-    let wErr = g.phase - wTarget; if (wErr > 0.5) wErr -= 1; if (wErr < -0.5) wErr += 1;
-    return { samples, finalPhase: +g.phase.toFixed(3), target: +target.toFixed(3), errMs, pll: g.getSnapshot().pll, t0, warmupErrMs: Math.round(wErr * 1000) };
+    const noWarmupPull = g.pllReported.jumps === j0;
+    return { samples, finalPhase: +g.phase.toFixed(3), target: +target.toFixed(3), errMs, pll: g.getSnapshot().pll, t0, jumped0, noWarmupPull };
   });
-  // 收敛依据：pll.jumps>0 且最终误差 <30ms（从 -70ms 收敛）；t0=0.50 反拍对齐；热身目标在 1.0s 圈上
-  const pllOK = pllRes.pll.jumps > 0 && Math.abs(pllRes.errMs) <= 30 && pllRes.t0 === 0.5;
+  // 收敛：PLL 生效（jumped0>0）且最终误差 <30ms；t0=0.50 反拍对齐；88 BPM 起步段不被 PLL 拽
+  const pllOK = pllRes.jumped0 > 0 && Math.abs(pllRes.errMs) <= 30 && pllRes.t0 === 0.5 && pllRes.noWarmupPull === true;
   if (!pllOK) failed++;
-  console.log(`[PLL] final=${pllRes.finalPhase} target=${pllRes.target} errMs=${pllRes.errMs} warmupErrMs=${pllRes.warmupErrMs} jumps=${pllRes.pll.jumps} OK=${pllOK}`);
+  console.log(`[PLL] final=${pllRes.finalPhase} target=${pllRes.target} errMs=${pllRes.errMs} jumps=${pllRes.pll.jumps} noWarmupPull=${pllRes.noWarmupPull} OK=${pllOK}`);
 
-  // 金绳双摇：120 BPM 下起跳 130ms 后空中补点 → DOUBLE +3
+  // 金绳双摇：104 BPM 下起跳 130ms 后（滞空 0.277s）空中补点 → DOUBLE +3
   const dblRes = await page.evaluate(() => {
     const r = window.__rr; const g = r.engine;
     g.start({ externalLoop: true, skipWarmup: true });
-    g.paceClears = 12; g.bpm = 120; g.phase = 0.30; g.prevPhase = 0.30; g.ropeMode = 'normal'; g.roundJudged = false;
+    g.paceClears = 12; g.bpm = 104; g.phase = 0.30; g.prevPhase = 0.30; g.ropeMode = 'normal'; g.roundJudged = false;
     g.onTap(375, g.H * 0.6);                     // 起跳
     const air0 = g.isAirborne; const dur = g.jumpDuration;
     g.ropeMode = 'double'; g.doubleTappedInAir = false;
-    // 推进 130ms（每步 dt 0.008 调用 update）
+    // 推进 130ms（16 × 8ms）
     for (let i = 0; i < 16; i++) g.update(0.008);
     const airMs = g.jumpTimer * 1000;
     const before = g.score;
