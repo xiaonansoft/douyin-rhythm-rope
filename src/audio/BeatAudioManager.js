@@ -159,8 +159,10 @@ export class BeatAudioManager {
   setMuted(m) {
     this.muted = Boolean(m);
     if (this.muted) {
+      // 只暂停 BGM，不清 feverActive：保留当前 bgmMode，解除静音时能按原曲目续播
       this._pauseBgm();
-      this.feverActive = false;
+    } else if (this.unlocked && this.bgmWanted) {
+      if (this.bgmMode === 'fever') this._startFever(); else this._startGroove();
     }
   }
 

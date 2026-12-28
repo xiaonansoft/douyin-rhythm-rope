@@ -526,21 +526,23 @@ function drawHUD(now) {
   ctx.lineWidth = (almostThere || nearUnlock) ? 3 : 2;
   rr(ctx, barX, barY, barW, barH, 26); ctx.stroke();
 
+  // 右侧 BPM 胶囊几何先行计算：ghostText 用 maxWidth 限宽，绝不与右侧 BPM 胶囊相撞
+  const bpmText = `${Math.round(st.bpm || 94)} BPM`;
+  ctx.font = '900 21px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+  const bpmW = ctx.measureText(bpmText).width + 28;
+  const bpmX = barX + barW - bpmW - 10, bpmY = barY + 7, bpmH = barH - 14;
+
   let ghostText;
   if (showOvertake) ghostText = `★ ${overtakeToast.text}`;
-  else if (nearUnlock) ghostText = `🔥 再拿 ${nearUnlock.d} 分立即解锁新潮玩【${nearUnlock.ch.name}】！`;
+  else if (nearUnlock) ghostText = `★ 再拿 ${nearUnlock.d} 分解锁新潮玩【${nearUnlock.ch.name}】！`;
   else if (ghost) ghostText = almostThere ? `⚡ 再拿 ${diff} 分即刻超车【${ghost.name}】！` : `距超越【${ghost.name}】还差 ${diff} 分`;
   else ghostText = '★ 已登顶【全球实时榜首】！';
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.font = '800 22px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
   ctx.fillStyle = showOvertake ? '#FFFFFF' : nearUnlock ? '#8A4B00' : almostThere ? '#C83E1D' : '#5C2B29';
-  ctx.fillText(ghostText, barX + 24, barY + barH / 2 + 1);
+  ctx.fillText(ghostText, barX + 24, barY + barH / 2 + 1, bpmX - barX - 34);
 
-  // 右侧 BPM 节拍脉冲胶囊
-  const bpmText = `${Math.round(st.bpm || 94)} BPM`;
-  ctx.font = '900 21px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
-  const bpmW = ctx.measureText(bpmText).width + 28;
-  const bpmX = barX + barW - bpmW - 10, bpmY = barY + 7, bpmH = barH - 14;
+  // 右侧 BPM 节拍脉冲胶囊绘制
   const beat = 0.5 + 0.5 * Math.sin(engine.phase * Math.PI * 2);
   ctx.fillStyle = st.isFever ? `rgba(0, 245, 212, ${0.28 + beat * 0.25})` : `rgba(0, 196, 168, ${0.16 + beat * 0.18})`;
   rr(ctx, bpmX, bpmY, bpmW, bpmH, bpmH / 2); ctx.fill();
@@ -1238,12 +1240,22 @@ function hitTest(p) {
 }
 
 let lastTapAt = 0;
+let lastMenuTapAt = 0;
 /** 统一入口：接收 750x1334 逻辑坐标（dy.onTouchStart 与本地浏览器事件都走这里） */
 function handleTapPoint(p) {
   if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
   const now = performance.now();
-  if (now - lastTapAt < 25) return; // 25ms 去重：支持双指/高频连点
-  lastTapAt = now;
+  // 分级防抖：菜单/按钮（换人、换绳、开跳、结算、海报、音量开关）用 130ms 冷却防误连跳；
+  // 局内跳绳点击保持 25ms 极速响应（支持双拇指交替狂点与高速金绳二连点）。
+  const isMenuTap = UI.scene !== 'playing' || (UI.hit.audioToggle && hitTest(p)(UI.hit.audioToggle));
+  if (isMenuTap) {
+    if (now - lastMenuTapAt < 130) return;
+    lastMenuTapAt = now;
+    lastTapAt = now;
+  } else {
+    if (now - lastTapAt < 25) return;
+    lastTapAt = now;
+  }
 
   const hit = hitTest(p);
 
@@ -1269,6 +1281,8 @@ function handleTapPoint(p) {
   if (UI.scene === 'poster') {
     // 海报页：点击任意处返回战报（Feed 态下 CTA 胶囊由原生按钮接管，不落到画布点击）
     if (isFeedPreview && UI.hit.feedShareCta && hit(UI.hit.feedShareCta)) return;
+    // H5 网页版：点“分享 / 保存高清战报图”按钮 → 系统分享或下载 PNG（不退出海报）
+    if (!runtime && UI.hit.posterShare && hit(UI.hit.posterShare)) { h5SharePoster(); return; }
     exitPoster();
     return;
   }
@@ -1280,8 +1294,81 @@ function handleTapPoint(p) {
   engine.onTap(p.x, p.y);
 }
 
+
+/** H5 环境（!runtime）：调用系统分享 / 保存战报图（仅主工程浏览器预览使用；小站构建不包含此按钮） */
+async function h5SharePoster() {
+  if (UI.h5Sharing) return;
+  UI.h5Sharing = true;
+  const { score } = UI.lastRun || { score: 0 };
+  const text = `我在 #节奏跳绳王 跳出了 ${score} 分，敢来破我纪录吗？`;
+  const title = '节奏跳绳王战报';
+  const fileName = `rhythm-rope-poster-${score}分.png`;
+  try {
+    const blob = await new Promise((resolve) => {
+      if (canvas.toBlob) canvas.toBlob((b) => resolve(b), 'image/png');
+      else resolve(null);
+    });
+    if (!blob) throw new Error('toBlob failed');
+    const file = (typeof File !== 'undefined') ? new File([blob], fileName, { type: 'image/png' }) : null;
+    let shared = false;
+    if (file && typeof navigator !== 'undefined' && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title, text });
+        shared = true;
+      } catch (err) {
+        if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError')) shared = true;
+      }
+    }
+    if (!shared) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 4000);
+    }
+    UI.posterToast = { text: shared ? '战报已分享' : '战报图已保存为高清 PNG', at: performance.now() };
+  } catch (_) {
+    UI.posterToast = { text: '分享失败，请长按海报手动保存', at: performance.now() };
+  } finally {
+    UI.h5Sharing = false;
+  }
+}
+
 // 输入源统一：小站内由 createDyRuntime 的 dy.onTouchStart 调用 onPointerDown(p)；
-// 不再在 canvas 上重复绑定 pointerdown/touchstart/mousedown（避免双事件竞争与 TouchEvent clientX NaN）。
+// H5 网页版（!runtime）：画布上直接绑定鼠标 / 触屏事件 → handleTapPoint(toLogical(ev))。
+// 同一次点击可能先后触发 pointerdown + mousedown / touchstart + pointerdown，按「45ms 内且同坐标」去重。
+if (!runtime) {
+  let h5LastEvtAt = 0, h5LastX = 0, h5LastY = 0;
+  const h5Dedup = (ev) => {
+    const p = toLogical(ev);
+    if (!p || !isFinite(p.x) || !isFinite(p.y)) return null;
+    const now = performance.now();
+    if (now - h5LastEvtAt < 45 && Math.hypot(p.x - h5LastX, p.y - h5LastY) < 24) return null;
+    h5LastEvtAt = now; h5LastX = p.x; h5LastY = p.y;
+    return p;
+  };
+  if (typeof window !== 'undefined' && typeof window.PointerEvent === 'function') {
+    canvas.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      const p = h5Dedup(ev);
+      if (p) handleTapPoint(p);
+    }, { passive: false });
+  } else {
+    canvas.addEventListener('touchstart', (ev) => {
+      ev.preventDefault();
+      const p = h5Dedup(ev);
+      if (p) handleTapPoint(p);
+    }, { passive: false });
+    canvas.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      const p = h5Dedup(ev);
+      if (p) handleTapPoint(p);
+    }, { passive: false });
+  }
+}
+
 // 键盘 Space/ArrowUp 仅保留供本地浏览器调试。
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'ArrowUp') {

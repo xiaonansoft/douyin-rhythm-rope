@@ -1126,8 +1126,9 @@ export class RhythmRopeEngine {
         this.heroYOffset = 0;
         this.landingSquashTimer = 0.14;
         this.heroSprite.play('idle', true);
-        // 落地瞬间消化预输入缓冲：无缝起跳（Fever 期由自动连跳接管，不走这里）
-        if (this.jumpBufferTimer > 0 && !this.isFever) {
+        // 落地瞬间消化预输入缓冲：仅当绳子相位处于可起跳窗口（0.18~0.62）才自动起跳，
+        // 避免刚落地时 phase 还太早（空跳/过早判罚）；窗口外保留缓冲等下一帧。
+        if (this.jumpBufferTimer > 0 && !this.isFever && !this.roundJudged && this.phase >= 0.18 && this.phase <= 0.62) {
           this.jumpBufferTimer = 0;
           this.onTap();
         }
