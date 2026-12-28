@@ -10,7 +10,7 @@
  * 6. 镜头节拍推镜 (Camera Beat Kick) + 贴地双层椭圆音爆环 + 四角星芒/彩带粒子 + 金绳空中二连点提示环 + 紫绳子弹时间聚焦 + Fever全息护盾罩
  */
 
-/** 全曲锁拍常量：BGM 严格 120 BPM（1 拍 = 0.500s） */
+/** 全曲锁拍常量：BGM 严格 104 BPM（1 拍 = 60/BGM_BPM ≈ 0.5769s） */
 import { BGM_BPM as BGM_BPM_META, BGM_BEAT_SEC as BGM_BEAT_SEC_META } from '../config/bgmMeta.js';
 
 export const BGM_BPM = BGM_BPM_META;          // 104：与原生 104 BPM 音乐（bgm_main/fever.mp3）严格锁拍
@@ -181,18 +181,21 @@ export class AssetLoader {
     return pr;
   }
 
-  /** GPU 纹理预热：加载完成后在 1x1 离屏小画布上 drawImage 一次，避免首次绘制时解码卡顿 */
+  /** GPU 纹理预热：加载完成后在 1x1 离屏小画布上 drawImage 一次，避免首次绘制时解码卡顿
+   *  v0.1.4：全局复用同一张 1x1 画布（原先每张图新建 1 个 → CLI 报 offscreen-canvas-churn 20 个）；
+   *  不再读取私有字段 __warmName（api.runtime-filtered），已预热对象用 WeakSet 记账 */
   _decodedWarmup(img) {
     try {
       if (!img || typeof document === 'undefined') return;
-      const warmKey = img.__warmName || (img.src || '');
-      if (warmKey && this._warmed && this._warmed.has(warmKey)) return;
-      if (!this._warmed) this._warmed = new Set();
-      const cv = document.createElement('canvas');
-      cv.width = 1; cv.height = 1;
-      const c2 = cv.getContext('2d');
-      if (c2) c2.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
-      if (warmKey) this._warmed.add(warmKey);
+      if (!this._warmed) this._warmed = (typeof WeakSet === 'function') ? new WeakSet() : null;
+      if (this._warmed && this._warmed.has(img)) return;
+      if (!this._warmCtx) {
+        const cv = document.createElement('canvas');
+        cv.width = 1; cv.height = 1;
+        this._warmCtx = cv.getContext('2d');
+      }
+      if (this._warmCtx) this._warmCtx.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
+      if (this._warmed) this._warmed.add(img);
     } catch (_) {}
   }
 
@@ -284,7 +287,9 @@ export class AssetLoader {
     return (this._silCache && this._silCache.get(key)) || null;
   }
 
-  /** Tier-1：首帧之后按每批 3 张在后台渐进加载其余 15 张（不阻塞首屏/DY_READY） */
+  /** Tier-1：首帧之后按每批 3 张在后台渐进加载（不阻塞首屏/DY_READY）
+   *  v0.1.4 显存瘦身：非当前角色的 double/trip 大图集（每张解码 3.5~4.7MB RGBA）不再预载，
+   *  改由 loadHeroActions(heroId) 在切到该角色时按需补齐（解码常驻 92MB → 约 67MB）。 */
   async loadTier1(manifest = ASSET_MANIFEST, heroId = 'girl', batchSize = 3) {
     if (this._tier1Promise) return this._tier1Promise;
     const rest = [];
@@ -295,10 +300,23 @@ export class AssetLoader {
     const t0 = new Set(['turnerLeft', 'turnerRight', `${heroId}_idle`, `${heroId}_jump`]);
     for (const [key, cfg] of Object.entries(manifest.sprites)) {
       if (t0.has(key)) continue;
+      if (/_(double|trip)$/.test(key) && !key.startsWith(`${heroId}_`)) continue;   // 按需加载
       rest.push({ kind: 'sprite', key, url: cfg.url, cfg });
     }
     this._tier1Promise = this._runBatches(rest, batchSize);
     return this._tier1Promise;
+  }
+
+  /** 按需补齐某角色全部动作图集（切人 / 开局时调用；已加载或加载中的图复用 Promise，不重复解码） */
+  loadHeroActions(heroId, manifest = ASSET_MANIFEST) {
+    if (!heroId) return Promise.resolve();
+    const keys = ['idle', 'jump', 'double', 'trip'].map((a) => `${heroId}_${a}`);
+    return Promise.all(keys.map(async (key) => {
+      const cfg = manifest.sprites[key];
+      if (!cfg || (this.sprites[key] && this.sprites[key].img)) return;
+      const img = await this.loadImage(cfg.url);
+      if (img) this.sprites[key] = { ...(this.sprites[key] || cfg), img };
+    })).catch(() => {});
   }
 
   async _runBatches(items, batchSize) {
@@ -372,6 +390,13 @@ export class SpritePlayer {
   resolveSprite() {
     const sp = this.assets.sprites[this.currentKey];
     if (sp && sp.img) return sp;
+    // v0.1.4：动作图集按需加载期间回退到同角色已就绪的 jump / idle 图集，绝不出现虚线占位框
+    if (this.currentAction === 'double' || this.currentAction === 'trip') {
+      for (const alt of ['jump', 'idle']) {
+        const a = this.assets.sprites[`${this.prefix}_${alt}`];
+        if (a && a.img) return a;
+      }
+    }
     const legacy = this.assets.sprites[`hero_${this.currentAction}`];
     return legacy || sp;
   }
@@ -499,15 +524,19 @@ export class RhythmRopeEngine {
     return this.assets.loadTier1(ASSET_MANIFEST, heroId || 'girl', 3).catch(() => null);
   }
 
-  /** 若玩家在 Tier-1 完成前切到别的角色，保证该角色的 idle/jump 两张关键帧立即可用 */
+  /** 若玩家在 Tier-1 完成前切到别的角色，保证该角色的 idle/jump 两张关键帧立即可用；
+   *  double/trip 由 loadHeroActions 稍后按需补齐（v0.1.4 显存瘦身） */
   ensureHeroTier0() {
     const heroId = this.heroId || 'girl';
     const sp = this.assets.sprites;
     const need = [`${heroId}_idle`, `${heroId}_jump`].filter((k) => sp[k] && !sp[k].img);
-    if (!need.length) return;
     for (const k of need) {
       const cfg = sp[k];
       this.assets.loadImage(cfg.url).then((img) => { cfg.img = img; }).catch(() => {});
+    }
+    if (this.assets._tier0Done) {
+      clearTimeout(this._heroActTimer);
+      this._heroActTimer = setTimeout(() => { this.assets.loadHeroActions(heroId); }, 240);
     }
   }
 
@@ -516,6 +545,11 @@ export class RhythmRopeEngine {
     this.heroId = heroId;
     this.heroSprite.setCharacter(heroId);
     try { this.ensureHeroTier0(); } catch (_) {}
+  }
+
+  /** v0.1.4：按需补齐某角色 double/trip 等动作图集（开局时调用，保证本局动作完整） */
+  loadHeroActions(heroId = this.heroId) {
+    try { return this.assets.loadHeroActions(heroId); } catch (_) { return Promise.resolve(); }
   }
 
   setSkin(skinKey) {
@@ -561,7 +595,10 @@ export class RhythmRopeEngine {
     // 过绳圈数（BPM 曲线按它查表，狂点加分不增加 paceClears）
     this.paceClears = 0;
     this.missedCount = 0;
-    this.speedupGrace = 0;          // 第 5 跳（切入 120 BPM 第 1 圈）额外宽容保护：不耗护盾的 1 圈适应宽窗
+    this.speedupGrace = 0;          // 第 5 跳（切入 104 BPM 第 1 圈）额外宽容保护：不耗护盾的 1 圈适应宽窗
+    this._graceRounds = 0;          // v0.1.4：宽窗按圈过期（原实现永不过期 → 变成整局隐藏第二护盾）
+    this._hitstopDebt = 0;          // v0.1.4：hitstop 冻帧期间欠下的相位时间，冻帧结束后分摊补回（防与 BGM 累积漂移）
+    this._pllBadSec = 0;            // v0.1.4：PLL 持续大误差计时（>160ms 持续 0.2s → 回摆段硬重锁）
     // Fever 2.0：全自动连跳 + 狂点解压
     this.feverTapCount = 0;
     this.feverAutoJumpCount = 0;
@@ -606,13 +643,14 @@ export class RhythmRopeEngine {
     this.heroSprite.play('idle', true);
   }
 
-  start({ externalLoop = false, skipWarmup = false } = {}) {
+  start({ externalLoop = false, skipWarmup = false, feedSafe = false } = {}) {
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
     this.externalLoop = Boolean(externalLoop);
     this.resetState();
+    this.feedSafe = Boolean(feedSafe);
     this.running = true;
     if (skipWarmup) {
       // Feed 接管开跳：跳过 0.45s 静止暖场，直接从可起跳相位起步（第一圈半拍 1.0s）
@@ -626,6 +664,20 @@ export class RhythmRopeEngine {
     if (!this.externalLoop) {
       this.rafId = requestAnimationFrame((ts) => this.loop(ts));
     }
+  }
+
+  /** v0.1.4 Feed 合规规则集（container.md §3.3：Feed 禁止以点击频率/连击计数/倍率作业务判定）：
+   *  开启后只跑普通绳（无金绳二连点、无紫绳），不进入 Fever（无狂点连击、无 ×2 倍率）。详情页关闭。 */
+  setFeedSafe(on) {
+    this.feedSafe = Boolean(on);
+    if (this.feedSafe && this.ropeMode !== 'normal' && !this.isAirborne) this.ropeMode = 'normal';
+  }
+
+  /** v0.1.4：切后台/中断回来时授予 1 圈不耗护盾的宽窗（回前台第一下来不及反应不至于直接绊倒） */
+  grantResumeGrace() {
+    if (!this.running) return;
+    this.speedupGrace = 1;
+    this._graceRounds = 2;
   }
 
   revive() {
@@ -877,7 +929,7 @@ export class RhythmRopeEngine {
     }
 
     // 1. 滞空二连点：金绳极速双摇 (+3 / Fever +6)
-    // 120 BPM 锁拍：起跳后 +250ms 恰好踩反拍滞空补点（提前点不算，避免糊按拿分）
+    // 104 BPM 锁拍：起跳后 +250ms 恰好踩反拍滞空补点（提前点不算，避免糊按拿分）
     if (this.isAirborne && this.ropeMode === 'double' && !this.doubleTappedInAir) {
       const airMs = this.jumpTimer * 1000;
       if (airMs < 95) return;   // 离地 ~0.1s 后空中任意高点补点即可触发 360° 金绳双摇
@@ -919,17 +971,20 @@ export class RhythmRopeEngine {
 
     // 2. 结合延迟校准，计算距判定中心 (0.45) 的误差毫秒
     // 判定中心前移至 0.45（绳子刚掠过膝盖准备抽地前的自然起跳点）：0.50 扫地时角色正好腾空在绳子正上方
+    // v0.1.4：紫绳鬼步期间 phase 以 0.5x 推进（1 圈 = 2 拍），相位→毫秒必须用实际圈时长 roundSec，
+    //         否则 PERFECT/GREAT 实际窗口被放大 2 倍（±78ms 变 ±156ms）。
     const beatSec = 60 / this.bpm;
-    const offsetPhase = (this.audioOffsetMs / 1000) / beatSec;
+    const isFeintNow = this.ropeMode === 'feint';
+    const roundSec = (isFeintNow && !this.isFever && this.paceClears >= 28) ? beatSec * 2 : beatSec;
+    const offsetPhase = (this.audioOffsetMs / 1000) / roundSec;
     const effectivePhase = this.phase - offsetPhase;
     const centerPhase = GAME_CONFIG.judge.centerPhase ?? 0.45;
     let deltaPhase = effectivePhase - centerPhase;
     if (deltaPhase < -0.5) deltaPhase += 1;
     if (deltaPhase > 0.5) deltaPhase -= 1;
-    const errorMs = Math.abs(deltaPhase * beatSec * 1000);
-    const signedErrMs = deltaPhase * beatSec * 1000;
+    const errorMs = Math.abs(deltaPhase * roundSec * 1000);
+    const signedErrMs = deltaPhase * roundSec * 1000;
     this.tapErrorMs = signedErrMs;
-    const isFeintNow = this.ropeMode === 'feint';
 
     // 执行爆发式弹射起跳
     this.isAirborne = true;
@@ -974,10 +1029,10 @@ export class RhythmRopeEngine {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.paceClears += 1;
 
-    // 120 BPM 锁拍：
-    //   第 3 跳完成 → 顶栏弹出醒目预告「♪ 准备提速！下 1 跳进入 120 BPM 主节拍」
-    //   第 4 跳完成 → 无缝切入主节拍全拍 120 BPM（本圈与下一圈之间 2 倍速变化，用预告 + 宽窗缓冲）
-    //   第 5 跳（切入 120 BPM 第 1 圈）→ 不耗护盾的 1 圈适应宽窗
+    // 104 BPM 锁拍：
+    //   第 3 跳完成 → 顶栏弹出醒目预告「♪ 准备提速！下 1 跳进入 104 BPM 主节拍」
+    //   第 4 跳完成 → 无缝切入主节拍全拍 104 BPM（本圈与下一圈之间 2 倍速变化，用预告 + 宽窗缓冲）
+    //   第 5 跳（切入 104 BPM 第 1 圈）→ 不耗护盾的 1 圈适应宽窗
     if (this.paceClears === 3 && !this.speedupPreviewed) {
       this.speedupPreviewed = true;
       this.callbacks.onSpeedupPreview?.();
@@ -985,6 +1040,7 @@ export class RhythmRopeEngine {
     if (this.paceClears === 4 && !this.mainBeatAnnounced) {
       this.mainBeatAnnounced = true;
       this.speedupGrace = 1;
+      this._graceRounds = 2;          // 覆盖本圈余下 + 第 5 圈，之后自动过期
       this.spawnFloatingScore(`♪ 进入主节拍 · ${BGM_BPM} BPM！`, '#00F5D4', 1.16);
       this.callbacks.onMainBeat?.();
     }
@@ -1027,7 +1083,7 @@ export class RhythmRopeEngine {
       }
     }
 
-    if (!this.isFever && this.feverEnergy >= GAME_CONFIG.feverTargetEnergy) {
+    if (!this.isFever && !this.feedSafe && this.feverEnergy >= GAME_CONFIG.feverTargetEnergy) {
       this.enterFever();
     }
     this.callbacks.onStateChange?.(this.getSnapshot());
@@ -1035,7 +1091,7 @@ export class RhythmRopeEngine {
 
   addScore(points, tag) {
     this.score += points;
-    this.bpm = this.getTargetBPM(this.paceClears);   // 120 BPM 锁定：直接取目标，不缓动（消除第 4 跳单帧闪现 71 BPM）
+    this.bpm = this.getTargetBPM(this.paceClears);   // 104 BPM 锁定：直接取目标，不缓动（消除第 4 跳单帧闪现低 BPM）
     this.callbacks.onJudge?.({
       tag,
       delta: points,
@@ -1114,7 +1170,7 @@ export class RhythmRopeEngine {
   }
 
   pickNextRopeMode() {
-    if (this.isFever || this.attractMode) return 'normal';   // Fever / Feed 诱饵只跑普通绳
+    if (this.isFever || this.attractMode || this.feedSafe) return 'normal';   // Fever / Feed 诱饵 / Feed 合规局只跑普通绳
     if (this.postFeverGraceRopes > 0) return 'normal';
     const clears = this.paceClears;
     if (clears < 12) return 'normal';              // 前 12 跳只跑普通绳，稳节奏
@@ -1135,8 +1191,8 @@ export class RhythmRopeEngine {
     this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 14);
     this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
 
-    // 0. 120 BPM 锁拍：热身段每 2 拍 1 圈（beatMult=0.5 → 60 BPM 等效，1.000s/圈），主律动全拍 1 圈/拍（120 BPM）
-    //    每帧实时对齐目标速度（第 4 跳完成瞬间无缝切入 120 BPM，无需缓动过渡以免拍点漂移）
+    // 0. 104 BPM 锁拍：热身段每 2 拍 1 圈（beatMult=0.5 → 88 BPM 等效，1.000s/圈），主律动全拍 1 圈/拍（104 BPM）
+    //    每帧实时对齐目标速度（第 4 跳完成瞬间无缝切入 104 BPM，无需缓动过渡以免拍点漂移）
     this.bpm = this.getTargetBPM(this.paceClears);
 
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
@@ -1182,6 +1238,8 @@ export class RhythmRopeEngine {
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= dt;
+      // v0.1.4：冻帧只冻画面，不再丢失节拍时间——记账，冻帧结束后以 ≤0.5x 速度分摊补回相位
+      this._hitstopDebt = Math.min(0.12, (this._hitstopDebt || 0) + dt);
       return;
     }
 
@@ -1220,16 +1278,22 @@ export class RhythmRopeEngine {
     }
 
     let speedMult = 1.0;
-    // 紫绳鬼步（paceClears >= 28）：phase 仍按完整 2 拍推进（speedMult=0.5 → 1.000s/圈，不破坏 120 BPM 整拍），
+    // 紫绳鬼步（paceClears >= 28）：phase 仍按完整 2 拍推进（speedMult=0.5 → 1.000s/圈，不破坏 104 BPM 整拍），
     // 视觉绳用纯函数 _mapRopePhase(phase) 映射：头顶悬停蓄力 → 0.36 起 ease-in 加速甩下 → phase=0.50 精确过脚。
     const feintHold = this.ropeMode === 'feint' && !this.isFever && this.paceClears >= 28;
     if (feintHold) speedMult = 0.5;
-    if (this.isFever) speedMult *= 1.0; // 120 BPM 锁拍：暴走期同样严格每拍 1 圈（0.500s）
+    if (this.isFever) speedMult *= 1.0; // 104 BPM 锁拍：暴走期同样严格每拍 1 圈（0.5769s）
 
     // 已移除前 2 跳 0.18x 子弹时间刹停（它会突然把绳子刹停，制造"卡顿/发粘"错觉）；保留开局 1 次金色元气护盾兜底
     this.tutorialSlowActive = false;
 
-    const phaseDelta = (this.bpm / 60) * dt * speedMult;
+    let phaseDt = dt;
+    if (this._hitstopDebt > 0) {
+      const extra = Math.min(this._hitstopDebt, dt * 0.5);
+      this._hitstopDebt -= extra;
+      phaseDt += extra;
+    }
+    const phaseDelta = (this.bpm / 60) * phaseDt * speedMult;
     this.prevPhase = this.phase;
     this.phase += phaseDelta;
     // 绳子渲染相位：普通/双摇/金绳 = phase；紫绳鬼步 = 纯函数映射（视觉与判定不再分离）
@@ -1265,7 +1329,8 @@ export class RhythmRopeEngine {
     // 2.5 物理过绳保底：绳子扫过地面瞬间（0.50 附近）角色双脚已跃起 >= 32px → 直接算过绳成功，杜绝“半空假摔”
     if (!this.roundJudged && !feintHold && this.prevPhase < 0.50 && this.phase >= 0.50 && this.isAirborne && Math.abs(this.heroYOffset) >= 32) {
       this.roundJudged = true;
-      this.handleSuccess('GREAT');
+      // v0.1.4：物理保底只给 CLOSE（原 GREAT 导致「提前 400ms 乱按」比「提前 190ms」评级更高）
+      this.handleSuccess('CLOSE');
     }
 
     // 2.6 Fever 2.0 自动连跳：绳子到 0.42 且本圈未判 → 引擎自动高跳；每第 3 跳播 'double' 360° 炫技 + 金色音爆环
@@ -1315,9 +1380,13 @@ export class RhythmRopeEngine {
     }
 
     // 错过底部判定区 -> 绊倒或护盾救回
-    // 第 5 跳（切入 120 BPM 第 1 圈）speedupGrace=1：不耗护盾的 1 圈适应宽窗，自动托底救起
+    // 第 5 跳（切入 104 BPM 第 1 圈）speedupGrace=1：不耗护盾的 1 圈适应宽窗，自动托底救起
+    // v0.1.4：漏判线与 onTap 判定口径统一——以 centerPhase(0.45) 为中心、按实际圈时长（紫绳 2 拍）换算，
+    //         消除 phase 0.797~0.847 之间「点了也起跳但必摔」的 29ms 死区
+    const centerP = GAME_CONFIG.judge.centerPhase ?? 0.45;
+    const roundSecM = (60 / this.bpm) / speedMult;
     const missThreshold =
-      0.5 + ((GAME_CONFIG.judge.greatMs + GAME_CONFIG.judge.forgivenessMs) / 1000) * (this.bpm / 60);
+      centerP + ((GAME_CONFIG.judge.greatMs + GAME_CONFIG.judge.forgivenessMs) / 1000) / roundSecM;
     if (!this.roundJudged && this.prevPhase <= missThreshold && this.phase > missThreshold) {
       if (this.speedupGrace > 0) {
         this.speedupGrace = 0;
@@ -1337,12 +1406,17 @@ export class RhythmRopeEngine {
       }
     }
 
-    // 2.8 混合锁相环（PLL）：bgm_main_120.mp3 的重底鼓在 bgmT = 0.0（每 0.500s），而跳绳过脚抽地/起跳在 phase = 0.50。
+    // 2.8 混合锁相环（PLL）：bgm_main.mp3 的重底鼓在 bgmT = 0.0（每 0.5769s），而跳绳过脚抽地/起跳在 phase = 0.50。
     //     因此目标相位必须把 phase=0.50 对齐到 bgmT=0：targetPhase = ((t / cycleSec) + 0.5) % 1。
     //     热身段 60 BPM 时 cycleSec = 1.000s（2 拍），绝不能拿 0.5s 去拽 1.0s 的热身绳；误差用最短环向差。
     // 柔和化 PLL（阻尼 0.06）：只在 104 BPM 主律动匀速段、且误差 25~160ms 时微调，消除肉眼可见的绳速抽搐
+    // v0.1.4 锁拍 2.0：
+    //   ① 软校正改为帧率无关（gain = dt*3.75，60fps ≈ 原 0.06，120Hz 不再翻倍）；
+    //   ② 新增「可重新入锁」：误差 >160ms 持续 0.2s（切后台/静音/出 Fever/InnerAudio 起播延迟）时，
+    //      在本圈已判定后的回摆段（phase>0.55）直接硬对齐到目标相位，绝不跨越判定区、不重复触发音效；
+    //   ③ Fever 期间同样锁拍（Fever 曲也是 104 BPM、入场时从 0 起播，与 phase≈0.5 天然对齐）。
     const bgmT = this._readBgmTime();
-    if (bgmT != null && !this.warmupTimer && !feintHold && !this.isFever && this.paceClears >= 4) {
+    if (bgmT != null && !this.warmupTimer && !feintHold && this.paceClears >= 4) {
       const cycleSec = 60 / this.bpm;                       // 主律动 104 BPM → 0.5769s
       const targetPhase = ((bgmT / cycleSec) + 0.5) % 1;
       let err = this.phase - targetPhase;
@@ -1350,12 +1424,25 @@ export class RhythmRopeEngine {
       if (err < -0.5) err += 1;
       const errMs = err * cycleSec * 1000;                  // 正：引擎超前于音乐；负：引擎落后
       const absMs = Math.abs(errMs);
+      this._pllBadSec = absMs > 160 ? (this._pllBadSec || 0) + dt : 0;
       if (absMs >= 25 && absMs <= 160) {
-        this.phase -= err * 0.06;
+        this.phase -= err * Math.min(1, dt * 3.75);
         this.ropePhase = this._mapRopePhase(this.phase);
         this.pllReported.jumps += 1;
         this.pllReported.lastErrorMs = Math.round(errMs);
         if (absMs > this.pllReported.maxJumpMs) this.pllReported.maxJumpMs = Math.round(absMs);
+      } else if (this._pllBadSec > 0.2 && this.roundJudged && this.phase > 0.55) {
+        let relock = null;
+        if (targetPhase > 0.55 && targetPhase < 0.97) relock = targetPhase;   // 同在回摆段：原地对齐
+        else if (targetPhase < 0.2) relock = 1 + targetPhase;                // 目标已进下一圈前段：跨圈对齐（交给下方整圈逻辑）
+        if (relock != null) {
+          this.phase = relock;
+          this.prevPhase = relock;
+          this.ropePhase = this._mapRopePhase(this.phase % 1);
+          this._pllBadSec = 0;
+          this.pllReported.relocks = (this.pllReported.relocks || 0) + 1;
+          this.pllReported.lastErrorMs = Math.round(errMs);
+        }
       }
     }
 
@@ -1366,6 +1453,10 @@ export class RhythmRopeEngine {
       this.roundJudged = false;
       this.whooshPlayedThisRound = false;
       this.slapPlayedThisRound = false;
+      if (this.speedupGrace > 0 && this._graceRounds > 0) {
+        this._graceRounds -= 1;
+        if (this._graceRounds <= 0) this.speedupGrace = 0;
+      }
       this.ropeMode = this.pickNextRopeMode();
       this.callbacks.onModePreview?.(this.ropeMode);
       this.callbacks.onUpbeat?.({ bpm: this.bpm, combo: this.combo, isFever: this.isFever });
@@ -1396,11 +1487,16 @@ export class RhythmRopeEngine {
     this.callbacks.onStateChange?.(this.getSnapshot());
   }
 
-  /** 读取 BGM 当前播放时间（秒）；切歌/切后台恢复（时间回退或跳变 >0.4s）时返回 null，由引擎重新锚定 */
+  /** 读取 BGM 当前播放时间（秒）；切歌/切后台恢复（时间回退或跳变 >0.4s）时返回 null，由引擎重新锚定
+   *  v0.1.4：真机 InnerAudio.currentTime 常以 ~250ms 粗粒度刷新，原样喂 PLL 会追着陈旧值锯齿抖动；
+   *  这里在两次原始读数之间按真实流逝时间线性外推（最多外推 0.3s）。 */
   _readBgmTime() {
     let t = null;
     try { t = this.callbacks.getBgmTime ? this.callbacks.getBgmTime() : null; } catch (_) { t = null; }
-    if (!Number.isFinite(t) || t < 0) return null;
+    if (!Number.isFinite(t) || t < 0) { this._bgmRawT = null; return null; }
+    const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (this._bgmRawT == null || t !== this._bgmRawT) { this._bgmRawT = t; this._bgmRawAt = nowMs; }
+    else t = t + Math.min(0.3, Math.max(0, (nowMs - this._bgmRawAt) / 1000));
     if (this._pllPrevBgmT != null) {
       const delta = t - this._pllPrevBgmT;
       if (delta < -0.05 || delta > 0.4) { this._pllPrevBgmT = t; return null; }
@@ -1533,10 +1629,11 @@ export class RhythmRopeEngine {
         const hCurve = this.ropeHistory[(this._ropeHistoryNext + i) % hLen];
         if (!hCurve) continue;
         // 只在同层（同为身前或同为身后）绘制残影，防止跨层穿模
-        if ((hCurve.phase >= 0.5) !== isFront) continue;
+        // v0.1.4 修正：原条件写反（只画异层残影 → 身后刀光穿到人物前面、同层刀光几乎从不显示）
+        if ((hCurve.phase < 0.5) !== isFront) continue;
         const ratio = (i + 1) / hLen;
         ctx.save();
-        ctx.globalAlpha = ratio * (this.isFever || this.ropeMode !== 'normal' ? 0.34 : 0.20);
+        ctx.globalAlpha = ratio * (this.isFever || this.ropeMode !== 'normal' ? 0.26 : 0.14);
         ctx.strokeStyle = pal.stroke;
         ctx.lineWidth = mainW * (0.35 + 0.5 * ratio);
         ctx.beginPath();
@@ -2012,8 +2109,9 @@ export class RhythmRopeEngine {
   /** 居中 cover 铺满 750 x H：保持背景原始比例、无拉伸；背景更窄（如 9:16 竖图放到 19.5:9）时
    *  先按宽放大、再顶部对齐并向下补一段同场景天空渐变（圆台恰好落在 groundY≈H*0.648），避免裁掉两边帐篷/柴犬 */
   drawBgCover(ctx, img, W, H) {
-    const iw = img.naturalWidth || img.width || W;
-    const ih = img.naturalHeight || img.height || H;
+    // v0.1.4：先读 width/height（离屏 Canvas 没有 naturalWidth，读它触发 api.runtime-filtered）
+    const iw = img.width || img.naturalWidth || W;
+    const ih = img.height || img.naturalHeight || H;
     const bgScale = Math.max(W / iw, H / ih);
     const dw = iw * bgScale, dh = ih * bgScale;
     const dx = (W - dw) / 2, dy = (H - dh) / 2;
@@ -2051,7 +2149,7 @@ export class RhythmRopeEngine {
     return p;                                         // 0.50..1.0 正常回摆
   }
 
-  /** 120 BPM 节拍脉冲（0..1）：整拍处为峰值 1，用于舞台呼吸缩放与柴犬随拍律动 */
+  /** 104 BPM 节拍脉冲（0..1）：整拍处为峰值 1，用于舞台呼吸缩放与柴犬随拍律动 */
   getBeatPulse() {
     return Math.pow(Math.max(0, 1 - Math.abs(this.phase - 0.5) * 4), 2);
   }
@@ -2092,7 +2190,7 @@ export class RhythmRopeEngine {
       this.ropePhase = 0;
       this.heroYOffset = 0;
       this.isAirborne = false;
-      this.bpm = BGM_BPM * 0.5;
+      this.bpm = GAME_CONFIG.bpmCurve[0][1];   // v0.1.4：去掉 120 BPM 时代残留的 BGM_BPM*0.5（=52）
       this.heroSprite.play('idle', true);
     }
   }
@@ -2165,7 +2263,7 @@ export class RhythmRopeEngine {
     }
 
     // Layer 1: 一体化舞台背景（cover 铺满 750xH，1:1 等比无拉伸）+ Fever 夜景平滑过渡
-    // 120 BPM 踩拍律动：背景舞台叠加 1.0 + 0.012*beatPulse 的柔和呼吸缩放
+    // 104 BPM 踩拍律动：背景舞台叠加 1.0 + 0.012*beatPulse 的柔和呼吸缩放
     const stageImg = this.assets.images.bgStage;
     const stageFever = this.assets.images.bgStageFever;
     const bgK = 1.0 + 0.012 * beatPulse;
@@ -2226,7 +2324,7 @@ export class RhythmRopeEngine {
       this.drawGroundGuides(ctx);
     }
 
-    // Layer 3: 左右柴犬（随 120 BPM 拍点轻晃：左右对称小幅摆头+弹性呼吸）
+    // Layer 3: 左右柴犬（随 104 BPM 拍点轻晃：左右对称小幅摆头+弹性呼吸）
     const turnerActive = this.running || this.attractMode;
     const swing = turnerActive ? Math.sin(this.phase * Math.PI * 2) : 0;
     const tSx = 1 - 0.022 * swing;
@@ -2285,6 +2383,26 @@ export class RhythmRopeEngine {
       ctx.fillStyle = '#FFF3C4';
       // 水平居中恒为 cx，垂直按 34px 字号的 0.35 基准偏移（不用 actualBoundingBoxLeft 偏移 X）
       ctx.fillText(txt, cx, y + 34 * 0.35);
+      ctx.restore();
+    }
+    // v0.1.4：新手前 3 跳脚底落点提示胶囊（外圈重合 · 听「啪」就跳）——仅开局、非暖场、非 Fever 时显示
+    if (this.running && this.paceClears < 3 && !this.warmupTimer && !this.isFever) {
+      const y = gy + 58;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = '700 26px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+      const txt = '外圈重合 · 听「啪」就跳';
+      const tw = ctx.measureText(txt).width;
+      const w = tw + 52;
+      const alpha = 0.66 + 0.12 * Math.sin(performance.now() * 0.008);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(0, 60, 55, 0.72)';
+      rrRound(ctx, cx - w / 2, y - 25, w, 50, 25); ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 245, 212, 0.55)'; ctx.lineWidth = 2;
+      rrRound(ctx, cx - w / 2, y - 25, w, 50, 25); ctx.stroke();
+      ctx.fillStyle = '#E9FFF7';
+      ctx.fillText(txt, cx, y + 26 * 0.35);
       ctx.restore();
     }
     if (this.tutorialSlowActive) {

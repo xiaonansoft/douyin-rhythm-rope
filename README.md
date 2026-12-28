@@ -1,82 +1,55 @@
-# 抖音小游戏《节奏跳绳王 · Rhythm Rope》工程交接包
+# 节奏跳绳王 · Rhythm Rope
 
-本项目采用 **“可灵 AI 生产高品质角色/场景资产 + Python 自动抠图打图集 + 程序实时驱动节拍与动态跳绳”** 的资产驱动架构，专门用于交给 **WorkBuddy** 快速联调开发与上线抖音小游戏。
+抖音小站互动内容（Canvas 2D，竖屏）：潮玩橱窗选人 × 104 BPM 锁拍单指跳绳 × 盲盒解锁。
 
-## 核心架构铁律（防返工必看）
+## 两套工程的关系（必读）
 
-1. **绝不在可灵 AI 视频中生成跳绳**：节奏游戏的绳子必须与 BPM 毫秒级锁死。可灵只生成**空手摇绳的配角**与**原地跳跃的主角**，跳绳由 `src/game/RhythmRopeEngine.js` 绑定手部锚点实时计算曲线并自动处理人物前后遮挡。
-2. **绿幕无阴影**：所有角色视频必须纯绿幕（`#00FF00`）、固定机位、无地面投影。地面投影由引擎根据角色腾空高度实时渲染。
-3. **锚点解耦**：美术资产替换进 `assets/` 后，无需修改渲染逻辑，只需开启预览界面的 `锚点调试` 开关并微调 `src/game/RhythmRopeEngine.js` 中的 `GAME_CONFIG.anchors` 即可严丝合缝。
+| 工程 | 路径 | 用途 |
+| --- | --- | --- |
+| 主工程（本仓库） | `douyin-rhythm-rope/`，`src/` 与 `dist/src/` 同步 | GitHub / 在线 H5 浏览器版，QA 基准 |
+| 小站版（发布源） | `WorkBuddy/.../rhythm-rope-site/` | 抖音小站 CLI `check / preview / upload` 的输入，**所有修改先改这里** |
 
----
+同步：`python3 WorkBuddy/.../.workbuddy/sync_site_to_proj.py`（以小站版为准写回 `src/` 与 `dist/src/`）。
+脚本会剥离小站专属代码（`DY_READY` / `createDyRuntime` / rAF 暂停机制），并在结束时自检主工程 `main.js` 是否还有小站专属符号，失败时退出码为 2。
+音频管理器与 `bgmMeta.js` 两边内容一致，也由脚本同步。
 
-## 目录结构
+## 目录
 
 ```text
-douyin-rhythm-rope/
-├── README.md                          # 本说明文档
-├── index.html                         # 9:16 本地调试与试玩入口（含锚点调试与延迟校准）
-├── docs/
-│   ├── GAME_DESIGN_AND_ART_SPEC.md    # 完整策划案、可灵AI美术规格清单与Prompt模板
-│   └── WORKBUDDY_PROMPT.md            # 可直接粘贴给 WorkBuddy 的接手指令
-├── scripts/
-│   ├── kling_to_spritesheet.py        # 可灵绿幕MP4 -> 透明序列帧图集(PNG+JSON)批处理脚本
-│   └── requirements.txt               # Python依赖
-├── src/
-│   ├── main.js                        # 游戏入口、触摸/按键输入与模块装配
-│   ├── game/RhythmRopeEngine.js       # 资产驱动核心引擎（波浪BPM、花式判定、动态绳索、Fever）
-│   ├── audio/BeatAudioManager.js      # 动态节拍音频管理器（含蓝牙耳机延迟校准）
-│   ├── ui/HudOverlay.js               # 全球实时超车条、判定飘字、Fever能量条、结算面板
-│   └── platform/DouyinAdapter.js      # 抖音小游戏 SDK 适配层（录屏/震动/激励广告/排行榜）
-└── assets/
-    ├── ASSET_CHECKLIST.json           # 资产清单配置（供WorkBuddy检查缺失项）
-    ├── raw_kling/                     # 放入可灵AI导出的原始绿幕 .mp4
-    ├── bg/                            # 静态分层背景图 (sky/midground/ground/fever_sky)
-    ├── sprites/                       # 脚本生成的横向透明序列帧图集 (.png + .json)
-    ├── ui/                            # 艺术字与图标贴图
-    └── audio/                         # 可选：放入自定义 BGM 与音效文件覆盖默认合成音
+src/
+├── main.js                     # 场景状态机（showcase / playing / gameover / poster / 盲盒）、HUD、输入路由
+├── game/RhythmRopeEngine.js    # 节拍引擎：绳相位 + PLL 锁拍、判定、跳跃物理、Fever、渲染
+├── audio/BeatAudioManager.js   # 静态 MP3 播放（小站禁止运行时合成）；双轨 BGM + SFX 池
+├── config/bgmMeta.js           # BGM_BPM=104、32 拍 18.4615s 无缝循环
+└── platform/DouBridgeStore.js  # 云存档（dy.loadArchive/saveArchive）+ 本地缓存回退、解锁表
+小站版额外有 platform/DySiteRuntime.js（安全区 / 生命周期 / 触摸 / 字体）
+scripts/
+├── qa_iphone_matrix.mjs        # 5 机型视口矩阵 + PLL/双摇/紫绳/盲盒/存档/待机断言
+├── prepare_104bpm_bgm.py       # BGM 切拍管线
+└── kling_to_spritesheet.py     # 可灵绿幕视频 → 透明序列帧图集（注意：--batch 会覆盖全部同名图集）
 ```
 
----
-
-## 快速启动指南
-
-### 1. 本地运行试玩与引擎联调（无需等待美术出图）
-由于使用了 ES Modules，请通过本地静态服务器打开 `index.html`：
+## 本地运行与 QA
 
 ```bash
-# 方式 A：使用 Python 内置服务器
-python3 -m http.server 8080
-
-# 方式 B：使用 Node
-npx serve .
+python3 -m http.server 8093            # 主工程根目录
+# 小站版另起 8094（QA 的 IDLE-site 用例会访问）
+node scripts/qa_iphone_matrix.mjs http://127.0.0.1:8093
 ```
 
-打开浏览器访问 `http://localhost:8080`，即可直接用占位框和内置动态节拍器试玩完整核心玩法（空格键 / 鼠标点击 / 触摸屏幕跳跃，按 `D` 键开关锚点调试十字线）。
+## 小站发布前验收（抖音小站 CLI）
 
-### 2. 将可灵 AI 绿幕视频转为游戏序列帧图集
-
-安装依赖：
 ```bash
-pip install -r scripts/requirements.txt
+douyin-interact-bridge-cli check   <rhythm-rope-site> --json
+douyin-interact-bridge-cli preview <rhythm-rope-site> --json --no-open --port 0 --selftest-browser auto --dpr both --actions <用例.json>
+douyin-interact-bridge-cli preview <rhythm-rope-site> --json --no-open --port 0 --selftest-browser auto --scene detail
 ```
 
-单文件转换示例：
-```bash
-python scripts/kling_to_spritesheet.py \
-  --video assets/raw_kling/hero_jump.mp4 \
-  --name hero_jump \
-  --frames 6 \
-  --size 512 \
-  --start 0.2 \
-  --end 1.4
-```
+## 关键规则（防返工）
 
-批量转换 `assets/raw_kling/` 中按标准命名的视频：
-```bash
-python scripts/kling_to_spritesheet.py --batch
-```
+1. **Feed 合规**：Feed 只允许独立单击。Feed 局走 `feedSafe` 规则集（只有普通绳，没有金绳二连点、Fever 狂点和 ×2 倍率），盲盒开箱仪式和海报留到详情页。进详情只走平台主按钮（`customDetailEntryButton:false`），代码里不调用进详情、原生按钮或原生 Toast 接口。
+2. **锁拍**：绳相位由 `performance.now` 推进，PLL 对齐 BGM `currentTime`（真机读数会外推）。误差在 25~160ms 时软校正，持续超过 160ms 时在回摆段硬重锁。Fever 结束后主曲从半拍起播，与引擎 phase≈0.02 对齐。
+3. **绳子由引擎实时绘制**，可灵视频里不生成跳绳；角色视频必须是纯绿幕、无投影。
+4. **小站产物禁止**：`shadowBlur`（≥3 处会被阻断）、`ctx.clip`、WebAudio 合成、`localStorage` 作为唯一存档。
 
-### 3. 核对锚点与打包抖音小游戏
-- 放入 `assets/bg/` 和 `assets/sprites/` 后刷新浏览器，点击右上角 **调试锚点**，将左右摇绳人的绿色手部十字与主角脚底红线对齐。
-- 对接抖音开发者工具时，在 `src/platform/DouyinAdapter.js` 中填入真实激励视频广告位 `adUnitId` 与服务端榜单校验接口即可。
+版本记录与评审结论见 `docs/REVIEW_v0.1.4.md`。

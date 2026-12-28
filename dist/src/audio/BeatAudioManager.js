@@ -11,7 +11,7 @@
  *   - 所有发声都受 `unlocked` 门控：Feed 预览态 / 未点击前严禁自动出声
  */
 
-import { BGM_FILES } from '../config/bgmMeta.js';
+import { BGM_FILES, BGM_BEAT_SEC } from '../config/bgmMeta.js';
 
 const SRC = {
   // 原生 104 BPM 纯音乐（零变速精准切拍：32 拍 = 18.4615s 无缝循环，首尾 25ms 等功率交叉淡化）
@@ -82,6 +82,7 @@ export class BeatAudioManager {
     // 续播游标：记录各曲目被暂停/切走时的播放位置，恢复时从断点续播（真机 pause 后 play 从头开始的兜底）
     this._resumeAt = { groove: null, fever: null };
     this._bgmStyle = null;      // 播放样式：'groove' | 'fever' | null
+    this._pageVisible = true;   // v0.1.4：宿主可见性（来电中断结束时若仍在后台，不得擅自续播 BGM）
 
     // 实例字段先占位（initPool 里才真正创建 Audio 实例，避免首帧加载被 16 个 InnerAudio 争抢）
     this.bgmGroove = null;
@@ -129,7 +130,7 @@ export class BeatAudioManager {
           dyObj.onAudioInterruptionBegin(() => { this._interrupted = true; this._pauseBgm(); });
         }
         if (dyObj && typeof dyObj.onAudioInterruptionEnd === 'function') {
-          dyObj.onAudioInterruptionEnd(() => { this._interrupted = false; this.setPageVisible(true); });
+          dyObj.onAudioInterruptionEnd(() => { this._interrupted = false; if (this._pageVisible) this.setPageVisible(true); });
         }
       } catch (_) {}
     }
@@ -173,7 +174,7 @@ export class BeatAudioManager {
   }
 
 
-  /** 120 BPM 锁拍：暴露当前 BGM 播放进度（秒）。小站 InnerAudioContext 与浏览器 <audio> 均读 currentTime；
+  /** 104 BPM 锁拍：暴露当前 BGM 播放进度（秒）。小站 InnerAudioContext 与浏览器 <audio> 均读 currentTime；
    *  暂停/静音/未就绪时返回 null（PLL 心跳仅在播放中推进） */
   getBgmCurrentTime() {
     try {
@@ -282,7 +283,11 @@ export class BeatAudioManager {
     } else {
       this.feverActive = false;
       if (this.bgmWanted) {
-        this._resumeAt.groove = null;   // 副歌结束：主曲回到开头起拍，与引擎 phase≈0.02 整拍对齐
+        // v0.1.4：副歌结束回主曲从「半拍」起播。引擎出 Fever 时 phase=0.02（绳在头顶），
+        //   PLL 目标 targetPhase=(t/拍长+0.5)%1，t=半拍 → target=0，与引擎天然对齐；
+        //   原实现从 t=0 起播 → target=0.5，每次出 Fever 后永久偏半拍（≈277ms，超出旧 PLL 窗口无法自愈）。
+        this._resumeAt.groove = BGM_BEAT_SEC * 0.5;
+        this._bgmStyle = 'groove';
         this._startGroove();
       }
     }
@@ -290,6 +295,7 @@ export class BeatAudioManager {
 
   /** 切后台静音 / 回前台恢复：按 bgmWanted + bgmMode 续播（暂停不改 bgmWanted） */
   setPageVisible(visible) {
+    this._pageVisible = Boolean(visible);
     if (!visible) {
       this._pauseBgm();
     } else if (this.unlocked && !this.muted && this.bgmWanted) {

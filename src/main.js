@@ -113,7 +113,8 @@ function quipForScore(score, opts = {}) {
     }
     if (gap > 2 && gap <= 6) return `再拿 ${gap} 分就能开盲盒【${goal.name}】！`;
   }
-  if (opts.isNewRecord) return '手速拉满，建议原地出道！';
+  // v0.1.4：首局 1~2 分也算「新纪录」，原文案「手速拉满」与低分明显矛盾 → 低分新纪录改鼓励语
+  if (opts.isNewRecord) return score >= 20 ? '手速拉满，建议原地出道！' : '新纪录到手！找准「啪」一声再起跳更稳';
   if (opts.missed && opts.missed >= 2) return '连摔两下？绳子说你行你就行！';
   return '这评价，村口大爷听了都点头。';
 }
@@ -258,7 +259,7 @@ const engine = new RhythmRopeEngine(canvas, {
       UI.reachedBoxes = [...reachedIds, ...newHit.map((h) => h.id)];
       const h0 = newHit[0];
       UI.boxBanner = { name: h0.name, score: h0.score, at: now };
-      UI.toast = { text: `已达成盲盒【${h0.name}】！本局结束立即开箱！`, at: now, tone: 'gold' };
+      UI.toast = { text: isFeedPreview ? `★ 已解锁盲盒【${h0.name}】！进完整版开箱！` : `★ 已达成盲盒【${h0.name}】！本局结束立即开箱！`, at: now, tone: 'gold' };
       audio.playOvertake();
       engine.spawnConfetti(22);
       store.vibrateShort();
@@ -281,15 +282,30 @@ const engine = new RhythmRopeEngine(canvas, {
     UI.isNewRecord = isNewRecord && score > 0;
     UI.unlockAt = performance.now();
     UI.hit.posterBack = null; UI.hit.posterShare = null; UI.hit.feedShareCta = null;
-    try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
     const boxItems = makeBoxItems(UI.newlyUnlockedSkins, UI.newlyUnlocked, score).filter((it) => !store.hasOpenedBox(it.kind + ':' + it.id));
+    // v0.1.4 Feed 合规：Feed 内禁止业务弹窗/浮层（container.md §3.4），盲盒开箱仪式（全屏压暗 + 点击继续）留到详情页：
+    //   Feed 局只在结算卡内联展示「解锁了 X」，箱子记入 UI.feedBoxPending，用户经平台主按钮进入详情时再开箱。
+    const feedRun = Boolean(isFeedPreview);
+    if (feedRun && boxItems.length) {
+      const prev = UI.feedBoxPending || [];
+      UI.feedBoxPending = prev.concat(boxItems.filter((it) => !prev.some((p) => p.kind === it.kind && p.id === it.id)));
+    }
+    let ceremonyItems = feedRun ? [] : boxItems;
+    // v0.1.4：详情态结算时，把 Feed 局遗留、尚未消费的待开箱队列一并合入开箱仪式（去重），杜绝预解锁丢失
+    if (!feedRun && UI.feedBoxPending && UI.feedBoxPending.length) {
+      const pending = UI.feedBoxPending.filter((it) => !store.hasOpenedBox(it.kind + ':' + it.id));
+      UI.feedBoxPending = null;
+      for (const p of pending) {
+        if (!ceremonyItems.some((c) => c.kind === p.kind && c.id === p.id)) ceremonyItems.push(p);
+      }
+    }
     // 阶段二：盲盒开箱（新武器>新角色）。时序：
     //   绊倒 → 420ms 播放角色摔倒动画 → 切 gameover 并「此刻」设置 UI.box.at → 2200ms 盲盒特写（0.85s 仪式 + 展示标签）→ 结算卡
     const delayMs = 420;
-    UI.boxPending = boxItems.length ? { items: boxItems } : null;
-    UI.boxEquip = boxItems.length ? { kind: boxItems[0].kind, id: boxItems[0].id, name: boxItems[0].name } : null;
-    if (boxItems.length) {
-      store.markBoxOpened(boxItems.map((it) => it.kind + ':' + it.id));
+    UI.boxPending = ceremonyItems.length ? { items: ceremonyItems } : null;
+    UI.boxEquip = ceremonyItems.length ? { kind: ceremonyItems[0].kind, id: ceremonyItems[0].id, name: ceremonyItems[0].name } : null;
+    if (ceremonyItems.length) {
+      store.markBoxOpened(ceremonyItems.map((it) => it.kind + ':' + it.id));
     } else if (newlyUnlocked.length || UI.newlyUnlockedSkins.length || UI.isNewRecord) {
       engine.spawnConfetti(34);
     }
@@ -298,9 +314,9 @@ const engine = new RhythmRopeEngine(canvas, {
       UI.boxPending = null;
       if (engine.running) return;          // 已被复活/重开打断
       UI.scene = 'gameover';
-      if (boxItems.length) {
+      if (ceremonyItems.length) {
         // 关键：盲盒计时从进入 gameover 的这一刻开始（不能记在绊倒瞬间）
-        UI.box = { items: boxItems, idx: 0, at: performance.now(), opened: [] };
+        UI.box = { items: ceremonyItems, idx: 0, at: performance.now(), opened: [] };
         audio.playOvertake && audio.playOvertake();
         engine.spawnConfetti(38);
       }
@@ -805,10 +821,10 @@ function drawAttractOverlay(now) {
   ctx.restore();
 }
 
-/** 呼吸主引导胶囊：点屏幕任意处 · 亲自接管开跳（纯矢量手势图标，零 Emoji 豆腐块） */
+/** 呼吸主引导胶囊：点一下 · 跟拍跳绳（纯矢量手势图标，零 Emoji 豆腐块） */
 function drawAttractCta(now) {
   const pulse = 1 + 0.028 * Math.sin(now * 0.0045);
-  const text = '点屏幕任意处 · 亲自接管开跳';
+  const text = '点一下 · 跟拍跳绳';
   const cy0 = H - 150;
   ctx.save();
   ctx.translate(W / 2, cy0);
@@ -974,7 +990,7 @@ function drawHUD(now) {
 
   let ghostText;
   if (showOvertake) {
-    ghostText = UI.boxBanner ? `★ 已达成盲盒【${UI.boxBanner.name}】！本局结束立即开箱！` : `★ ${overtakeToast ? overtakeToast.text : ''}`;
+    ghostText = UI.boxBanner ? (isFeedPreview ? `★ 已解锁盲盒【${UI.boxBanner.name}】！进完整版开箱！` : `★ 已达成盲盒【${UI.boxBanner.name}】！本局结束立即开箱！`) : `★ ${overtakeToast ? overtakeToast.text : ''}`;
   } else if (showPreview) {
     ghostText = UI.toast.text;
   } else if (goal.kind === 'tier') {
@@ -1000,8 +1016,11 @@ function drawHUD(now) {
   ctx.restore();
 
   // ── 2) Fever 能量槽（满格变彩虹流光 + 护盾在线提示）
+  // v0.1.4：Feed 合规局不进 Fever（无狂点/倍率），能量槽与连击徽章一并隐藏，只留分数（=跳了几下）
+  const feedRun = Boolean(engine.feedSafe);
   const fx = barX + 16, fy = barY + barH + 8, fw = barW - 32, fh = 13;
   ctx.save();
+  if (!feedRun) {
   ctx.fillStyle = 'rgba(92,43,41,0.24)';
   rr(ctx, fx, fy, fw, fh, fh / 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5;
@@ -1037,6 +1056,7 @@ function drawHUD(now) {
     }
     ctx.restore();
   }
+  }   // !feedRun
   ctx.restore();
 
   // ── 3) 天空视觉中心：超大号 Q 弹分数 + 随连击升温的 COMBO 徽章
@@ -1064,7 +1084,7 @@ function drawHUD(now) {
 
   // 连击徽章（10 连击、20 连击逐级变色放大！）
   const combo = st.combo || 0;
-  if (combo >= 1) {
+  if (combo >= 1 && !feedRun) {
     const cPopT = Math.max(0, Math.min(1, (now - UI.comboPopAt) / 240));
     const cScale = 1 + 0.20 * Math.pow(1 - cPopT, 2);
     const comboText = st.isFever
@@ -1404,9 +1424,10 @@ function drawGameOver(now) {
   ctx.restore();
 
   // ── 3D 潮玩盲盒礼券风结算卡 ──
-  // 卡高：有「立即装备再战」钩子(刚开箱/有解锁) 704，否则 596；顶边至少留 safeTop+24
-  const hasBoxEquip = Boolean(UI.boxEquip) || Boolean(UI.newlyUnlocked && UI.newlyUnlocked.length) || Boolean(UI.newlyUnlockedSkins && UI.newlyUnlockedSkins.length);
-  const cardW = 610, cardH = hasBoxEquip ? 728 : 628, cx = (W - cardW) / 2, cy = Math.max(safeTop + 24, (H - cardH) / 2);
+  // 卡高：有解锁横幅(新角色/新皮肤) 728，否则 628；顶边至少留 safeTop+24
+  const hasUnlockBanner = Boolean(UI.newlyUnlocked?.length || UI.newlyUnlockedSkins?.length);
+  const hasBoxEquip = !isFeedPreview && Boolean(UI.boxEquip);   // Feed 结算主按钮恒「立 刻 再 战」，不出现点了却不装备的「立即装备再战」
+  const cardW = 610, cardH = hasUnlockBanner ? 728 : 628, cx = (W - cardW) / 2, cy = Math.max(safeTop + 24, (H - cardH) / 2);
   const chNow = CHARACTER_ROSTER.find((c) => c.id === (UI.lastRun && UI.lastRun.heroId)) || CHARACTER_ROSTER[UI.charIdx % CHARACTER_ROSTER.length];
   const themeCol = chNow.theme || '#FF7EB3';
   ctx.save();
@@ -1576,7 +1597,8 @@ function drawGameOver(now) {
   y += 32;
   ctx.font = '700 20px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#6B5546';
-  ctx.fillText(`最高 ${maxCombo || 0} 连击 · 历史最佳 ${UI.best} 分 · 超越全球 ${Math.min(99, Math.max(1, Math.round((1 - Math.exp(-score / 38)) * 100)))}% 玩家`, W / 2, y, cardW - 44);
+  // v0.1.4：去掉「超越全球 X% 玩家」——该百分比由公式捏造、无真实榜单数据支撑，存在虚假宣传/审核风险；只展示真实战绩
+  ctx.fillText(`最长连跳 ${maxCombo || 0} 下 · 历史最佳 ${UI.best} 分`, W / 2, y, cardW - 44);
 
   // ── 真实盲盒解锁进度条 ──
   {
@@ -1629,6 +1651,9 @@ function drawGameOver(now) {
     for (const id of UI.newlyUnlockedSkins || []) { if (ROPE_SKINS[id]) names.push(ROPE_SKINS[id].name); }
     const pop = 0.9 + 0.1 * Math.min(1, (now - (UI.unlockAt || 0)) / 420);
     const bw2 = 480, bh2 = 46, bx2 = (W - bw2) / 2, by2 = y + 12;
+    // v0.1.4：Feed 局盲盒留到详情页开箱 → 文案提示「进入完整版开箱」（画布内状态，非弹窗）
+    const feedBox = isFeedPreview && UI.feedBoxPending && UI.feedBoxPending.length;
+    const unlockText = feedBox ? `★ 解锁盲盒：${names.join(' / ')} · 进完整版开箱` : `★ 本局开出：${names.join(' / ')}！`;
     ctx.save();
     ctx.translate(W / 2, by2 + bh2 / 2); ctx.scale(pop, pop); ctx.translate(-W / 2, -(by2 + bh2 / 2));
     ctx.fillStyle = 'rgba(255,214,102,0.96)';
@@ -1637,7 +1662,7 @@ function drawGameOver(now) {
     rr(ctx, bx2, by2, bw2, bh2, 23); ctx.stroke();
     ctx.fillStyle = '#5A3A06';
     ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
-    drawCenteredText(ctx, `★ 本局开出：${names.join(' / ')}！`, W / 2, by2 + bh2 / 2, bw2 - 28);
+    drawCenteredText(ctx, unlockText, W / 2, by2 + bh2 / 2, bw2 - 28);
     ctx.restore();
   }
 
@@ -1672,6 +1697,19 @@ function drawGameOver(now) {
   const btnY = cy + cardH - 224;
   drawBtn(cx + 44, btnY, 522, 84, hasBoxEquip ? '立即装备再战' : '立 刻 再 战', true, 'restart');
   const row2Y = btnY + 114;
+  if (isFeedPreview) {
+    // v0.1.4 Feed 合规：Feed 结算只保留「立刻再战」一个内容按钮；换人/换绳/海报等深度玩法由平台主按钮进详情页
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
+    ctx.fillStyle = 'rgba(90,70,54,0.86)';
+    drawCenteredText(ctx, '换人 · 换绳 · 开盲盒 · 晒战报 → 进入完整版', W / 2, row2Y + 41, 522);
+    ctx.restore();
+    UI.hit.restart = { x: cx + 6, y: btnY - 32, w: 598, h: 135 };
+    UI.hit.switchChar = null; UI.hit.sharePoster = null; UI.hit.shareBadge = null;
+    ctx.restore();
+    return;
+  }
   drawBtn(cx + 44, row2Y, 248, 82, '换 人 / 换 绳', false, 'switchChar');
 
   // 第二行右：晒 高 分 战 报（抖音潮酷深色底 + 青→粉渐变描边；纯荣誉展示，不绑定任何奖励）
@@ -1747,26 +1785,11 @@ function enterPoster() {
   UI.hit.restart = null; UI.hit.switchChar = null; UI.hit.play = null; UI.hit.shareBadge = null;
   UI.hit.posterBack = { x: 0, y: 0, w: W, h: H };
   UI.hit.posterShare = null;
-  // 小站环境：提示可截屏发抖音/评论区（合规荣誉展示）
-  try { runtime && runtime.showToast && runtime.showToast({ title: '截屏即可发抖音或评论区晒战绩！', icon: 'none', duration: 2500 }); } catch (_) {}
+  UI.hit.feedShareCta = null;
+  // v0.1.4：删除原生轻提示与 Feed 态「去详情页评论区晒分」原生悬浮按钮（见 DySiteRuntime 合规收口说明）；
+  //   海报只在详情页可达，底部画布内已有「截屏分享」文案。
   // 主工程 H5：记录即将触发渲染，真机外环境提供分享/保存按钮
   if (typeof window !== 'undefined' && window.__rrPosterHint === undefined) window.__rrPosterHint = true;
-  // Feed 态：海报底部额外提供“去详情页评论区晒分”胶囊（唯一使用 dy.createInteractiveButton 的场景，离开立即销毁）
-  // 视觉矩形保持精致尺寸（与上方 y=998..1058 话题条留 20px 间距）；画布兜底热区单独外扩
-  const isFeed = isFeedPreview;
-  const capYp = Math.max(safeTop + 420, H - 386) + 16 + 70 + 44;   // 与 drawPoster 的 ty2+44 一致
-  const capRect = isFeed
-    ? { x: W / 2 - 220, y: capYp, w: 440, h: 88 }
-    : null;
-  if (runtime && runtime.syncShareButton) {
-    try {
-      runtime.syncShareButton(capRect, {
-        text: '去详情页评论区晒分',
-        fontSize: 26, textColor: '#08202a', backgroundColor: '#00F5D4', borderColor: '#FFFFFF',
-      });
-    } catch (_) {}
-  }
-  UI.hit.feedShareCta = isFeed ? { x: W / 2 - 245, y: capYp - 20, w: 490, h: 128 } : null;
   if (score >= 0) { /* 纯荣誉展示，无奖励绑定 */ }
 }
 
@@ -1776,7 +1799,6 @@ function exitPoster() {
   UI.hit.posterShare = null;
   UI.hit.feedShareCta = null;
   UI.h5Sharing = false;
-  try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
 }
 
 function drawPoster(now) {
@@ -1877,13 +1899,13 @@ function drawPoster(now) {
   }
 
   // 单行统计（22px，基线 statsY；合并原两行省出 36px）
-  const pct = Math.min(99, Math.max(1, Math.round((1 - Math.exp(-score / 38)) * 100)));
+  // v0.1.4：原「超越全球 pct%」为公式捏造数据，已移除
   const statsY = scoreBase + (UI.isNewRecord ? 78 : 40);
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#EAFBFF';
-  ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击 · 最佳 ${UI.best} 分`, cx, statsY);
+  ctx.fillText(`本局 ${score} 分 · 最长连跳 ${maxCombo || 0} 下 · 最佳 ${UI.best} 分`, cx, statsY);
   ctx.restore();
 
   // 吐槽评语胶囊（高 44，中心 ty = statsY + 38；同步印在全屏炫耀战报上）
@@ -2189,7 +2211,6 @@ function frame(now) {
 
 // ───────────────────────── 交互 ─────────────────────────
 function startNewRun() {
-  try { runtime && runtime.syncShareButton && runtime.syncShareButton(null); } catch (_) {}
   // 盲盒开出新武器/新潮玩 → 「立即装备再战」：自动切到刚开出的装备秒开下一局
   if (UI.boxEquip) {
     const eq = UI.boxEquip;
@@ -2207,10 +2228,11 @@ function startNewRun() {
   const ch = currentChar();
   UI.boxEquip = null;
   if (!isFeedPreview && !isUnlocked(ch.id)) {
-    // 停在未解锁角色上点「满 X 分解锁」：左右轻晃 + 明确提示，不再静默无反应（避免误以为按钮失灵）
+    // 停在未解锁角色上点「满 X 分解锁」：左右轻晃 + 画布内明确提示（v0.1.4：不再用原生轻提示）
     UI.shakeAt = performance.now();
     store.vibrateShort();
-    try { runtime && runtime.showToast && runtime.showToast({ title: '单局满 ' + ch.unlockScore + ' 分即可解锁，先切左右已解锁潮玩开跳吧！', icon: 'none', duration: 2200 }); } catch (_) {}
+    UI.showcaseToast = { text: '单局满 ' + ch.unlockScore + ' 分解锁 · 先切已解锁潮玩开跳', at: performance.now() };
+    UI.showcaseShakeAt = performance.now();
     return;
   }
   const playable = isUnlocked(ch.id) && hasCharSprite(ch.id);
@@ -2242,7 +2264,9 @@ function startNewRun() {
 
   UI.userPickedChar = true;
   store.setSelectedChar(targetId);
-  engine.start({ externalLoop: true, skipWarmup: fromFeedAttract });
+  // v0.1.4：Feed 局走合规规则集（仅普通绳、无 Fever 狂点/倍率）；详情页完整玩法
+  engine.start({ externalLoop: true, skipWarmup: fromFeedAttract, feedSafe: Boolean(isFeedPreview) });
+  engine.loadHeroActions && engine.loadHeroActions(targetId);
 }
 
 function nextChar(dir) {
@@ -2270,11 +2294,11 @@ function cycleSkin() {
     UI.toast = { text: '★ ' + tip, at: performance.now() };
     UI.showcaseToast = { text: tip, at: performance.now() };
     UI.showcaseShakeAt = performance.now();
-    try { runtime && runtime.showToast && runtime.showToast({ title: tip, icon: 'none', duration: 2200 }); } catch (_) {}
     store.vibrateShort();
     return;
   }
   const cur = list.indexOf(currentSkinKey());
+  UI.userPickedSkin = true;
   UI.skinIdx = (cur + 1) % list.length;
   const sKey = currentSkinKey();
   engine.setSkin(sKey);
@@ -2381,10 +2405,7 @@ function handleTapPoint(p) {
     if (hit(UI.hit.restart)) { if (guardMenuTap('restart')) startNewRun(); return; }
     if (hit(UI.hit.switchChar)) {
       if (!guardMenuTap('switchChar')) return;
-      // Feed 态结算里没有选人页可退：请求宿主进入详情页再切回选人橱窗
-      if (isFeedPreview) {
-        try { runtime && runtime.enterDetail && runtime.enterDetail(); } catch (_) {}
-      }
+      // v0.1.4：Feed 结算不再绘制「换人」按钮（进详情只走平台主按钮），这里只处理详情页返回选人橱窗
       UI.scene = 'showcase';
       UI.boxEquip = null;
       syncAttractMode();
@@ -2396,12 +2417,9 @@ function handleTapPoint(p) {
   if (UI.scene === 'poster') {
     // 入场 220ms 内不允许点击退出：防止双击抖动立刻闪退海报
     if (now - (UI.posterAt || 0) < 220) return;
-    // 海报页：点击任意处返回战报
-    // Feed 态 CTA 胶囊由原生按钮接管；若手指从圆角穿透落到画布上，直接进详情页（不再空 return）
-    if (isFeedPreview && UI.hit.feedShareCta && hit(UI.hit.feedShareCta)) {
-      try { runtime && runtime.enterDetail && runtime.enterDetail(); } catch (_) {}
-      return;
-    }
+    // v0.1.4：标记本次按下已处理——否则抬手兜底会在已切回的 gameover 场景里「再点一次」，
+    //   手指下方恰好是「立刻再战」热区时会误开新局
+    downHandled = true;
     // H5 网页版：点“分享 / 保存高清战报图”按钮 → 系统分享或下载 PNG（不退出海报）
     if (!runtime && UI.hit.posterShare && hit(UI.hit.posterShare)) { h5SharePoster(); return; }
     exitPoster();
@@ -2526,9 +2544,12 @@ window.addEventListener('keydown', (e) => {
   // 并行加载：云存档 + 资源图集同时进行，缩短首帧
   store.init().then(() => {
     UI.best = store.bestScore;
-    UI.charIdx = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
-    const sIdx = unlockedSkinKeys().indexOf(store.ropeSkin || 'classic');
-    UI.skinIdx = sIdx >= 0 ? sIdx : 0;
+    // v0.1.4：存档晚于用户操作到达时不覆盖本次会话已手动选择的角色/绳子
+    if (!UI.userPickedChar) UI.charIdx = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
+    if (!UI.userPickedSkin) {
+      const sIdx = unlockedSkinKeys().indexOf(store.ropeSkin || 'classic');
+      UI.skinIdx = sIdx >= 0 ? sIdx : 0;
+    }
     engine.setSkin(currentSkinKey());
   }).catch(() => {});
 

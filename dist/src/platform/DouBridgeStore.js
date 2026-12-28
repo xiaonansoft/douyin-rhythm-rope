@@ -44,8 +44,8 @@ function hasDy() {
 export class DouBridgeStore {
   constructor() {
     this.archive = { ...DEFAULT_ARCHIVE, unlockedIds: [...DEFAULT_ARCHIVE.unlockedIds] };
-    this._lifecycleBound = false;
-    this._lifecycleCb = null;
+    this._sessionDirty = false;   // 本次会话是否已产生进度写入（决定云档到达时覆盖还是合并）
+    this._cloudSaveTimer = null;
     this.loaded = false;          // 本地缓存（或云端快照）是否已就绪
     this._cloudSettled = false;   // 云端 loadArchive 是否已成功返回（含确认不存在）
     this._cloudTimer = null;
@@ -65,17 +65,29 @@ export class DouBridgeStore {
     }
     if (!data || typeof data !== 'object') return false;
     const cloud = this._merge(data);
-    if (late) {
-      // 晚到：bestScore 取最大、unlockedIds / unlockedSkins 取并集，避免弱网下云端旧档覆盖本地新进度
+    if (!late && !this._sessionDirty) {
+      // 本地无缓存且本次会话尚未产生任何进度：直接采用云端档
+      this.archive = cloud;
+      return true;
+    }
+    {
+      // 合并：bestScore 取最大、unlockedIds / unlockedSkins / openedBoxes 取并集，避免弱网下云端旧档覆盖本地新进度
+      // v0.1.4：① 本地无缓存（首装/原生 localStorage 不可用）但已打完一局时也走合并（原实现整档覆盖会丢分）；
+      //         ② openedBoxes 纳入并集（原实现遗漏 → 换设备/清缓存后盲盒重复开）
       this.archive.bestScore = Math.max(this.archive.bestScore || 0, cloud.bestScore || 0);
       this.archive.unlockedIds = Array.from(new Set([...(this.archive.unlockedIds || []), ...(cloud.unlockedIds || [])]));
       this.archive.unlockedSkins = Array.from(new Set([...(this.archive.unlockedSkins || ['classic']), ...(cloud.unlockedSkins || ['classic']), ...skinsForBestScore(this.archive.bestScore)]));
+      this.archive.openedBoxes = Array.from(new Set([...(this.archive.openedBoxes || []), ...(cloud.openedBoxes || [])]));
       if (cloud.selectedCharId && this.archive.selectedCharId === DEFAULT_ARCHIVE.selectedCharId) this.archive.selectedCharId = cloud.selectedCharId;
       if (cloud.ropeSkin && this.archive.ropeSkin === DEFAULT_ARCHIVE.ropeSkin) this.archive.ropeSkin = cloud.ropeSkin;
       this._persistLocal();
-      try { this.onLateArchive && this.onLateArchive(this.archive); } catch (_) {}
-    } else {
-      this.archive = cloud;
+      // 本地比云端更新时才回写云端（settled 后由 init 触发），避免每次启动都无谓写云
+      const len = (a) => (Array.isArray(a) ? a.length : 0);
+      this._needCloudPush = this.archive.bestScore > (cloud.bestScore || 0)
+        || len(this.archive.unlockedIds) > len(cloud.unlockedIds)
+        || len(this.archive.unlockedSkins) > len(cloud.unlockedSkins)
+        || len(this.archive.openedBoxes) > len(cloud.openedBoxes);
+      if (late) { try { this.onLateArchive && this.onLateArchive(this.archive); } catch (_) {} }
     }
     return true;
   }
@@ -109,6 +121,7 @@ export class DouBridgeStore {
             this._persistLocal();
             try { this.onLateArchive && this.onLateArchive(this.archive); } catch (_) {}
           }
+          if (this._needCloudPush) { this._needCloudPush = false; this.save(); }
         }).catch(() => {
           this._cloudSettled = true;
           if (this._cloudTimer) { clearTimeout(this._cloudTimer); this._cloudTimer = null; }
@@ -146,12 +159,20 @@ export class DouBridgeStore {
   }
 
   save() {
-    const payload = JSON.stringify(this.archive);
-    // 云端首读未 settled 前只写本地缓存，绝不覆盖云端（防弱网下把云端好档写成默认空档）
-    if (this._cloudSettled && hasDy() && typeof window.dy.saveArchive === 'function') {
-      try { const pr = window.dy.saveArchive(payload); if (pr && typeof pr.catch === 'function') pr.catch(() => {}); } catch (_) {}
-    }
+    this._sessionDirty = true;
     this._persistLocal();
+    // 云端首读未 settled 前只写本地缓存，绝不覆盖云端（防弱网下把云端好档写成默认空档）
+    if (!(this._cloudSettled && hasDy() && typeof window.dy.saveArchive === 'function')) return;
+    // v0.1.4：云写合并节流——一局结算会连续触发 setSelectedChar/submitScore/markBoxOpened 3~4 次，
+    //   250ms 内合并为 1 次 saveArchive（本地缓存仍实时写入，不丢进度）
+    if (this._cloudSaveTimer) return;
+    this._cloudSaveTimer = setTimeout(() => {
+      this._cloudSaveTimer = null;
+      try {
+        const pr = window.dy.saveArchive(JSON.stringify(this.archive));
+        if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+      } catch (_) {}
+    }, 250);
   }
 
   get bestScore() { return this.archive.bestScore; }
@@ -233,35 +254,6 @@ export class DouBridgeStore {
     }
   }
 
-  onLifecycle(cb) {
-    this._lifecycleCb = cb;
-    if (this._lifecycleBound) return;
-    this._lifecycleBound = true;
-    if (hasDy() && typeof window.dy.onLifecycleChange === 'function') {
-      try {
-        window.dy.onLifecycleChange((state) => {
-          const s = typeof state === 'string' ? state : (state?.state || state?.status || '');
-          const hidden = /hide|background|blur|inactive/i.test(String(s));
-          this._lifecycleCb?.(hidden);
-        });
-        return;
-      } catch (_) {}
-    }
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => {
-        this._lifecycleCb?.(document.hidden);
-      });
-    }
-  }
-
-  getSafeTop() {
-    try {
-      if (hasDy() && typeof window.dy.watchSafeArea === 'function') {
-        const res = window.dy.watchSafeArea((area) => area);
-        if (typeof res === 'number') return res;
-        if (res && typeof res.top === 'number') return res.top;
-      }
-    } catch (_) {}
-    return 0;
-  }
+  // v0.1.4：已删除 onLifecycle()（第二个 dy.onLifecycleChange 监听，违反「生命周期单入口」规范）与
+  //   getSafeTop()（误把 watchSafeArea 当同步取值用）；生命周期与安全区统一由 DySiteRuntime 管理。
 }
