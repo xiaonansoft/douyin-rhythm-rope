@@ -264,7 +264,7 @@ function drawShowcase(now) {
   drawShowcaseHero(ch, unlocked, t);
 
   // 左右切人箭头 (热区 96x96 >= 88x88 抖音小站标准)
-  const arrowY = 740, R = 42;   // iPhone 上 R≈42/2pt·2=44pt 视觉直径（Apple HIG 44pt 下限）
+  const arrowY = 740, R = 40;   // 视觉半径 40（iPhone 上视觉直径约 42pt，贴近 Apple HIG 44pt 下限）
   if (!isFeedPreview) {
     const drawArrow = (cx, dir) => {
       const prArrow = pressScale(dir < 0 ? 'left' : 'right');
@@ -451,7 +451,7 @@ function drawShowcaseHero(ch, unlocked, t) {
 function drawAudioToggle(now) {
   // 左上角安全区极简半透明圆形音量开关（避开顶栏胶囊与抖音右上角宿主按钮；热区 88x88）
   // 圆心内移至 x=68 脱离 iOS 左侧 0~20pt 侧滑返回手势延迟区；半径放大到 32（iPhone 视觉 44pt 下限）
-  const bx = 68, by = safeTop + 110, br = 32;
+  const bx = 68, by = safeTop + 110, br = 30;
   const muted = Boolean(audio.muted);
   ctx.save();
   const prAudio = pressScale('audio');
@@ -948,9 +948,10 @@ function enterPoster() {
   // 主工程 H5：记录即将触发渲染，真机外环境提供分享/保存按钮
   if (typeof window !== 'undefined' && window.__rrPosterHint === undefined) window.__rrPosterHint = true;
   // Feed 态：海报底部额外提供“去详情页评论区晒分”胶囊（唯一使用 dy.createInteractiveButton 的场景，离开立即销毁）
+  // 视觉矩形保持精致尺寸（与上方 y=998..1058 话题条留 20px 间距）；画布兜底热区单独外扩
   const isFeed = isFeedPreview;
   const capRect = isFeed
-    ? { x: W / 2 - 245, y: 1056, w: 490, h: 134 }
+    ? { x: W / 2 - 220, y: 1078, w: 440, h: 88 }
     : null;
   if (runtime && runtime.syncShareButton) {
     try {
@@ -960,7 +961,7 @@ function enterPoster() {
       });
     } catch (_) {}
   }
-  UI.hit.feedShareCta = capRect;
+  UI.hit.feedShareCta = isFeed ? { x: W / 2 - 245, y: 1058, w: 490, h: 128 } : null;
   if (score >= 0) { /* 纯荣誉展示，无奖励绑定 */ }
 }
 
@@ -1150,12 +1151,14 @@ function drawPoster(now) {
   ctx.globalAlpha = 0.85;
   ctx.font = '700 22px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#D8E8FF';
-  ctx.fillText('轻触屏幕返回战报', cx, 1214);
+  // 轻触提示下移 34px（y=1248）为分享 toast（y=1176）让位，避免重叠
+  ctx.fillText('轻触屏幕返回战报', cx, 1248);
   ctx.restore();
 
   // 主工程 H5：海报底部“分享 / 保存高清战报图”（小站构建 runtime 存在，不显示）
   if (!runtime) {
-    const sb = { x: cx - 260, y: 1056, w: 520, h: 134 };
+    // 视觉矩形保持精致尺寸（与上方话题条留 20px 间距）；点击热区单独外扩
+    const sb = { x: cx - 230, y: 1078, w: 460, h: 88 };
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
@@ -1170,7 +1173,7 @@ function drawPoster(now) {
     ctx.fillStyle = '#FFFDF5';
     ctx.fillText('分享 / 保存高清战报图', cx, sb.y + sb.h / 2 + 1);
     ctx.restore();
-    UI.hit.posterShare = sb;
+    UI.hit.posterShare = { x: cx - 260, y: 1058, w: 520, h: 128 };
     if (UI.posterToast) {
       const age = (now - UI.posterToast.at) / 1000;
       if (age < 2.6) {
@@ -1179,10 +1182,11 @@ function drawPoster(now) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
         const tw4 = ctx.measureText(UI.posterToast.text).width + 56;
+        // toast 放在按钮下方空白处（y=1176），不遮挡上方话题条
         ctx.fillStyle = 'rgba(10,16,32,0.86)';
-        rr(ctx, cx - tw4 / 2, sb.y - 56, tw4, 44, 22); ctx.fill();
+        rr(ctx, cx - tw4 / 2, 1168, tw4, 38, 19); ctx.fill();
         ctx.fillStyle = '#B8FFF4';
-        ctx.fillText(UI.posterToast.text, cx, sb.y - 33);
+        ctx.fillText(UI.posterToast.text, cx, 1188);
         ctx.restore();
       }
     }
@@ -1191,17 +1195,18 @@ function drawPoster(now) {
   }
 
   // Feed 态：海报底部“去详情页评论区晒分”按钮区域（Canvas 绘制 + 原生交互按钮覆盖）
+  // 绘制用精致视觉矩形（440x88），命中用外扩热区 UI.hit.feedShareCta（490x128 兜底）
   if (isFeedPreview && UI.hit.feedShareCta) {
-    const r = UI.hit.feedShareCta;
+    const vr = { x: W / 2 - 220, y: 1078, w: 440, h: 88 };
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
     ctx.fillStyle = '#00F5D4';
-    rr(ctx, r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
+    rr(ctx, vr.x, vr.y, vr.w, vr.h, vr.h / 2); ctx.fill();
     ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
-    rr(ctx, r.x, r.y, r.w, r.h, r.h / 2); ctx.stroke();
+    rr(ctx, vr.x, vr.y, vr.w, vr.h, vr.h / 2); ctx.stroke();
     ctx.fillStyle = '#08202a';
-    ctx.fillText('去详情页评论区晒分', cx, r.y + r.h / 2 + 1);
+    ctx.fillText('去详情页评论区晒分', cx, vr.y + vr.h / 2 + 1);
     ctx.restore();
   }
 }
@@ -1344,6 +1349,8 @@ function handleTapPoint(p) {
   }
 
   if (UI.scene === 'poster') {
+    // 入场 220ms 内不允许点击退出：防止双击抖动立刻闪退海报
+    if (now - (UI.posterAt || 0) < 220) return;
     // 海报页：点击任意处返回战报
     // Feed 态 CTA 胶囊由原生按钮接管；若手指从圆角穿透落到画布上，直接进详情页（不再空 return）
     if (isFeedPreview && UI.hit.feedShareCta && hit(UI.hit.feedShareCta)) {

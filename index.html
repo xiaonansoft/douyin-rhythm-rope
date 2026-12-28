@@ -12,11 +12,11 @@
   html, body { margin: 0; width: 100%; height: 100%; background: #0d101b; overflow: hidden; touch-action: none; }
   body { display: flex; align-items: center; justify-content: center; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif; }
   .stage-wrap { position: relative; height: 100vh; height: 100dvh; aspect-ratio: 750 / 1334; max-width: 100vw; max-height: 100vh; background: #14172a; overflow: hidden; touch-action: none; }
+  canvas#gameCanvas { width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; }
   /* iPhone 竖屏（宽高比 <= 750/1334）：全屏锁定铺满，避免 viewport-fit=cover 下 100%/100vh/100dvh 混用导致 flex 居中微偏移 */
   @media (max-aspect-ratio: 750/1334) {
     .stage-wrap { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; }
   }
-  canvas#gameCanvas { width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; }
 </style>
 </head>
 <body>
