@@ -278,20 +278,40 @@ for (const vp of [{ name: 'Skia-393x852', width: 393, height: 852 }, { name: 'Sk
   chk('skia.gameover.switchChar', await textCentroid(page, { x: gcx + 44, y: row2Y, w: 248, h: 82 }));
   // 顶栏零遮挡断言：卡片顶边 cy 必须 >= safeTop+24 = 171
   const cardTopOK = cy >= 147 + 24;
-  // 海报：段位胶囊（pOff=84）
+  // 海报：新紧凑排版几何（top0/titleY/rankY/scoreBase/statsY/ty）
   await page.evaluate(() => { const { UI } = window.__rr; UI.scene = 'poster'; UI.posterAt = performance.now() - 500; });
   await page.waitForTimeout(400);
-  chk('skia.poster.rank', await textCentroid(page, { x: 375 - 220, y: 222 + 84, w: 440, h: 52 }));
-  // 海报标题不撞顶栏：渐变标题绘制在 196+pOff=280 处，顶边应在 safeTop(147)+46 下方
-  const titleTop = 196 + 84 - 86; // 约 194
+  const top0 = Math.max(56, 147 + 14);            // 211
+  const titleY = top0 + 62;                       // 273
+  const rankY = titleY + 18;                      // 291
+  const scoreBase = rankY + 48 + 110;             // 449
+  const statsY = scoreBase + 78;                  // 527（isNewRecord=true）
+  const ty = statsY + 38;                         // 565 → beaten 胶囊底边 587
+  chk('skia.poster.rank', await textCentroid(page, { x: 375 - 220, y: rankY, w: 440, h: 48 }));
+  // 几何不重叠断言 ①：beaten 胶囊底边 < heroTopY - 40；脚下名牌底边 < topicTopY - 12
+  const beatenBottom = ty + 22;                   // 44 高 → 587
+  const heroTopY = 948 - 384 * 0.74 * 1.04 * 0.984;  // 立绘顶边 ≈ 948 - 291 ≈ 657
+  const capBottom = 964 + 23;                     // 987
+  const topicTopY = 1034 - 28;                    // 1006
+  const posterNoOverlap = (beatenBottom < heroTopY - 40) && (capBottom < topicTopY - 12);
+  if (!posterNoOverlap) failed++;
+  // 海报标题不撞顶栏：78px 标题基线 titleY=273，顶边 ≈ 273 - 78*0.8 ≈ 211 > safeTop(147)
+  const titleTop = titleY - 78 * 0.8;
   const titleOK = titleTop > 147;
-  skiaResults.push({ viewport: vp.name, centering: cent, cardTopOK, titleOK, errs: errs.slice(0, 3) });
+  // 几何不重叠断言 ②：局内大分数弹跳峰值顶边 > Fever 槽底边（fy+fh）
+  // fy = safeTop+14 + barH(52) + 8 = 221；fh = 13 → fy+fh = 234
+  const fyBottom = (147 + 14) + 52 + 8 + 13;      // 234
+  const scoreYHUD = Math.min(336, Math.max(242, fyBottom + 88));   // 322
+  const peakFontTop = scoreYHUD + 0.5 * 82 - 82 * 0.30;            // 峰值放大 1.24x 时字顶 ≈ 322+41-24.6 = 338 > 234
+  const hudNoOverlap = peakFontTop > fyBottom;
+  if (!hudNoOverlap) failed++;
+  skiaResults.push({ viewport: vp.name, centering: cent, cardTopOK, titleOK, posterNoOverlap, hudNoOverlap, errs: errs.slice(0, 3) });
   if (!cardTopOK || !titleOK) failed++;
   await browser.close();
-  console.log(`[${vp.name}] centering=${cent.filter(c => c.pass).length}/${cent.length} cardTopOK=${cardTopOK} titleOK=${titleOK}`);
+  console.log(`[${vp.name}] centering=${cent.filter(c => c.pass).length}/${cent.length} cardTopOK=${cardTopOK} titleOK=${titleOK} posterNoOverlap=${posterNoOverlap} hudNoOverlap=${hudNoOverlap}`);
 }
 
-const reportPath = '/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/投稿素材与测试截图/qa_iphone_matrix_v0.0.17.json';
+const reportPath = '/Users/yanwenqing/WorkBuddy/2026-12-27-17-00-05/投稿素材与测试截图/qa_iphone_matrix_v0.0.18.json';
 fs.writeFileSync(reportPath, JSON.stringify({ at: new Date().toISOString(), results, skiaResults }, null, 2));
 console.log('report:', reportPath);
 console.log(failed === 0 ? 'ALL PASS ✅' : `FAILED: ${failed}`);

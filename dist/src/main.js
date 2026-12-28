@@ -102,7 +102,7 @@ const engine = new RhythmRopeEngine(canvas, {
       DOUBLE:  `金绳双摇 +${ev.delta || 3}`,
       FEINT:   `鬼步神接 +${ev.delta || 5}`,
       SHIELD:  '音浪护盾救场!',
-      FRENZY:  '狂点免费体验 +1',
+      FRENZY:  '连击狂欢 +1',
     };
     if (labelMap[ev.tag] && ev.tag !== 'FRENZY') {
       UI.popups.push({ text: labelMap[ev.tag], tag: ev.tag, at: now });
@@ -698,21 +698,22 @@ function drawHUD(now) {
 
   // ── 3) 天空视觉中心：超大号 Q 弹分数 + 随连击升温的 COMBO 徽章
   // 真机 safeTop≈147：分数下移但有上限（不压主角），连击在 scoreY+42、横幅在 scoreY+94
-  const scoreY = Math.min(310, 240 + safeTop * 0.42);
+  // 锚定在 Fever 能量槽底边（fy + fh）下方 88px：弹跳峰值字顶也不压槽
+  const scoreY = Math.min(336, Math.max(242, fy + fh + 88));
   const popT = Math.max(0, Math.min(1, (now - UI.scorePopAt) / 280));
-  const popScale = 1 + 0.30 * Math.pow(1 - popT, 2);
+  const popScale = 1 + 0.24 * Math.pow(1 - popT, 2);   // 弹跳峰值字顶仍在 Fever 槽底边下方
   ctx.save();
   ctx.translate(cx, scoreY);
   ctx.scale(popScale, popScale);
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.font = '900 88px "PingFang SC","Hiragino Sans GB","Arial Rounded MT Bold",system-ui,sans-serif';
+  ctx.font = '900 82px "PingFang SC","Hiragino Sans GB","Arial Rounded MT Bold",system-ui,sans-serif';
   ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(92,43,41,0.55)';
   ctx.fillText(String(st.score ?? 0), 0, 10);
   ctx.strokeStyle = '#5C2B29';
-  ctx.lineWidth = 22;
+  ctx.lineWidth = 20;
   ctx.strokeText(String(st.score ?? 0), 0, 0);
-  ctx.lineWidth = 13;
+  ctx.lineWidth = 12;
   ctx.strokeText(String(st.score ?? 0), 0, 0);
   ctx.fillStyle = st.isFever ? '#E0FFFA' : '#FFFFFF';
   ctx.fillText(String(st.score ?? 0), 0, 0);
@@ -729,17 +730,17 @@ function drawHUD(now) {
       ? `⚡ ${combo} SUPER COMBO`
       : `${combo} COMBO`;
     ctx.save();
-    ctx.translate(cx, scoreY + 42);
+    ctx.translate(cx, scoreY + 38);
     ctx.scale(cScale, cScale);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 25px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
     const cw = ctx.measureText(comboText).width + 44;
     ctx.fillStyle = 'rgba(92,43,41,0.40)';
-    rr(ctx, -cw / 2, -18 + 3, cw, 36, 18); ctx.fill();
+    rr(ctx, -cw / 2, -17 + 3, cw, 34, 17); ctx.fill();
     ctx.fillStyle = st.isFever ? '#00F5D4' : combo >= 20 ? '#FF6B6B' : '#FFD166';
-    rr(ctx, -cw / 2, -18, cw, 36, 18); ctx.fill();
+    rr(ctx, -cw / 2, -17, cw, 34, 17); ctx.fill();
     ctx.strokeStyle = '#FFF9E6'; ctx.lineWidth = 2.2;
-    rr(ctx, -cw / 2, -18, cw, 36, 18); ctx.stroke();
+    rr(ctx, -cw / 2, -17, cw, 34, 17); ctx.stroke();
     ctx.fillStyle = st.isFever ? '#053B38' : combo >= 20 ? '#FFFFFF' : '#7A3E00';
     ctx.fillText(comboText, 0, 1);
     ctx.restore();
@@ -755,7 +756,7 @@ function drawHUD(now) {
       : `⚡ 自动暴走中 · 连击狂欢 +${tapCount} ⚡`;
     const tapPop = tapCount > 0 ? 1 + 0.05 * Math.sin(Math.min(1, tapCount / 12) * Math.PI) : 1;
     const bPulse = 1 + 0.028 * Math.sin(now * 0.02);
-    const by = scoreY + 94;
+    const by = scoreY + 86;
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(bPulse * tapPop, bPulse * tapPop);
@@ -765,9 +766,9 @@ function drawHUD(now) {
     bg.addColorStop(0, '#00F5D4'); bg.addColorStop(1, '#C77DFF');
     ctx.fillStyle = '#000000';
     ctx.fillStyle = bg;
-    rr(ctx, -bw / 2, -22, bw, 44, 22); ctx.fill();
+    rr(ctx, -bw / 2, -20, bw, 40, 20); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 2.5;
-    rr(ctx, -bw / 2, -22, bw, 44, 22); ctx.stroke();
+    rr(ctx, -bw / 2, -20, bw, 40, 20); ctx.stroke();
     ctx.fillStyle = '#08202a';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(bannerText, 0, 1);
@@ -782,17 +783,17 @@ function drawHUD(now) {
       ? '⚡ 金绳双摇：起跳滞空再点 1 下 (+3)'
       : '✦ 紫绳鬼步：头顶慢拍，稳住再跳 (+5)';
     const bPulse = 1 + 0.03 * Math.sin(now * 0.02);
-    const by = scoreY + 94;
+    const by = scoreY + 86;
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(bPulse, bPulse);
     ctx.font = '900 23px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
     const bw = ctx.measureText(bannerText).width + 46;
     ctx.fillStyle = isDouble ? 'rgba(45, 28, 4, 0.84)' : 'rgba(42, 14, 68, 0.86)';
-    rr(ctx, -bw / 2, -21, bw, 42, 21); ctx.fill();
+    rr(ctx, -bw / 2, -20, bw, 40, 20); ctx.fill();
     ctx.strokeStyle = isDouble ? '#FFD166' : '#D08BFF';
     ctx.lineWidth = 2.5;
-    rr(ctx, -bw / 2, -21, bw, 42, 21); ctx.stroke();
+    rr(ctx, -bw / 2, -20, bw, 40, 20); ctx.stroke();
     ctx.fillStyle = isDouble ? '#FFE082' : '#E9C6FF';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(bannerText, 0, 1);
@@ -1067,88 +1068,89 @@ function drawPoster(now) {
   ctx.fillStyle = botGrad; ctx.fillRect(0, H - 460, W, 460);
   ctx.restore();
 
-  // 真机 safeTop 适配：抖音顶部作者栏与关闭胶囊会占 0..~147px，整体下移让大标题不撞顶栏
-  const pOff = Math.max(0, Math.min(84, safeTop - 52));
-  // 立体标题
+  // 真机 safeTop 适配（兼容 safeTop=0..165 零遮挡）：顶部基准 top0，上半部紧凑排版
+  const top0 = Math.max(56, safeTop + 14);
+  // 立体标题（78px，基线 titleY）
+  const titleY = top0 + 62;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.font = '900 86px "PingFang SC","Hiragino Sans GB","Yuanti SC",system-ui,sans-serif';
+  ctx.font = '900 78px "PingFang SC","Hiragino Sans GB","Yuanti SC",system-ui,sans-serif';
   ctx.fillStyle = '#2A1418';
-  for (let i = 10; i >= 4; i--) ctx.fillText('节奏跳绳王', cx, 196 + pOff + i);
-  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 22;
-  ctx.strokeText('节奏跳绳王', cx, 196 + pOff);
-  ctx.lineWidth = 13;
-  ctx.strokeText('节奏跳绳王', cx, 196 + pOff);
-  const tg = ctx.createLinearGradient(0, 120 + pOff, 0, 208 + pOff);
+  for (let i = 10; i >= 4; i--) ctx.fillText('节奏跳绳王', cx, titleY + i);
+  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 20;
+  ctx.strokeText('节奏跳绳王', cx, titleY);
+  ctx.lineWidth = 12;
+  ctx.strokeText('节奏跳绳王', cx, titleY);
+  const tg = ctx.createLinearGradient(0, titleY - 68, 0, titleY + 10);
   tg.addColorStop(0, '#FFFDF4'); tg.addColorStop(0.55, '#FFF0B8'); tg.addColorStop(1, '#FFD166');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = tg;
-  ctx.fillText('节奏跳绳王', cx, 196 + pOff);
+  ctx.fillText('节奏跳绳王', cx, titleY);
   ctx.restore();
 
-  // 荣誉段位印章（宽度按完整带星文本测量，避免 ★ 溢出胶囊）
+  // 荣誉段位印章（高 48，圆角 24，顶边 rankY；宽度按完整带星文本测）
   const rank = posterRankInfo(score, (engine.getSnapshot ? engine.getSnapshot().skinKey : null));
+  const rankY = titleY + 18;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
   const rankLabel = '★ ' + rank.name + ' ★';
   const rw = ctx.measureText(rankLabel).width + 56;
   ctx.fillStyle = rank.bg;
-  rr(ctx, cx - rw / 2, 222 + pOff, rw, 52, 26); ctx.fill();
+  rr(ctx, cx - rw / 2, rankY, rw, 48, 24); ctx.fill();
   ctx.strokeStyle = rank.color; ctx.lineWidth = 3;
-  rr(ctx, cx - rw / 2, 222 + pOff, rw, 52, 26); ctx.stroke();
+  rr(ctx, cx - rw / 2, rankY, rw, 48, 24); ctx.stroke();
   ctx.fillStyle = rank.color;
-  drawCenteredText(ctx, rankLabel, cx, 222 + pOff + 26);
+  drawCenteredText(ctx, rankLabel, cx, rankY + 24);
   ctx.restore();
 
-  // 核心战绩：超大流金分数
+  // 核心战绩：超大流金分数（136px，基线 scoreBase）
+  const scoreBase = rankY + 48 + 110;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.font = '900 158px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
+  ctx.font = '900 136px "PingFang SC","Hiragino Sans GB",system-ui,sans-serif';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 24;
-  ctx.strokeText(String(score), cx, 408 + pOff);
-  const fg = ctx.createLinearGradient(0, 270 + pOff, 0, 420 + pOff);
+  ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 22;
+  ctx.strokeText(String(score), cx, scoreBase);
+  const fg = ctx.createLinearGradient(0, scoreBase - 118, 0, scoreBase + 10);
   fg.addColorStop(0, '#FFFDF4'); fg.addColorStop(0.45, '#FFE27A'); fg.addColorStop(1, '#FF9F1C');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = fg;
-  ctx.fillText(String(score), cx, 408 + pOff);
+  ctx.fillText(String(score), cx, scoreBase);
   ctx.font = '900 30px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#FFE4B5';
-  ctx.fillText('分', cx + ctx.measureText(String(score)).width * 0.5 + 30, 408 + pOff);
+  ctx.fillText('分', cx + ctx.measureText(String(score)).width * 0.5 + 30, scoreBase);
   ctx.restore();
 
-  // 新纪录标签
+  // 新纪录标签（184x38 胶囊，中心 scoreBase + 34）
   if (UI.isNewRecord) {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const pulse = 1 + 0.05 * Math.sin(now * 0.008);
-    ctx.translate(cx, 468 + pOff);
+    ctx.translate(cx, scoreBase + 34);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = '#FF4D6D';
-    rr(ctx, -96, -22, 192, 44, 22); ctx.fill();
+    rr(ctx, -92, -19, 184, 38, 19); ctx.fill();
     ctx.strokeStyle = '#FFF3C4'; ctx.lineWidth = 2.5;
-    rr(ctx, -96, -22, 192, 44, 22); ctx.stroke();
+    rr(ctx, -92, -19, 184, 38, 19); ctx.stroke();
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
+    ctx.font = '900 22px "PingFang SC",system-ui,sans-serif';
     drawCenteredText(ctx, '★ 新纪录 ★', 0, 0);
     ctx.restore();
   }
 
-  // 超越百分比 + 连击 + 历史最佳
+  // 单行统计（22px，基线 statsY；合并原两行省出 36px）
   const pct = Math.min(99, Math.max(1, Math.round((1 - Math.exp(-score / 38)) * 100)));
+  const statsY = scoreBase + (UI.isNewRecord ? 78 : 40);
   ctx.save();
   ctx.textAlign = 'center';
-  ctx.font = '800 25px "PingFang SC",system-ui,sans-serif';
+  ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
   ctx.fillStyle = '#EAFBFF';
-  ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击`, cx, (UI.isNewRecord ? 516 : 474) + pOff);
-  ctx.fillStyle = 'rgba(234,251,255,0.82)';
-  ctx.font = '700 21px "PingFang SC",system-ui,sans-serif';
-  ctx.fillText(`历史最佳 ${UI.best} 分`, cx, (UI.isNewRecord ? 548 : 506) + pOff);
+  ctx.fillText(`超越全球 ${pct}% 玩家 · 最高 ${maxCombo || 0} 连击 · 最佳 ${UI.best} 分`, cx, statsY);
   ctx.restore();
 
-  // 最近一位已超越的全球对手（放在数据行下方、角色头顶之上，避免被角色遮挡）
+  // 最近一位已超越的全球对手胶囊（高 44，中心 ty = statsY + 38；safeTop=147 时底边仅到 y≈539）
   let beaten = null;
   for (const g of GLOBAL_GHOSTS) { if (score >= g.score) beaten = g; }
   if (beaten) {
@@ -1157,11 +1159,11 @@ function drawPoster(now) {
     ctx.font = '900 24px "PingFang SC",system-ui,sans-serif';
     const txt = `已踩头超越【${beaten.name}】`;
     const tw = ctx.measureText(txt).width + 60;
-    const ty = (UI.isNewRecord ? 600 : 558) + pOff;
+    const ty = statsY + 38;
     ctx.fillStyle = 'rgba(10,16,32,0.72)';
-    rr(ctx, cx - tw / 2, ty - 23, tw, 46, 23); ctx.fill();
+    rr(ctx, cx - tw / 2, ty - 22, tw, 44, 22); ctx.fill();
     ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 2.5;
-    rr(ctx, cx - tw / 2, ty - 23, tw, 46, 23); ctx.stroke();
+    rr(ctx, cx - tw / 2, ty - 22, tw, 44, 22); ctx.stroke();
     ctx.fillStyle = '#B8FFF4';
     drawCenteredText(ctx, txt, cx, ty);
     ctx.restore();
@@ -1175,8 +1177,8 @@ function drawPoster(now) {
   const heroCh = CHARACTER_ROSTER.find((c) => c.id === heroId) || ch;
   const sp = engine.assets.sprites;
   const s = sp[`${heroId}_idle`];
-  const scale = A.heroScale * 1.13;
-  const heroY = A.groundY + 86;   // 角色下移 8px，避免与上方胶囊相撞（段位/分数线整体下移后）
+  const scale = A.heroScale * 1.04;   // 角色立绘顶边约 y=662，与上方「已踩头超越」胶囊留 120px+ 净空
+  const heroY = 948;
   engine.drawSoftShadow(ctx, A.heroX, heroY - 2, 74, 19, 0.95, 0.30);
   if (s && s.img) {
     const fw = 384, fh = 384;
@@ -1191,11 +1193,11 @@ function drawPoster(now) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '800 23px "PingFang SC",system-ui,sans-serif';
   const cw2 = ctx.measureText(capText).width + 56;
-  const capY = heroY + 20;
+  const capY = 964;   // 名牌高 46，底边 987（与下方话题条留 19px）
   ctx.fillStyle = 'rgba(12,18,34,0.82)';
-  rr(ctx, cx - cw2 / 2, capY - 25, cw2, 50, 25); ctx.fill();
+  rr(ctx, cx - cw2 / 2, capY - 23, cw2, 46, 23); ctx.fill();
   ctx.strokeStyle = 'rgba(0,245,212,0.85)'; ctx.lineWidth = 2.5;
-  rr(ctx, cx - cw2 / 2, capY - 25, cw2, 50, 25); ctx.stroke();
+  rr(ctx, cx - cw2 / 2, capY - 23, cw2, 46, 23); ctx.stroke();
   ctx.fillStyle = '#FFFDF5';
   drawCenteredText(ctx, capText, cx, capY);
   ctx.restore();
@@ -1206,14 +1208,14 @@ function drawPoster(now) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 26px "PingFang SC",system-ui,sans-serif';
   const tw2 = ctx.measureText(topicText).width + 72;
-  const ty2 = 1028;
+  const ty2 = 1034;   // 话题条高 56（1006..1062）：上距名牌 19px、下距 y=1078 按钮 16px
   const hg = ctx.createLinearGradient(cx - tw2 / 2, 0, cx + tw2 / 2, 0);
   hg.addColorStop(0, '#00F5D4'); hg.addColorStop(0.5, '#38BDF8'); hg.addColorStop(1, '#C77DFF');
   ctx.fillStyle = '#000000';
   ctx.fillStyle = hg;
-  rr(ctx, cx - tw2 / 2, ty2 - 30, tw2, 60, 30); ctx.fill();
+  rr(ctx, cx - tw2 / 2, ty2 - 28, tw2, 56, 28); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 2.5;
-  rr(ctx, cx - tw2 / 2, ty2 - 30, tw2, 60, 30); ctx.stroke();
+  rr(ctx, cx - tw2 / 2, ty2 - 28, tw2, 56, 28); ctx.stroke();
   ctx.fillStyle = '#08202a';
   drawCenteredText(ctx, topicText, cx, ty2);
   ctx.restore();
