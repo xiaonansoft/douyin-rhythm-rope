@@ -12,8 +12,9 @@
  */
 
 const SRC = {
-  bgmGroove: 'assets/audio/bgm_groove.mp3',
-  bgmFever: 'assets/audio/bgm_fever.mp3',
+  // 120 BPM 锁拍伴奏（AI 去人声 + atempo 无变调对齐 + 32 拍 16s 无缝循环）
+  bgmGroove: 'assets/audio/bgm_main_120.mp3',
+  bgmFever: 'assets/audio/bgm_fever_120.mp3',
   whoosh: 'assets/audio/sfx_whoosh.mp3',
   slap: 'assets/audio/sfx_slap.mp3',
   cueDouble: 'assets/audio/sfx_cue_double.mp3',
