@@ -264,7 +264,7 @@ function drawShowcase(now) {
   drawShowcaseHero(ch, unlocked, t);
 
   // 左右切人箭头 (热区 96x96 >= 88x88 抖音小站标准)
-  const arrowY = 740, R = 35;
+  const arrowY = 740, R = 42;   // iPhone 上 R≈42/2pt·2=44pt 视觉直径（Apple HIG 44pt 下限）
   if (!isFeedPreview) {
     const drawArrow = (cx, dir) => {
       const prArrow = pressScale(dir < 0 ? 'left' : 'right');
@@ -300,11 +300,11 @@ function drawShowcase(now) {
       ctx.closePath(); ctx.fill();
       ctx.restore();
     };
-    drawArrow(130, -1);
-    drawArrow(620, 1);
-    // 拇指友好热区（与角色名牌胶囊/换肤胶囊零重叠）：左侧贴边、右侧贴边，106<->106
-    UI.hit.left = { x: 20, y: 662, w: 196, h: 156 };
-    UI.hit.right = { x: 534, y: 662, w: 196, h: 156 };
+    drawArrow(126, -1);
+    drawArrow(624, 1);
+    // 拇指友好热区（与角色名牌胶囊/换肤胶囊零重叠）：左侧贴边、右侧贴边
+    UI.hit.left = { x: 16, y: 644, w: 212, h: 192 };
+    UI.hit.right = { x: 522, y: 644, w: 212, h: 192 };
   } else {
     UI.hit.left = null; UI.hit.right = null;
   }
@@ -336,9 +336,9 @@ function drawShowcase(now) {
     const sCfg = ROPE_SKINS[sKey];
     const skinText = `跳绳：${sCfg.name}  ▶`;
     ctx.save();
-    ctx.font = '800 22px "PingFang SC",system-ui,sans-serif';
+    ctx.font = '800 24px "PingFang SC",system-ui,sans-serif';
     const sw = Math.max(268, ctx.measureText(skinText).width + 64);
-    const sh = 58, sx = (W - sw) / 2, sy = unlocked ? 986 : 998;
+    const sh = 58, sx = (W - sw) / 2, sy = unlocked ? 976 : 990;
     const prSkin = pressScale('skin');
     if (prSkin !== 1) {
       ctx.translate(sx + sw / 2, sy + sh / 2);
@@ -356,15 +356,15 @@ function drawShowcase(now) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(skinText, sx + sw / 2 + 8, sy + sh / 2 + 1);
     ctx.restore();
-    // 拇指友好热区：左右各外扩 44（完整覆盖右侧 ▶ 外沿指腹落点），上下各外扩 26，高度 110
-    UI.hit.skin = { x: sx - 44, y: sy - 26, w: sw + 88, h: 110 };
+    // 拇指友好热区：左右各外扩 56（覆盖右侧 ▶ 外沿指腹落点），上下各外扩 30，高度 118
+    UI.hit.skin = { x: sx - 56, y: sy - 30, w: sw + 112, h: 118 };
   } else {
     UI.hit.skin = null;
   }
 
   // 底部 3D 潮玩主按钮
   if (!isFeedPreview) {
-    const btnW = 340, btnH = 96, cx = W / 2, cy = 1148;
+    const btnW = 352, btnH = 98, cx = W / 2, cy = 1142;   // 微上移远离 iPhone Home 指示条
     const breathe = 1 + 0.024 * Math.sin(t * 3.0);
     const prPlay = pressScale('play');
     ctx.save();
@@ -399,8 +399,8 @@ function drawShowcase(now) {
       ctx.fillText(`满 ${ch.unlockScore} 分解锁`, 0, 2);
     }
     ctx.restore();
-    // 拇指友好热区：完整包住 1.024x 呼吸放大上沿与底部 3D 厚度层外侧
-    UI.hit.play = { x: cx - 220, y: 1084, w: 440, h: 160 };
+    // 拇指友好热区：完整包住 1.024x 呼吸放大上沿与底部 3D 厚度层外侧；未解锁时按钮为「满 X 分解锁」灰色态
+    UI.hit.play = { x: cx - 235, y: unlocked ? 1068 : 1080, w: 470, h: 174 };
   } else if (isFeedPreview && UI.scene === 'showcase') {
     UI.hit.play = { x: 0, y: 0, w: W, h: H };
   }
@@ -450,7 +450,8 @@ function drawShowcaseHero(ch, unlocked, t) {
 // ───────────────────────── 局内高爽感纯 Canvas HUD ─────────────────────────
 function drawAudioToggle(now) {
   // 左上角安全区极简半透明圆形音量开关（避开顶栏胶囊与抖音右上角宿主按钮；热区 88x88）
-  const bx = 54, by = safeTop + 108, br = 27;
+  // 圆心内移至 x=68 脱离 iOS 左侧 0~20pt 侧滑返回手势延迟区；半径放大到 32（iPhone 视觉 44pt 下限）
+  const bx = 68, by = safeTop + 110, br = 32;
   const muted = Boolean(audio.muted);
   ctx.save();
   const prAudio = pressScale('audio');
@@ -481,7 +482,7 @@ function drawAudioToggle(now) {
   }
   ctx.restore();
   // 热区向左直通屏幕边缘 x=0，防止点左边缘穿透误跳
-  UI.hit.audioToggle = { x: 0, y: Math.max(0, by - 56), w: 116, h: 112 };
+  UI.hit.audioToggle = { x: 0, y: Math.max(0, by - 64), w: 144, h: 128 };
 }
 
 function drawHUD(now) {
@@ -770,7 +771,7 @@ function drawGameOver(now) {
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 
-  const cardW = 610, cardH = 692, cx = (W - cardW) / 2, cy = (H - cardH) / 2;
+  const cardW = 610, cardH = 704, cx = (W - cardW) / 2, cy = (H - cardH) / 2;
   ctx.save();
   // 卡片投影：底部错位半透明块（避免 shadowBlur）
   ctx.fillStyle = 'rgba(0,0,0,0.30)';
@@ -861,14 +862,14 @@ function drawGameOver(now) {
     ctx.restore();
   };
 
-  // 底部按钮区：第一行通栏主按钮（522 宽），第二行双按钮（252 宽 ×2，间距 18），热区均 >= 88x88
-  const btnY = cy + cardH - 222;
+  // 底部按钮区：第一行通栏主按钮（522 宽），第二行双按钮（248 宽 ×2，中缝 26），上下行距 28
+  const btnY = cy + cardH - 232;
   drawBtn(cx + 44, btnY, 522, 84, '立 刻 再 战', true, 'restart');
-  const row2Y = btnY + 108;
-  drawBtn(cx + 44, row2Y, 252, 82, '换 人 / 换 绳', false, 'switchChar');
+  const row2Y = btnY + 118;
+  drawBtn(cx + 44, row2Y, 248, 82, '换 人 / 换 绳', false, 'switchChar');
 
   // 第二行右：晒 高 分 战 报（抖音潮酷深色底 + 青→粉渐变描边；纯荣誉展示，不绑定任何奖励）
-  const sx = cx + 314, sw = 252, sh = 82;
+  const sx = cx + 318, sw = 248, sh = 82;
   ctx.save();
   const prShare = pressScale('sharePoster');
   if (prShare !== 1) {
@@ -906,14 +907,14 @@ function drawGameOver(now) {
   }
   ctx.restore();
 
-  // 拇指友好热区：主按钮左右各外扩 28、底部包住 +8px 3D 厚度层
-  UI.hit.restart = { x: cx + 16, y: btnY - 22, w: 578, h: 118 };
-  // 「换人/换绳」向左外扩 28、向右延伸至两按钮中缝（x=374）、底部外扩 24
-  UI.hit.switchChar = { x: cx + 16, y: row2Y - 10, w: 288, h: 116 };
-  // 「晒高分战报」自中缝 x=376 起、向右外扩 32，底部包住 3D 厚度层
-  UI.hit.sharePoster = { x: 376, y: row2Y - 11, w: 292, h: 117 };
+  // 拇指友好热区（大幅外扩且互不重叠）：主按钮左右各外扩、底部包住 3D 厚度层
+  UI.hit.restart = { x: cx + 6, y: btnY - 32, w: 598, h: 135 };
+  // 「换人/换绳」向左外扩、向右延伸至两按钮中缝、底部外扩
+  UI.hit.switchChar = { x: cx + 6, y: row2Y - 13, w: 298, h: 132 };
+  // 「晒高分战报」自中缝 x=376 起、向右外扩、底部包住 3D 厚度层
+  UI.hit.sharePoster = { x: 376, y: row2Y - 13, w: 302, h: 132 };
   // 右上角「炫耀!」呼吸角标专属热区
-  UI.hit.shareBadge = (UI.isNewRecord || score >= 35) ? { x: sx + sw - 70, y: row2Y - 26, w: 106, h: 48 } : null;
+  UI.hit.shareBadge = (UI.isNewRecord || score >= 35) ? { x: cx + 318 + 248 - 74, y: row2Y - 30, w: 118, h: 52 } : null;
   ctx.restore();
 }
 
@@ -949,7 +950,7 @@ function enterPoster() {
   // Feed 态：海报底部额外提供“去详情页评论区晒分”胶囊（唯一使用 dy.createInteractiveButton 的场景，离开立即销毁）
   const isFeed = isFeedPreview;
   const capRect = isFeed
-    ? { x: W / 2 - 240, y: 1060, w: 480, h: 126 }
+    ? { x: W / 2 - 245, y: 1056, w: 490, h: 134 }
     : null;
   if (runtime && runtime.syncShareButton) {
     try {
@@ -1154,7 +1155,7 @@ function drawPoster(now) {
 
   // 主工程 H5：海报底部“分享 / 保存高清战报图”（小站构建 runtime 存在，不显示）
   if (!runtime) {
-    const sb = { x: cx - 260, y: 1058, w: 520, h: 130 };
+    const sb = { x: cx - 260, y: 1056, w: 520, h: 134 };
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 28px "PingFang SC",system-ui,sans-serif';
@@ -1277,11 +1278,11 @@ function cycleSkin() {
 
 function toLogical(ev) {
   const r = canvas.getBoundingClientRect();
-  // TouchEvent 下本次新按下的触点优先取 changedTouches[0]：多指/握持时 touches[0] 可能是手掌常驻触点，
-  // 先取 touches[0] 会把按钮点击吞掉；同时兼容 clientX/pageX/screenX/x 四种坐标字段
+  // TouchEvent：本次新按下的触点优先取 changedTouches[0]（多指/握持时 touches[0] 可能是手掌常驻触点），
+  // 并兼容 clientX/screenX/pageX/x 四种坐标字段
   const t = (ev.changedTouches && ev.changedTouches[0]) || (ev.touches && ev.touches[0]) || ev;
-  const cx = t.clientX ?? t.pageX ?? t.screenX ?? t.x ?? 0;
-  const cy = t.clientY ?? t.pageY ?? t.screenY ?? t.y ?? 0;
+  const cx = t.clientX ?? t.screenX ?? t.pageX ?? t.x ?? 0;
+  const cy = t.clientY ?? t.screenY ?? t.pageY ?? t.y ?? 0;
   const rw = r && r.width > 0 ? r.width : (window.innerWidth || 390);
   const rh = r && r.height > 0 ? r.height : (window.innerHeight || 844);
   return { x: ((cx - (r ? r.left : 0)) / rw) * W, y: ((cy - (r ? r.top : 0)) / rh) * H };
@@ -1293,10 +1294,15 @@ function hitTest(p) {
 
 let lastTapAt = 0;
 let lastMenuTapAt = 0;
+// 菜单场景 onTouchEnd 抬手兜底状态：记录每次按下的起点/时间/该按下是否已触发按钮
+let downPt = null, downTime = 0, downHandled = false;
 /** 统一入口：接收 750x1334 逻辑坐标（dy.onTouchStart 与本地浏览器事件都走这里） */
 function handleTapPoint(p) {
   if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
   const now = performance.now();
+  downPt = { x: p.x, y: p.y };
+  downTime = now;
+  downHandled = false;
   const hit = hitTest(p);
 
   // 菜单防连跳只在「真实命中某个按钮」时才启动冷却：擦边点空背景不会吞掉紧接着的第二次有效点击
@@ -1304,6 +1310,7 @@ function handleTapPoint(p) {
     if (now - lastMenuTapAt < 130) return false;
     lastMenuTapAt = now;
     lastTapAt = now;
+    downHandled = true;             // 本次按下已触发按钮 → onTouchEnd 不再补判
     UI.pressed = { id, at: now };   // 110ms 按压微缩反馈
     return true;
   };
@@ -1362,6 +1369,32 @@ function handleTapPoint(p) {
 
   audio.unlock();
   engine.onTap(p.x, p.y);
+}
+
+
+/** 菜单场景抬手兜底（iOS 指腹从按钮外斜按进框内）：!downHandled 且轻点、位移 <=55 时补判一次按钮命中 */
+function handlePointerUp(upPt) {
+  if (!upPt || !isFinite(upPt.x) || !isFinite(upPt.y)) return;
+  if (downHandled) return;
+  const onAudio = UI.hit.audioToggle && hitTest(upPt)(UI.hit.audioToggle);
+  if (UI.scene === 'playing' && !onAudio) return;
+  if (!downPt || performance.now() - downTime > 280) return;
+  if (Math.hypot(upPt.x - downPt.x, upPt.y - downPt.y) > 55) return;
+  // 标记本轮已补判，避免重复触发；记录按下时按下点本身是否已是按钮（用于决定是否也要试中点）
+  const dh = downPt ? hitTest(downPt) : null;
+  const downWasOnButton = !!(dh && (dh(UI.hit.left) || dh(UI.hit.right) || dh(UI.hit.skin) || dh(UI.hit.play) ||
+    dh(UI.hit.restart) || dh(UI.hit.switchChar) || dh(UI.hit.sharePoster) || dh(UI.hit.shareBadge) ||
+    dh(UI.hit.audioToggle)));
+  downHandled = true;   // onTouchEnd 可能重复到达，兜底只做一次
+  if (!onAudio) {
+    handleTapPoint(upPt);
+    if (!downWasOnButton) {
+      // 起点在框外、抬手也刚好擦边：用「按下-抬手中点」再补判一次
+      handleTapPoint({ x: (downPt.x + upPt.x) / 2, y: (downPt.y + upPt.y) / 2 });
+    }
+  } else {
+    handleTapPoint(upPt);
+  }
 }
 
 
@@ -1425,17 +1458,30 @@ if (!runtime) {
       const p = h5Dedup(ev);
       if (p) handleTapPoint(p);
     }, { passive: false });
+    // 抬手兜底：iOS 指腹从按钮外斜按进框内时，pointerdown 落在框外但 pointerup 落在按钮上
+    canvas.addEventListener('pointerup', (ev) => {
+      const p = toLogical(ev);
+      if (p) handlePointerUp(p);
+    }, { passive: false });
   } else {
     canvas.addEventListener('touchstart', (ev) => {
       ev.preventDefault();
       const p = h5Dedup(ev);
       if (p) handleTapPoint(p);
     }, { passive: false });
+    canvas.addEventListener('touchend', (ev) => {
+      const p = toLogical(ev);
+      if (p) handlePointerUp(p);
+    }, { passive: true });
     canvas.addEventListener('mousedown', (ev) => {
       ev.preventDefault();
       const p = h5Dedup(ev);
       if (p) handleTapPoint(p);
     }, { passive: false });
+    canvas.addEventListener('mouseup', (ev) => {
+      const p = toLogical(ev);
+      if (p) handlePointerUp(p);
+    }, { passive: true });
   }
 }
 
