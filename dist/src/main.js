@@ -73,15 +73,19 @@ const SHUFFLE_DUCKS = [
 const HASHTAG = '#节奏跳绳王';
 
 /** 盲盒解锁进度：返回下一目标（武器/角色穿插），全部解锁返回 null */
-function nextBlindGoal(score) {
+function nextBlindGoal(score, inRun = false) {
   const cands = [];
   for (const b of BLIND_BOX_SKINS) {
+    // inRun=true（局内顶栏）：同时过滤本局已达标项（score 已达其门槛），目标实时滚动到下一个盲盒
+    if (inRun && b.score <= score) continue;
     if (!store.isSkinUnlocked(b.id)) cands.push({ kind: 'skin', id: b.id, name: (ROPE_SKINS[b.id] && ROPE_SKINS[b.id].name) || b.id, score: b.score, tag: b.tag, color: b.color });
   }
   for (const c of CHARACTER_ROSTER) {
-    if ((c.unlockScore || 0) > 0 && !isUnlocked(c.id)) {
+    const us = c.unlockScore || 0;
+    if (inRun && us > 0 && us <= score) continue;
+    if (us > 0 && !isUnlocked(c.id)) {
       const extra = BLIND_BOX_CHARS.find((x) => x.id === c.id) || SHUFFLE_DUCKS[0];
-      cands.push({ kind: 'char', id: c.id, name: c.name, score: c.unlockScore, tag: extra.tag, color: extra.color });
+      cands.push({ kind: 'char', id: c.id, name: c.name, score: us, tag: extra.tag, color: extra.color });
     }
   }
   cands.sort((a, b) => a.score - b.score);
@@ -147,7 +151,7 @@ const TIER_LADDER = [
 
 /** 顶栏/局内追逐目标：返回 { kind:'box'|'tier', ... } —— 盲盒解锁实况优先，全解锁后切段位冲刺 */
 function hudChaseGoal(curScore) {
-  const g = nextBlindGoal(curScore);
+  const g = nextBlindGoal(curScore, true);   // inRun：过滤本局已达标项，避免卡死「还差 0 分」
   if (g) {
     return { kind: g.kind, id: g.id, name: g.name, score: g.score, need: Math.max(0, g.score - curScore), goal: g };
   }
@@ -305,7 +309,7 @@ const engine = new RhythmRopeEngine(canvas, {
   },
 });
 
-window.__rr = { engine, UI, store, audio };
+if (isDebug) window.__rr = { engine, UI, store, audio, hudChaseGoal, nextBlindGoal, currentSkinKey, unlockedSkinKeys, tierForScore, quipForScore };
 
 // ───────────────────────── 按压回弹反馈（110ms 0.94x） ─────────────────────────
 const PRESS_FEEDBACK_MS = 110;
@@ -620,7 +624,7 @@ function drawShowcase(now) {
         ctx.font = '800 21px "PingFang SC",system-ui,sans-serif';
         const txt = UI.showcaseToast.text;
         const tbw = Math.min(W - 36, ctx.measureText(txt).width + 56);
-        const tby = sy + sh + 30;
+        const tby = sy - 36;   // 胶囊上方（避免在未解锁角色态压到下方开跳按钮上沿）
         ctx.translate(W / 2, tby);
         const pk = 0.9 + 0.1 * Math.min(1, sAge / 160);
         ctx.scale(pk, pk);
@@ -682,7 +686,9 @@ function drawShowcase(now) {
     }
     ctx.restore();
     // 拇指友好热区：上沿包住 1.024x 呼吸放大，底部直接延伸到底部安全边（1066..1322），消除底部漏点；未解锁时按钮为「满 X 分解锁」灰色态
-    UI.hit.play = { x: cx - 245, y: (unlocked ? cy - 76 : cy - 62), w: 490, h: Math.max(200, H - (unlocked ? cy - 76 : cy - 62) - 12) };
+    // 拇指友好热区：覆盖按钮视觉区 + 下方直到屏幕底部安全边（最小 200 高，绝不向上盖住左右箭头）
+    const playTop = unlocked ? cy - 76 : cy - 62;
+    UI.hit.play = { x: cx - 245, y: playTop, w: 490, h: Math.min(280, Math.max(196, H - playTop - 12)) };
   } else if (isFeedPreview && UI.scene === 'showcase') {
     UI.hit.play = { x: 0, y: 0, w: W, h: H };
   }
@@ -942,6 +948,9 @@ function drawHUD(now) {
     let prevScore = 0;
     for (const b of BLIND_BOX_SKINS) if (store.isSkinUnlocked(b.id)) prevScore = Math.max(prevScore, b.score);
     for (const c of CHARACTER_ROSTER) if ((c.unlockScore || 0) <= 75 && isUnlocked(c.id) && c.unlockScore <= goal.score) prevScore = Math.max(prevScore, c.unlockScore || 0);
+    // 本局已达标项也纳入段起点：进度条从 0% 重新向下一目标蓄满
+    for (const b of BLIND_BOX_SKINS) if (b.score <= curScore && b.score < goal.score) prevScore = Math.max(prevScore, b.score);
+    for (const c of CHARACTER_ROSTER) { const us = c.unlockScore || 0; if (us <= curScore && us > 0 && us < goal.score) prevScore = Math.max(prevScore, us); }
     if (prevScore > goal.score) prevScore = 0;
     const prog = Math.max(0, Math.min(1, (curScore - prevScore) / Math.max(1, goal.score - prevScore)));
     if (prog > 0.02) {
@@ -1384,9 +1393,9 @@ function drawBlindBox(now) {
 
 // ───────────────────────── 结算战报（3D 潮玩礼券卡 + 盲盒进度 + 段位印章） ─────────────────────────
 function drawGameOver(now) {
-  // 盲盒特写显示期间（0~BOX_BOX_MS）不叠画结算卡；之后照常绘制（含箱体特效尾段）
+  // 盲盒特写显示期间（0~BOX_TOTAL_MS）不叠画结算卡；之后照常绘制
   const opening = UI.box && (now - UI.box.at) < BOX_DURATION_MS;
-  if (UI.box && (now - UI.box.at) < BOX_BOX_MS) return;
+  if (UI.box && (now - UI.box.at) < BOX_TOTAL_MS) return;
   ctx.save();
   ctx.fillStyle = 'rgba(9,12,22,0.64)';
   ctx.fillRect(0, 0, W, H);
@@ -2218,11 +2227,13 @@ function startNewRun() {
   UI.comboPopAt = 0;
   UI.modePreview = 'normal';
 
+  UI.userPickedChar = true;
   store.setSelectedChar(targetId);
   engine.start({ externalLoop: true, skipWarmup: fromFeedAttract });
 }
 
 function nextChar(dir) {
+  UI.userPickedChar = true;   // 本次会话已手动选人：云端存档晚到不再回写 charIdx
   UI.charIdx = (UI.charIdx + dir + CHARACTER_ROSTER.length) % CHARACTER_ROSTER.length;
   UI.charSwitchAt = performance.now();
   UI.charSwitchDir = dir;
@@ -2453,6 +2464,7 @@ async function h5SharePoster() {
   }
 }
 
+// 键盘 Space/ArrowUp 仅保留供本地浏览器调试。
 // ── 主工程 H5 本地输入：无 runtime 时用浏览器 pointer/touch/mouse 事件走同一个 handleTapPoint(p) ──
 if (!runtime) {
   let _h5LastDownAt = 0, _h5LastX = -1, _h5LastY = -1;
@@ -2477,7 +2489,6 @@ if (!runtime) {
     window.addEventListener('mouseup', h5Up);
   } catch (_) {}
 }
-// 键盘 Space/ArrowUp 仅保留供本地浏览器调试。
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'ArrowUp') {
     e.preventDefault();
@@ -2492,7 +2503,7 @@ window.addEventListener('keydown', (e) => {
   store.init().then(() => {
     UI.best = store.bestScore;
     UI.charIdx = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
-    const sIdx = SKIN_KEYS.indexOf(store.ropeSkin || 'classic');
+    const sIdx = unlockedSkinKeys().indexOf(store.ropeSkin || 'classic');
     UI.skinIdx = sIdx >= 0 ? sIdx : 0;
     engine.setSkin(currentSkinKey());
   }).catch(() => {});
@@ -2501,11 +2512,12 @@ window.addEventListener('keydown', (e) => {
   // H5 无 runtime 的窗口尺寸变化兜底
   try { window.addEventListener('resize', () => { if (!runtime || !runtime.isDy) syncLogicalHeight(window.innerWidth, window.innerHeight, null); }); } catch (_) {}
   if (runtime.scene === 'feed' && !isDetailHost) isFeedPreview = true;
-  // 云端存档晚到：刷新 UI 最佳分（不打断当前局）
+  // 云端存档晚到：只刷新 UI 最佳分（不打断当前局、不覆盖本次会话已手动选择的角色）
   store.onLateArchive = () => {
     UI.best = Math.max(UI.best, store.bestScore);
-    if (UI.charIdx === 0) {
-      UI.charIdx = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
+    if (!UI.userPickedChar && UI.charIdx === 0 && UI.scene === 'showcase' && !engine.running) {
+      const ci = CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId);
+      if (ci > 0) UI.charIdx = ci;
     }
   };
 
@@ -2525,7 +2537,7 @@ window.addEventListener('keydown', (e) => {
     UI.best = store.bestScore;
     const ci = Math.max(0, CHARACTER_ROSTER.findIndex((c) => c.id === store.selectedCharId));
     if (UI.charIdx === 0) UI.charIdx = ci;
-    const sIdx = SKIN_KEYS.indexOf(store.ropeSkin || 'classic');
+    const sIdx = unlockedSkinKeys().indexOf(store.ropeSkin || 'classic');
     if (sIdx >= 0) UI.skinIdx = sIdx;
     engine.setSkin(currentSkinKey());
   }

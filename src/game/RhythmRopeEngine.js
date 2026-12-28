@@ -502,7 +502,7 @@ export class RhythmRopeEngine {
     this.slapPlayedThisRound = false;
 
     // 开局预备缓冲 + 前 2 跳教学慢动作 + 开局元气护盾
-    this.warmupTimer = 0.45;
+    this.warmupTimer = 0.50;   // 精确 1 拍（120 BPM = 0.500s）
     this.jumpBufferTimer = 0;      // 落地前 110ms 预输入缓冲（手感飞跃）
     this.tutorialSlowActive = false;
     this.tutorialSlowTime = 0;
@@ -567,9 +567,9 @@ export class RhythmRopeEngine {
     if (skipWarmup) {
       // Feed 接管开跳：跳过 0.45s 静止暖场，直接从可起跳相位起步（第一圈半拍 1.0s）
       this.warmupTimer = 0;
-      this.phase = 0.16;
-      this.prevPhase = 0.16;
-      this.ropePhase = 0.16;
+      this.phase = 0.0;
+      this.prevPhase = 0.0;
+      this.ropePhase = 0.0;
     }
     this.lastTs = performance.now();
     this.callbacks.onStateChange?.(this.getSnapshot());
@@ -979,7 +979,7 @@ export class RhythmRopeEngine {
 
   addScore(points, tag) {
     this.score += points;
-    this.bpm += (this.getTargetBPM(this.paceClears) - this.bpm) * 0.18;
+    this.bpm = this.getTargetBPM(this.paceClears);   // 120 BPM 锁定：直接取目标，不缓动（消除第 4 跳单帧闪现 71 BPM）
     this.callbacks.onJudge?.({
       tag,
       delta: points,
