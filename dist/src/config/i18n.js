@@ -14,7 +14,17 @@ export const DICT = {
     title: '跳绳大试炼 50！',
     subHook: '下班打卡赌注：连跳满 50 下立刻通关！',
     subStakes: '每绊倒 1 次当众破防出糗（共 3 次机会）',
-    feedBadge: '★ 15 跳极速试炼 · 所见武器直接开甩',
+    feedBadge: '★ 15 跳花式试炼 · 所见武器直接开甩',
+    feedTrickLive: (trickName, skinName) => `✦ 花式演示【${trickName}】· ${skinName}`,
+    trickDemoIdle: '✦ 花式动作演示：点击预览 5 大花式 ▶',
+    trickDemoActive: (name, idx, total) => `✦ 花式演示 (${idx}/${total})：【${name}】 ▶`,
+    tricks: {
+      boxer: '钟摆鬼步',
+      crisscross: '交叉花式跳',
+      sideswing: '八字侧甩',
+      double: '极速双摇',
+      hayabusa: '交叉双摇·隼',
+    },
     feedCta: '点一下 · 接管跳绳',
     feedClearTitle: '15 跳试炼通关！',
     feedFailTitle: '试炼未完成',
@@ -32,8 +42,10 @@ export const DICT = {
     stage2Banner: '🔥 STAGE 2 · 120 BPM 疾风加速！',
     stage3Banner: '⚡ STAGE 3 · 136 BPM 决战最后15跳！',
     clear50Banner: '🏆 50 跳封神通关！进入无尽冲榜！',
-    doubleWarn: '⚡ 金绳双摇：空中再点 1 下 (+3)',
-    feintWarn: '✦ 急停假动作：头顶停 1 拍再跳 (+5)',
+    crossWarn: '✦ 花式【交叉跳】：绳交 X 字踩拍起跳 (+2)',
+    doubleWarn: '⚡ 花式【极速双摇】：滞空再点 1 下 (+3)',
+    feintWarn: '∞ 花式【八字侧甩】：侧甩 1 拍别跳，回正再点 (+5)',
+    hayabusaWarn: '🔥 终极花式【交叉双摇·隼】：滞空再点 1 下 (+6)',
     feverBanner: (taps, sec) => sec <= 2 ? `⏳ 暴走倒计时 ${Math.ceil(sec)}s` : `⚡ 自动暴走 ×2 · 狂点烟花 +${taps}`,
     bonk1: '💥 破防！配饰飞了 · 还剩 2 次机会！',
     bonk2: '😱 炸毛警报！仅剩最后 1 次机会！',
@@ -41,7 +53,9 @@ export const DICT = {
     reportClear: '★ 50跳试炼通关战报',
     reportFail: (rem) => rem <= 5 ? `惜败！仅差 ${rem} 下通关` : '试炼破防战报',
     unitJump: '下',
-    statsLine: (combo, best) => `最长连跳 ${combo} 下 · 历史最佳 ${best} 下`,
+    statsLine: (combo, best, tricks = 0) => tricks > 0
+      ? `最长连跳 ${combo} 下 · 花式 ${tricks} 次 · 最佳 ${best} 下`
+      : `最长连跳 ${combo} 下 · 历史最佳 ${best} 下`,
     nextBoxBar: (name, need) => `★ 再跳 ${need} 下开盲盒【${name}】！`,
     allBoxDone: (tier) => `★ 全图鉴达成 · 当前称号【${tier}】`,
     unlockedInline: (names, inFeed) => inFeed ? `★ 解锁【${names}】· 进详情页开箱` : `★ 本局新解锁：${names}！`,
@@ -94,11 +108,12 @@ export const DICT = {
       if (goal && goal.score - score <= 3 && goal.score > score) return `再跳 ${goal.score - score} 下就能开出【${goal.name}】！`;
       return '找准底鼓「咚」的一声起跳，节奏稳如老狗！';
     },
-    tweetText(score, combo, charName, skinName) {
+    tweetText(score, combo, charName, skinName, tricks = 0) {
+      const trickBit = tricks > 0 ? `｜花式 ${tricks} 次` : '';
       if (score < 50) {
-        return `还差 ${50 - score} 下就能通关下班了…😭 战绩：${score}/50 下（最高连击 ${combo}｜${charName} × ${skinName}）\n你也来试试能不能撑过 50 跳！ #跳绳大试炼50 #RhythmRope`;
+        return `还差 ${50 - score} 下就能通关下班了…😭 战绩：${score}/50 下（最高连击 ${combo}${trickBit}｜${charName} × ${skinName}）\n你也来挑战花式跳绳 50 跳试炼！ #跳绳大试炼50 #花式跳绳 #RhythmRope`;
       }
-      return `50 跳试炼通关达成！！🏆 最终战绩：${score} 下（最高连击 ${combo}｜${charName} × ${skinName}）\n谁敢来破我的纪录？ #跳绳大试炼50 #RhythmRope`;
+      return `50 跳花式试炼通关达成！！🏆 最终战绩：${score} 下（最高连击 ${combo}${trickBit}｜${charName} × ${skinName}）\n交叉跳+双摇全开，谁敢来破纪录？ #跳绳大试炼50 #花式跳绳 #RhythmRope`;
     },
   },
 
@@ -108,7 +123,17 @@ export const DICT = {
     title: 'なわとび試練 50！',
     subHook: 'バイト看板娘の居残り特訓：連続 50 回クリアで退勤！',
     subStakes: '引っかかるたび赤面ハプニング発生（ライフ 3 つ）',
-    feedBadge: '★ 15回スピード試練 · ネタ縄で即ジャンプ',
+    feedBadge: '★ 15回フリースタイル試練 · ネタ縄で即ジャンプ',
+    feedTrickLive: (trickName, skinName) => `✦ 技デモ【${trickName}】· ${skinName}`,
+    trickDemoIdle: '✦ スゴ技プレビュー：タップで5大花式技を見る ▶',
+    trickDemoActive: (name, idx, total) => `✦ 技プレビュー (${idx}/${total})：【${name}】 ▶`,
+    tricks: {
+      boxer: 'シャッフルステップ',
+      crisscross: 'あや跳び・交差',
+      sideswing: '8の字サイドスイング',
+      double: '高速二重跳び',
+      hayabusa: '奥義・はやぶさ',
+    },
     feedCta: 'タップして跳ぶ！',
     feedClearTitle: '15回ノルマ達成！',
     feedFailTitle: '特訓失敗…！',
@@ -126,8 +151,10 @@ export const DICT = {
     stage2Banner: '🔥 STAGE 2 · 120 BPM 疾風ラッシュ！',
     stage3Banner: '⚡ STAGE 3 · 136 BPM ラスト15回！',
     clear50Banner: '🏆 50回クリア達成！！エンドレス突入！',
-    doubleWarn: '⚡ 金縄二重跳び：空中で再タップ (+3)',
-    feintWarn: '✦ フェイント縄：頭上ストップに注意 (+5)',
+    crossWarn: '✦ 花式【あや跳び】：クロスに合わせてタップ (+2)',
+    doubleWarn: '⚡ 花式【二重跳び】：空中で再タップ (+3)',
+    feintWarn: '∞ 花式【8の字スイング】：横振り1拍待ってタップ (+5)',
+    hayabusaWarn: '🔥 奥義【はやぶさ】：空中で再タップ (+6)',
     feverBanner: (taps, sec) => sec <= 2 ? `⏳ FEVER終了まで ${Math.ceil(sec)}秒` : `⚡ FEVER無敵 ×2 · 連打ボーナス +${taps}`,
     bonk1: '💥 あぶないっ！帽子が飛んだ（残り2ライフ）',
     bonk2: '😱 涙目ピンチ！あと1回ミスで終了！',
@@ -135,7 +162,9 @@ export const DICT = {
     reportClear: '★ 50回クリア達成リザルト',
     reportFail: (rem) => rem <= 5 ? `惜しい！あと ${rem} 回でクリア…` : '居残り特訓リザルト',
     unitJump: '回',
-    statsLine: (combo, best) => `最大コンボ ${combo} 回 · ベスト ${best} 回`,
+    statsLine: (combo, best, tricks = 0) => tricks > 0
+      ? `最大コンボ ${combo} · 花式技 ${tricks} 回 · ベスト ${best}`
+      : `最大コンボ ${combo} 回 · ベスト ${best} 回`,
     nextBoxBar: (name, need) => `★ あと ${need} 回でガチャ【${name}】解放！`,
     allBoxDone: (tier) => `★ コンプリート達成 · 称号【${tier}】`,
     unlockedInline: (names) => `★ 新アンロック：${names}！`,
@@ -187,11 +216,12 @@ export const DICT = {
       if (score >= 70) return '反射神経バケモノ級！！会場がざわついている！';
       return 'ドラムのビートに乗れば一気に50回いけるよ！';
     },
-    tweetText(score, combo, charName, skinName) {
+    tweetText(score, combo, charName, skinName, tricks = 0) {
+      const trickBit = tricks > 0 ? `｜スゴ技 ${tricks}回` : '';
       if (score < 50) {
-        return `あと ${50 - score} 回で退勤だったのに…！😭 記録：${score}/50回（最大コンボ ${combo}｜${charName} × ${skinName}）\n連続50回クリアできるか挑戦してみて！ #なわとび試練50 #RhythmRope`;
+        return `あと ${50 - score} 回で退勤だったのに…！😭 記録：${score}/50回（最大コンボ ${combo}${trickBit}｜${charName} × ${skinName}）\nあや跳び＆二重跳びで連続50回クリアできる？ #なわとび試練50 #フリースタイル縄跳び #RhythmRope`;
       }
-      return `連続50回クリア達成！！🏆 最終記録：${score}回（最大コンボ ${combo}｜${charName} × ${skinName}）\nこの記録を超えられる？ #なわとび試練50 #RhythmRope`;
+      return `連続50回クリア達成！！🏆 最終記録：${score}回（最大コンボ ${combo}${trickBit}｜${charName} × ${skinName}）\nはやぶさ＆あや跳び制覇！この記録を超えられる？ #なわとび試練50 #フリースタイル縄跳び #RhythmRope`;
     },
   },
 
@@ -201,7 +231,17 @@ export const DICT = {
     title: '50-Jump Rope Trial!',
     subHook: "Stadium Girl's Overtime Bet: Jump 50x to clock out!",
     subStakes: 'Every trip triggers a clumsy meltdown (3 Hearts)',
-    feedBadge: '★ 15-Jump Quick Trial · Tap on the Beat',
+    feedBadge: '★ 15-Jump Freestyle Trial · Tap on Beat',
+    feedTrickLive: (trickName, skinName) => `✦ Freestyle [${trickName}] · ${skinName}`,
+    trickDemoIdle: '✦ Freestyle Tricks: Tap to preview 5 viral moves ▶',
+    trickDemoActive: (name, idx, total) => `✦ Freestyle (${idx}/${total}): [${name}] ▶`,
+    tricks: {
+      boxer: 'Shuffle Boxer Step',
+      crisscross: 'Criss-Cross',
+      sideswing: 'Figure-8 Side Swing',
+      double: 'Double-Under',
+      hayabusa: 'Hayabusa Cross-2x',
+    },
     feedCta: 'TAP TO JUMP!',
     feedClearTitle: '15-JUMP TRIAL CLEARED!',
     feedFailTitle: 'TRIAL TRIPPED!',
@@ -219,8 +259,10 @@ export const DICT = {
     stage2Banner: '🔥 STAGE 2 · 120 BPM SPEED RUSH!',
     stage3Banner: '⚡ STAGE 3 · 136 BPM FINAL 15!',
     clear50Banner: '🏆 50 JUMPS CLEARED! ENDLESS UNLOCKED!',
-    doubleWarn: '⚡ GOLD ROPE: Tap again mid-air! (+3)',
-    feintWarn: '✦ FAKE-OUT ROPE: Wait for overhead pause! (+5)',
+    crossWarn: '✦ CRISS-CROSS: Jump through the X-loop! (+2)',
+    doubleWarn: '⚡ DOUBLE-UNDER: Tap again mid-air! (+3)',
+    feintWarn: '∞ FIGURE-8 SWING: Hold 1 beat, then jump! (+5)',
+    hayabusaWarn: '🔥 HAYABUSA CROSS-2X: Tap mid-air! (+6)',
     feverBanner: (taps, sec) => sec <= 2 ? `⏳ FEVER ENDS IN ${Math.ceil(sec)}s` : `⚡ FEVER AUTO ×2 · MASH BONUS +${taps}`,
     bonk1: '💥 BONK! Hat flew off! (2 Hearts left)',
     bonk2: '😱 LAST HEART! Hold it together!',
@@ -228,7 +270,9 @@ export const DICT = {
     reportClear: '★ 50-JUMP VICTORY REPORT',
     reportFail: (rem) => rem <= 5 ? `SO CLOSE! Only ${rem} left!` : 'OVERTIME TRIAL REPORT',
     unitJump: 'x',
-    statsLine: (combo, best) => `MAX COMBO ${combo} · BEST ${best}`,
+    statsLine: (combo, best, tricks = 0) => tricks > 0
+      ? `MAX COMBO ${combo} · TRICKS ${tricks} · BEST ${best}`
+      : `MAX COMBO ${combo} · BEST ${best}`,
     nextBoxBar: (name, need) => `★ ${need} more jumps to unbox [${name}]!`,
     allBoxDone: (tier) => `★ ALL UNLOCKED · RANK [${tier}]`,
     unlockedInline: (names) => `★ NEW UNLOCK: ${names}!`,
@@ -280,11 +324,12 @@ export const DICT = {
       if (score >= 70) return 'Godlike rhythm! The whole stadium is cheering!';
       return 'Lock onto the kick drum thump and bounce!';
     },
-    tweetText(score, combo, charName, skinName) {
+    tweetText(score, combo, charName, skinName, tricks = 0) {
+      const trickBit = tricks > 0 ? ` | Tricks ${tricks}` : '';
       if (score < 50) {
-        return `Only ${50 - score} jumps short of clearing 50...😭 Score: ${score}/50 (Max Combo ${combo} | ${charName} x ${skinName})\nCan you survive the 50-Jump Trial? #RhythmRope50`;
+        return `Only ${50 - score} jumps short of clearing 50...😭 Score: ${score}/50 (Max Combo ${combo}${trickBit} | ${charName} x ${skinName})\nCriss-Cross & Double-Unders unlocked! Can you clear 50? #RhythmRope50 #FreestyleJumpRope`;
       }
-      return `50-JUMP TRIAL CLEARED!! 🏆 Final Score: ${score} (Max Combo ${combo} | ${charName} x ${skinName})\nTry beating my record! #RhythmRope50`;
+      return `50-JUMP FREESTYLE TRIAL CLEARED!! 🏆 Final Score: ${score} (Max Combo ${combo}${trickBit} | ${charName} x ${skinName})\nTry beating my freestyle combo! #RhythmRope50 #FreestyleJumpRope`;
     },
   },
 };

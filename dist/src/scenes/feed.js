@@ -92,8 +92,11 @@ export function createFeedScene(session) {
     ctx.fillStyle = '#FFF5C8';
     ctx.fillText(tr.title, cx, topY + 52);
 
-    // 当前演示魔性武器胶囊
-    const pillLabel = `${tr.feedBadge}：${tr.skins[engine.skinKey] || sk.name}`;
+    // 当前演示花式动作 × 魔性武器胶囊
+    const trkKey = engine.attractTrick || 'crisscross';
+    const trkName = (tr.tricks && tr.tricks[trkKey]) ? tr.tricks[trkKey] : trkKey;
+    const skinName = tr.skins[engine.skinKey] || sk.name;
+    const pillLabel = tr.feedTrickLive ? tr.feedTrickLive(trkName, skinName) : `${tr.feedBadge}：${skinName}`;
     ctx.font = `900 23px ${session.uiFont}`;
     const pw = Math.min(topBand.width, ctx.measureText(pillLabel).width + 48);
     const py = topY + 86;
@@ -163,7 +166,7 @@ export function createFeedScene(session) {
     drawFitText(ctx, `${run.score} ${tr.unitJump}`, cx, y0 + 168, 72, cardW - 48);
 
     ctx.fillStyle = '#6B5546';
-    drawFitText(ctx, tr.statsLine(run.maxCombo || 0, session.best || 0), cx, y0 + 228, 21, cardW - 44, '700');
+    drawFitText(ctx, tr.statsLine(run.maxCombo || 0, session.best || 0, run.freestyleCount || 0), cx, y0 + 228, 21, cardW - 44, '700');
 
     // 待开盲盒钩子或完整版提示
     const hookText = session.pendingFeedBoxes.length

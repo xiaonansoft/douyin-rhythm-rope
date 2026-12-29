@@ -222,54 +222,76 @@ async function main() {
     })()`);
     report.mechanics.boundaryGoals = boundaryCheck.length;
 
-    // ── 2.5 全角色 × 全持绳姿态 × 360° 全相位「零脱手 & 零呼啦圈畸变」几何不变量门禁 ──
+    // ── 2.5 全角色 × 全持绳姿态 × 4 大花式绳拓扑 × 360° 全相位「零脱手 & 交叉/八字拓扑」实证门禁 ──
     const ropeLockCheck = await evalJs(`(() => {
       const g = window.__rr.engine;
       const heroes = ['girl', 'boy', 'panda', 'duck'];
+      const modes = ['normal', 'crisscross', 'feint', 'hayabusa'];
       const phases = [0, 0.08, 0.16, 0.25, 0.34, 0.42, 0.50, 0.62, 0.75, 0.88];
       let checked = 0;
+      let crossVerified = 0;
+      let sideSwingVerified = 0;
       for (const hid of heroes) {
         g.setHero(hid, true);
-        // 分别测试 Pose 0 (站立), Pose 1 (空中高跳 heroYOffset=-152), Pose 2 (破防流汗 hearts=2)
         const states = [
-          { running: true, airborne: false, yOff: 0, hearts: 3 },
-          { running: true, airborne: true,  yOff: -152, hearts: 3 },
-          { running: true, airborne: false, yOff: 0, hearts: 2 },
+          { running: true, airborne: false, yOff: 0, hearts: 3, slideX: 0 },
+          { running: true, airborne: true,  yOff: -118, hearts: 3, slideX: 22 },
+          { running: true, airborne: false, yOff: 0, hearts: 2, slideX: -22 },
         ];
         for (const st of states) {
-          g.running = st.running;
-          g.isAirborne = st.airborne;
-          g.heroYOffset = st.yOff;
-          g.hearts = st.hearts;
-          for (const ph of phases) {
-            const geom = g.computeSelfRopeGeometry(ph, 1000);
-            const p0 = geom.pts[0];
-            const pN = geom.pts[geom.pts.length - 1];
-            const errL = Math.hypot(p0.x - geom.tipLX, p0.y - geom.tipLY);
-            const errR = Math.hypot(pN.x - geom.tipRX, pN.y - geom.tipRY);
-            const reachL = Math.hypot(geom.tipLX - geom.fistLX, geom.tipLY - geom.fistLY);
-            const reachR = Math.hypot(geom.tipRX - geom.fistRX, geom.tipRY - geom.fistRY);
-            if (errL > 0.05 || errR > 0.05) {
-              throw new Error('Rope detached from handle nozzle: ' + hid + ' ph=' + ph + ' err=' + errL + ',' + errR);
-            }
-            if (Math.abs(reachL - 21) > 0.05 || Math.abs(reachR - 21) > 0.05) {
-              throw new Error('Handle nozzle drifted from fist center: ' + hid + ' reach=' + reachL + ',' + reachR);
-            }
-            for (const pt of geom.pts) {
-              if (pt.x < geom.tipLX - 26 || pt.x > geom.tipRX + 26) {
-                throw new Error('Sideways hula-hoop wing detected at ' + hid + ' ph=' + ph + ' x=' + pt.x);
+          for (const rm of modes) {
+            g.running = st.running;
+            g.isAirborne = st.airborne;
+            g.heroYOffset = st.yOff;
+            g.heroSlideX = st.slideX;
+            g.hearts = st.hearts;
+            g.ropeMode = rm;
+            g.doubleSpinTimer = rm === 'hayabusa' ? 0.16 : 0;
+            for (const ph of phases) {
+              g.phase = ph;
+              const geom = g.computeSelfRopeGeometry(ph, 1000);
+              const p0 = geom.pts[0];
+              const pN = geom.pts[geom.pts.length - 1];
+              const errL = Math.hypot(p0.x - geom.tipLX, p0.y - geom.tipLY);
+              const errR = Math.hypot(pN.x - geom.tipRX, pN.y - geom.tipRY);
+              const reachL = Math.hypot(geom.tipLX - geom.fistLX, geom.tipLY - geom.fistLY);
+              const reachR = Math.hypot(geom.tipRX - geom.fistRX, geom.tipRY - geom.fistRY);
+              if (errL > 0.05 || errR > 0.05) {
+                throw new Error('Rope detached from handle nozzle: ' + hid + ' rm=' + rm + ' ph=' + ph + ' err=' + errL + ',' + errR);
               }
+              if (Math.abs(reachL - 21) > 0.05 || Math.abs(reachR - 21) > 0.05) {
+                throw new Error('Handle nozzle drifted from fist center: ' + hid + ' rm=' + rm + ' reach=' + reachL + ',' + reachR);
+              }
+              for (const pt of geom.pts) {
+                if (pt.x < geom.tipLX - 26 || pt.x > geom.tipRX + 26) {
+                  throw new Error('Sideways hula-hoop wing detected at ' + hid + ' rm=' + rm + ' ph=' + ph + ' x=' + pt.x);
+                }
+              }
+              // 断言交叉跳在 ph=0.34 时左股真实越过中线向右交叉 (pts[7].x > cx > pts[21].x)！
+              if (rm === 'crisscross' && Math.abs(ph - 0.34) < 0.01) {
+                const cx = (geom.tipLX + geom.tipRX) * 0.5;
+                if (!(geom.pts[7].x > cx + 10 && geom.pts[21].x < cx - 10)) {
+                  throw new Error('Criss-Cross failed to form X crossover at ph=0.34!');
+                }
+                crossVerified++;
+              }
+              if (rm === 'feint' && Math.abs(ph - 0.16) < 0.01 && geom.sideSwingK > 0.5) {
+                sideSwingVerified++;
+              }
+              checked++;
             }
-            checked++;
           }
         }
       }
       g.setHero('girl', true);
+      g.ropeMode = 'normal'; g.doubleSpinTimer = 0; g.heroSlideX = 0;
       g.running = false; g.isAirborne = false; g.heroYOffset = 0; g.hearts = 3; g.showcasePreview = true;
-      return checked;
+      return { checked, crossVerified, sideSwingVerified };
     })()`);
-    assert(ropeLockCheck === 120, 'Expected 120 hand-on-rope checks, got ' + ropeLockCheck);
-    report.mechanics.handRopeLocksVerified = ropeLockCheck;
+    assert(ropeLockCheck.checked === 480 && ropeLockCheck.crossVerified === 12 && ropeLockCheck.sideSwingVerified === 12,
+      'Freestyle rope topology checks failed: ' + JSON.stringify(ropeLockCheck));
+    report.mechanics.handRopeLocksVerified = ropeLockCheck.checked;
+    report.mechanics.freestyleTopologies = ropeLockCheck;
 
     // ── 3. 开局真拍点分频、3段变速与 3次破防状态机实证 ──
     const mech = await evalJs(`(() => {
@@ -413,6 +435,61 @@ async function main() {
     const inPoster = await evalJs('window.__rr.detailDebug.view === "poster"');
     assert(inPoster, 'Failed to enter Share Poster view!');
     report.screenshots.push(await captureShot('07_poster_42_zero_overlap.png'));
+
+    // 返回首屏橱窗，真实点击「✦ 花式动作演示」胶囊，分别截取【交叉花式跳 X 环】与【八字侧甩 ∞ 彩带】实机动态特写！
+    await evalJs(`(() => {
+      // 点击空白处回结算卡，再点换人/换绳回到首屏橱窗
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: 60, clientY: 60, bubbles: true }));
+      return true;
+    })()`);
+    await sleep(180);
+    await evalJs(`(() => {
+      const swHit = window.__rr.detailDebug.hit.switchChar;
+      const r = document.getElementById('gameCanvas').getBoundingClientRect();
+      const cx = r.left + ((swHit.x + swHit.w * 0.5) / 750) * r.width;
+      const cy = r.top + ((swHit.y + swHit.h * 0.5) / window.__rr.session.H) * r.height;
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+      return true;
+    })()`);
+    await sleep(180);
+    // 点 2 次 trickDemo -> 进入第 2 项 'crisscross' (交叉花式跳)，定格在 X 交叉环最饱满的 phase=0.40 空中轻跳帧！
+    await evalJs(`(() => {
+      const tkHit = window.__rr.detailDebug.hit.trickDemo;
+      const r = document.getElementById('gameCanvas').getBoundingClientRect();
+      const cx = r.left + ((tkHit.x + tkHit.w * 0.5) / 750) * r.width;
+      const cy = r.top + ((tkHit.y + tkHit.h * 0.5) / window.__rr.session.H) * r.height;
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+      return true;
+    })()`);
+    await sleep(160);
+    await evalJs(`(() => {
+      const tkHit = window.__rr.detailDebug.hit.trickDemo;
+      const r = document.getElementById('gameCanvas').getBoundingClientRect();
+      const cx = r.left + ((tkHit.x + tkHit.w * 0.5) / 750) * r.width;
+      const cy = r.top + ((tkHit.y + tkHit.h * 0.5) / window.__rr.session.H) * r.height;
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+      const g = window.__rr.engine;
+      g.showcasePhase = 0.39; g.phase = 0.39; g.ropePhase = 0.39;
+      g.isAirborne = true; g.jumpDuration = 0.30; g.jumpTimer = 0.14; g.heroYOffset = -68;
+      return g.showcaseTrick;
+    })()`);
+    await sleep(30);
+    report.screenshots.push(await captureShot('09_freestyle_crisscross_action.png'));
+
+    // 再点 1 次 trickDemo -> 进入第 3 项 'sideswing' (八字侧甩)，定格在 ∞ 侧旋彩带饱满帧！
+    await evalJs(`(() => {
+      const tkHit = window.__rr.detailDebug.hit.trickDemo;
+      const r = document.getElementById('gameCanvas').getBoundingClientRect();
+      const cx = r.left + ((tkHit.x + tkHit.w * 0.5) / 750) * r.width;
+      const cy = r.top + ((tkHit.y + tkHit.h * 0.5) / window.__rr.session.H) * r.height;
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+      const g = window.__rr.engine;
+      g.showcasePhase = 0.20; g.phase = 0.20; g.ropePhase = g._mapRopePhase(0.20);
+      g.isAirborne = false; g.heroYOffset = 0; g.heroSlideX = -20;
+      return g.showcaseTrick;
+    })()`);
+    await sleep(30);
+    report.screenshots.push(await captureShot('10_freestyle_sideswing_figure8.png'));
 
     // ── 4. Feed 推荐流场景独立验证（所见武器 100% 继承 + 右侧互动列 avoidAreas 对称避让） ──
     await cdp.send('Page.navigate', { url: 'http://rr.local/index.html?feed=1&dy=1&debug=1' }, sessionId);

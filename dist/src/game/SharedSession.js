@@ -12,6 +12,7 @@ import {
   GAME_CONFIG,
   POSE_INDEX,
   HERO_ANCHOR_META,
+  FREESTYLE_DEMO_LIST,
   calcLogicalHeight,
   drawHeroPose,
 } from './RhythmRopeEngine.js';
@@ -200,7 +201,7 @@ export function createSharedSession(canvas, isDyHost = false) {
       session.scorePopAt = now;
       if ((ev.combo || 0) >= 2) session.comboPopAt = now;
       audio.playJudge(ev);
-      if (ev.tag === 'PERFECT' || ev.tag === 'DOUBLE' || ev.tag === 'FEINT') {
+      if (ev.tag === 'PERFECT' || ev.tag === 'DOUBLE' || ev.tag === 'FEINT' || ev.tag === 'CROSS' || ev.tag === 'HAYABUSA') {
         store.vibrateShort();
       }
     },
@@ -432,12 +433,21 @@ export function createSharedSession(canvas, isDyHost = false) {
     } else if (!feedMode && st.isFever) {
       bannerText = tr.feverBanner(st.feverTapCount || 0, st.feverLeftSec || 0);
       bannerBg = 'rgba(18, 52, 64, 0.90)'; bannerBorder = '#00F5D4'; bannerColor = '#80FFEA';
+    } else if (st.ropeMode === 'hayabusa' && !feedMode) {
+      bannerText = tr.hayabusaWarn;
+      bannerBg = 'rgba(72, 16, 56, 0.92)'; bannerBorder = '#FF66C4'; bannerColor = '#FFE3F5';
+    } else if (st.ropeMode === 'crisscross') {
+      bannerText = tr.crossWarn;
+      bannerBg = 'rgba(64, 16, 58, 0.90)'; bannerBorder = '#FF6EC7'; bannerColor = '#FFE6F7';
     } else if (!feedMode && (st.ropeMode === 'double' || st.ropeMode === 'feint')) {
       const isDbl = st.ropeMode === 'double';
       bannerText = isDbl ? tr.doubleWarn : tr.feintWarn;
       bannerBg = isDbl ? 'rgba(58, 36, 6, 0.90)' : 'rgba(46, 16, 72, 0.90)';
       bannerBorder = isDbl ? '#FFD166' : '#D08BFF';
       bannerColor = isDbl ? '#FFE89E' : '#F0D6FF';
+    } else if (st.combo >= 3 && tr.tricks) {
+      bannerText = `✦ ${tr.tricks.boxer} COMBO ×${st.combo}`;
+      bannerBg = 'rgba(14, 48, 58, 0.84)'; bannerBorder = '#00F5D4'; bannerColor = '#B8FFF4';
     } else if (clears < 3) {
       bannerText = tr.warmupHint;
       bannerBg = 'rgba(14, 52, 48, 0.80)'; bannerBorder = '#00F5D4'; bannerColor = '#E6FFFA';
@@ -468,6 +478,7 @@ export {
   GAME_CONFIG,
   POSE_INDEX,
   HERO_ANCHOR_META,
+  FREESTYLE_DEMO_LIST,
   TRIAL_GOAL_FEED,
   TRIAL_GOAL_DETAIL,
   drawHeroPose,

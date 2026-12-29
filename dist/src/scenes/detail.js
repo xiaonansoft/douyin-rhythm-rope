@@ -15,6 +15,7 @@ import {
   GAME_CONFIG,
   POSE_INDEX,
   HERO_ANCHOR_META,
+  FREESTYLE_DEMO_LIST,
   TRIAL_GOAL_DETAIL,
   SKIN_KEYS,
   rr,
@@ -37,6 +38,7 @@ export function createDetailScene(session) {
   let posterAt = 0;
   let posterToast = null;
   let showcaseToast = null;
+  let demoTrickIdx = -1; // -1: 静态持绳, 0..4: 实时演示 5 大热门花式跳绳动作
   let shakeAt = 0;
   let lastTapAt = 0;
   const hit = {};
@@ -51,9 +53,32 @@ export function createDetailScene(session) {
     engine.setAttractMode(false);
     engine.running = false;
     engine.showcasePreview = true;
+    engine.stageKey = 'stage1';
+    engine.trialCleared = false;
+    engine.isFever = false;
+    engine.stageNightBlend = 0;
+    engine.feverBlend = 0;
     engine.hearts = 3;
     engine.setHero(ch.id, unlocked);
     engine.setSkin(session.currentSkinKey());
+    engine.setShowcaseTrick(unlocked && demoTrickIdx >= 0 ? FREESTYLE_DEMO_LIST[demoTrickIdx] : null);
+  }
+
+  function cycleFreestyleDemo() {
+    const ch = session.currentChar();
+    if (!store.isUnlocked(ch.id)) {
+      shakeAt = performance.now();
+      showcaseToast = { text: T().unlockHint(ch.unlockScore), at: performance.now() };
+      store.vibrateShort();
+      return;
+    }
+    demoTrickIdx += 1;
+    if (demoTrickIdx >= FREESTYLE_DEMO_LIST.length) demoTrickIdx = -1;
+    const trk = demoTrickIdx >= 0 ? FREESTYLE_DEMO_LIST[demoTrickIdx] : null;
+    engine.setShowcaseTrick(trk);
+    audio.unlock();
+    audio.playTone();
+    store.vibrateShort();
   }
 
   function startDetailRun() {
@@ -285,6 +310,32 @@ export function createDetailScene(session) {
     ctx.fillStyle = '#B84324';
     drawFitText(ctx, bestText, cx, bestY + 20, 20, bpW - 24);
     ctx.restore();
+
+    // 3.5) 5 大热门花式跳绳实时预览胶囊（一键在主场圆台循环观看：钟摆鬼步 / 交叉跳 / 八字侧甩 / 极速双摇 / 交叉双摇·隼！）
+    if (unlocked && tr.tricks) {
+      const trkKey = demoTrickIdx >= 0 ? FREESTYLE_DEMO_LIST[demoTrickIdx] : null;
+      const trickLabel = trkKey
+        ? tr.trickDemoActive(tr.tricks[trkKey] || trkKey, demoTrickIdx + 1, FREESTYLE_DEMO_LIST.length)
+        : tr.trickDemoIdle;
+      const trickY = bestY + 52;
+      const prTrick = session.pressScale('trickDemo');
+      ctx.save();
+      ctx.font = `900 21px ${session.uiFont}`;
+      const tkW = Math.min(band.width, Math.max(330, ctx.measureText(trickLabel).width + 48));
+      ctx.translate(cx, trickY + 22);
+      ctx.scale(prTrick, prTrick);
+      ctx.fillStyle = trkKey ? 'rgba(56, 16, 62, 0.90)' : 'rgba(16, 28, 48, 0.84)';
+      rr(ctx, -tkW * 0.5, -22, tkW, 44, 22); ctx.fill();
+      ctx.strokeStyle = trkKey ? '#FF66C4' : '#00F5D4';
+      ctx.lineWidth = 2.4;
+      rr(ctx, -tkW * 0.5, -22, tkW, 44, 22); ctx.stroke();
+      ctx.fillStyle = trkKey ? '#FFE4F7' : '#A6FFF2';
+      drawFitText(ctx, trickLabel, 0, 0, 20, tkW - 28);
+      ctx.restore();
+      hit.trickDemo = { x: cx - tkW * 0.5 - 18, y: trickY - 22, w: tkW + 36, h: 88 };
+    } else {
+      hit.trickDemo = null;
+    }
 
     // 4) 左右切人圆钮（围绕近景大主角腰侧，热区 >= 110x140）
     const arrowY = engine.groundY - GAME_CONFIG.anchors.heroDrawSize * 0.42;
@@ -577,7 +628,7 @@ export function createDetailScene(session) {
     ctx.fillStyle = '#C83E1D';
     drawFitText(ctx, tr.quip(score, goal), cx, scoreBaseY + 42, 23, cardW - 56);
     ctx.fillStyle = '#6B5546';
-    drawFitText(ctx, tr.statsLine(run.maxCombo || 0, session.best || 0), cx, scoreBaseY + 78, 20, cardW - 56, '700');
+    drawFitText(ctx, tr.statsLine(run.maxCombo || 0, session.best || 0, run.freestyleCount || 0), cx, scoreBaseY + 78, 20, cardW - 56, '700');
 
     // 下一盲盒进度条（goal.need 恒 >= 1，全解锁自动切换全图鉴横幅，彻底消灭“还差 0 分”！）
     const barW = cardW - 76, barH = 44, barX = cx - barW * 0.5, barY = scoreBaseY + 104;
@@ -757,7 +808,7 @@ export function createDetailScene(session) {
 
     // 统计行加半透明深色胶囊底衬（防止背景烟花亮斑冲淡白字！）
     const stY = scoreY + 38;
-    const stText = tr.statsLine(run.maxCombo || 0, session.best || 0);
+    const stText = tr.statsLine(run.maxCombo || 0, session.best || 0, run.freestyleCount || 0);
     ctx.font = `800 22px ${session.uiFont}`;
     const stW = Math.min(640, ctx.measureText(stText).width + 48);
     ctx.fillStyle = 'rgba(10, 14, 28, 0.78)';
@@ -864,6 +915,7 @@ export function createDetailScene(session) {
 
       if (view === 'showcase') {
         if (now - lastTapAt < 130) return;
+        if (inRect(pt, hit.trickDemo)) { lastTapAt = now; session.pressed = { id: 'trickDemo', at: now }; cycleFreestyleDemo(); return; }
         if (inRect(pt, hit.left)) { lastTapAt = now; session.pressed = { id: 'left', at: now }; switchHero(-1); return; }
         if (inRect(pt, hit.right)) { lastTapAt = now; session.pressed = { id: 'right', at: now }; switchHero(1); return; }
         if (inRect(pt, hit.skin)) { lastTapAt = now; session.pressed = { id: 'skin', at: now }; switchRopeSkin(); return; }
