@@ -1292,17 +1292,17 @@ export class RhythmRopeEngine {
     this.heroSlideX += (slideTarget - this.heroSlideX) * Math.min(1, dt * 12);
     this._recordRopeHistory();
 
-    // 0.25 破风音效预告
+    // 0.25 破风音效预告（携带当前连击数，Combo >= 4 自动唤醒反拍律动细绳沙锤呼应！）
     if (!this.whooshPlayed && this.phase >= 0.25) {
       this.whooshPlayed = true;
-      this.callbacks.onBeatCue?.({ bpm: activeTrackBpm, ropeMode: this.ropeMode, isFever: this.isFever });
+      this.callbacks.onBeatCue?.({ bpm: activeTrackBpm, ropeMode: this.ropeMode, isFever: this.isFever, combo: this.combo });
     }
 
     // 0.50 触地抽响 + 贴地冲击烟尘
     if (!this.slapPlayed && this.phase >= 0.495) {
       this.slapPlayed = true;
       this.spawnShockwave(this.isFever ? '#00F5D4' : 'rgba(255,255,255,0.78)', 146, 3.4);
-      this.callbacks.onFloorSlap?.({ bpm: activeTrackBpm, skinKey: this.skinKey });
+      this.callbacks.onFloorSlap?.({ bpm: activeTrackBpm, skinKey: this.skinKey, combo: this.combo });
     }
 
     // 物理过绳保底：0.50 触地瞬间双脚已跃起 >= 24px 算 CLOSE 险过

@@ -393,10 +393,43 @@ async function main() {
         floatingCount: engine.floatingScores.length,
         banner: session.banner ? session.banner.text : null,
       };
+
+      // 3.2 实证「BGM × 动作音效」实时小节和弦锁定 + 连击阶梯攀升 + 双复音池门禁！
+      audio.initPool();
+      const beat104 = 60 / 104;
+      audio.activeTrackKey = 'stage1';
+      for (let b = 0; b < 8; b++) {
+        audio._simT = (b * 4 + 1) * beat104;
+        const lowPick = audio._pickChordEscalatedNote(1);
+        const highPick = audio._pickChordEscalatedNote(16);
+        if (lowPick.barIdx !== b || highPick.barIdx !== b) {
+          throw new Error('Bar index mismatch at bar ' + b);
+        }
+        if (highPick.noteIdx < lowPick.noteIdx) {
+          throw new Error('Combo escalation failed to climb pitch at bar ' + b + ': ' + JSON.stringify({ lowPick, highPick }));
+        }
+        // G6 / Em7 小节 (1, 2, 5) 严禁出现 C6(0) / C7(5) 半音摩擦；G9sus4 过门小节 (7) 严禁出现 E6(2) / E7(6) 半音摩擦
+        if ((b === 1 || b === 2 || b === 5) && (lowPick.noteIdx === 0 || lowPick.noteIdx === 5 || highPick.noteIdx === 0 || highPick.noteIdx === 5)) {
+          throw new Error('Semitone clash C over G6/Em7 detected at bar ' + b);
+        }
+        if (b === 7 && (lowPick.noteIdx === 2 || lowPick.noteIdx === 6 || highPick.noteIdx === 2 || highPick.noteIdx === 6)) {
+          throw new Error('Semitone clash E over G9sus4 detected at bar 7');
+        }
+      }
+      // 验证 GREAT 判定保持连击音阶动量不断档，且双复音音符池与球场欢呼音效完整就绪
+      audio.perfectStreak = 4;
+      audio.playJudge({ tag: 'GREAT', combo: 5 });
+      const audioSynergy = {
+        dualVoicePool: audio.notePool.length === 8 && audio.notePool.every((h) => Array.isArray(h.voices) && h.voices.length === 2),
+        hasStadiumCheer: Boolean(audio.sfx.overtake),
+        greatPreservesMomentum: audio.perfectStreak === 5 && audio.comboLevel === 5,
+      };
       audio._simT = undefined;
 
-      return { kickSync, offbeatSync, warmupMult, warmupBpm, after15, after35, after50, afterMiss1 };
+      return { kickSync, offbeatSync, warmupMult, warmupBpm, after15, after35, after50, afterMiss1, audioSynergy };
     })()`);
+    assert(mech.audioSynergy.dualVoicePool && mech.audioSynergy.hasStadiumCheer && mech.audioSynergy.greatPreservesMomentum,
+      'Interactive audio synergy invariant failed: ' + JSON.stringify(mech.audioSynergy));
     assert(Math.abs(mech.kickSync.phaseAtKick - 0.50) <= 0.04 && mech.kickSync.airborneAtKick && mech.kickSync.yOffAtKick <= -65,
       'Character failed to peak airborne on the Kick Drum beat: ' + JSON.stringify(mech.kickSync));
     assert((mech.offbeatSync.phaseAtOffbeat <= 0.05 || mech.offbeatSync.phaseAtOffbeat >= 0.95) && !mech.offbeatSync.airborneAtOffbeat,
