@@ -358,18 +358,20 @@ export function createDetailScene(session) {
     hit.left = { x: 10, y: arrowY - 72, w: 140, h: 144 };
     hit.right = { x: W - 150, y: arrowY - 72, w: 140, h: 144 };
 
-    // 5) 脚底紧凑控制组：名牌 + 武器实时切换胶囊 + 开始试炼大按钮（全部落在近景圆台下方！）
+    // 5) 脚底紧凑控制组：名牌（未解锁隐藏角色显示神秘『★ 隐藏角色 · ？？？』不剧透！）+ 武器胶囊 + 开始试炼大按钮
     const nameY = engine.groundY + 26;
-    const charName = tr.chars[ch.id] || ch.name;
+    const charName = (!unlocked && ch.secret && tr.secretNames && tr.secretNames[ch.id])
+      ? tr.secretNames[ch.id]
+      : (tr.chars[ch.id] || ch.name);
     ctx.save();
     ctx.font = `900 24px ${session.uiFont}`;
-    const nw = Math.max(236, ctx.measureText(charName).width + (unlocked ? 56 : 84));
-    ctx.fillStyle = 'rgba(255, 252, 246, 0.95)';
+    const nw = Math.max(248, ctx.measureText(charName).width + (unlocked ? 56 : 84));
+    ctx.fillStyle = unlocked ? 'rgba(255, 252, 246, 0.95)' : 'rgba(24, 20, 48, 0.92)';
     rr(ctx, cx - nw * 0.5, nameY - 23, nw, 46, 23); ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 130, 85, 0.65)'; ctx.lineWidth = 2.2;
+    ctx.strokeStyle = unlocked ? 'rgba(255, 130, 85, 0.65)' : '#FFE66D'; ctx.lineWidth = 2.4;
     rr(ctx, cx - nw * 0.5, nameY - 23, nw, 46, 23); ctx.stroke();
-    ctx.fillStyle = unlocked ? '#2B2220' : '#7E6E66';
-    drawFitText(ctx, charName, cx - (unlocked ? 0 : 12), nameY, 24, nw - 44);
+    ctx.fillStyle = unlocked ? '#2B2220' : '#FFE9A8';
+    drawFitText(ctx, charName, cx - (unlocked ? 0 : 12), nameY, 23, nw - 44);
     if (!unlocked) drawLockIcon(ctx, cx + nw * 0.5 - 30, nameY, 18);
     ctx.restore();
 
@@ -517,7 +519,7 @@ export function createDetailScene(session) {
       ctx.scale(scale, scale);
       if (item.kind === 'char') {
         const heroImg = engine.assets.heroes[item.id];
-        drawHeroPose(ctx, heroImg, POSE_INDEX.ready, 0, 155, 340, { cols: 4, timeSec: now / 1000 });
+        drawHeroPose(ctx, heroImg, POSE_INDEX.ready, 0, 155, 340, { timeSec: now / 1000 });
       } else {
         drawWeaponIcon(ctx, engine.assets.images.weaponsSheet, item.id, 0, 0, 270);
       }
@@ -604,7 +606,7 @@ export function createDetailScene(session) {
       ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.stroke();
       const heroImg = engine.assets.heroes[chNow.id];
       const pose = (cleared50 || score >= 25) ? POSE_INDEX.ready : POSE_INDEX.ko;
-      drawHeroPose(ctx, heroImg, pose, bx, by + 46, 112, { cols: 4, timeSec: now / 1000 });
+      drawHeroPose(ctx, heroImg, pose, bx, by + 46, 112, { timeSec: now / 1000 });
     }
 
     // 核心大号分数 + 单位（先在 94px 下精确测量数字宽度，再画 26px 单位，0 叠字！）
@@ -822,7 +824,7 @@ export function createDetailScene(session) {
     const heroImg = engine.assets.heroes[heroId] || engine.assets.heroes.girl;
     const heroFootY = Math.min(H - 290, Math.max(stY + 470, Math.round(H * 0.74)));
     const heroSize = Math.min(540, Math.max(420, heroFootY - stY - 20));
-    drawHeroPose(ctx, heroImg, POSE_INDEX.ready, cx - 24, heroFootY, heroSize, { cols: 4, timeSec: now / 1000 });
+    drawHeroPose(ctx, heroImg, POSE_INDEX.cross, cx - 24, heroFootY, heroSize, { timeSec: now / 1000 });
     drawWeaponIcon(ctx, engine.assets.images.weaponsSheet, skinKey, cx + 165, heroFootY - heroSize * 0.36, 150);
 
     // 角色 × 武器名牌

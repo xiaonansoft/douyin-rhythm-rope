@@ -260,7 +260,8 @@ export function createSharedSession(canvas, isDyHost = false) {
     }
     for (const c of CHARACTER_ROSTER) {
       if ((c.unlockScore || 0) > 0 && eff < c.unlockScore && !store.isUnlocked(c.id)) {
-        cands.push({ kind: 'char', id: c.id, name: tr.chars[c.id] || c.name, score: c.unlockScore, need: c.unlockScore - eff });
+        const displayName = (c.secret && tr.secretGoalName) ? tr.secretGoalName : (tr.chars[c.id] || c.name);
+        cands.push({ kind: 'char', id: c.id, name: displayName, score: c.unlockScore, need: c.unlockScore - eff });
       }
     }
     cands.sort((a, b) => a.score - b.score);

@@ -1,51 +1,61 @@
 {
-  "atlasWidth": 2048,
-  "atlasHeight": 512,
+  "atlasWidth": 1536,
+  "atlasHeight": 1024,
   "cellSize": 512,
-  "cols": 4,
+  "cols": 3,
+  "rows": 2,
+  "poseCount": 6,
   "footRatio": 0.94,
   "poses": [
     {
       "pxHandL": [
-        174,
+        175,
         263
       ],
       "pxHandR": [
         334,
         263
-      ],
-      "wristLX": -0.1602,
-      "wristLY": 0.4258,
-      "wristRX": 0.1523,
-      "wristRY": 0.4258
+      ]
     },
     {
       "pxHandL": [
-        170,
-        249
+        171,
+        268
       ],
       "pxHandR": [
-        337,
-        249
-      ],
-      "wristLX": -0.168,
-      "wristLY": 0.4531,
-      "wristRX": 0.1582,
-      "wristRY": 0.4531
+        343,
+        266
+      ]
     },
     {
       "pxHandL": [
-        172,
+        224,
+        248
+      ],
+      "pxHandR": [
+        285,
+        246
+      ]
+    },
+    {
+      "pxHandL": [
+        307,
+        239
+      ],
+      "pxHandR": [
+        340,
+        243
+      ]
+    },
+    {
+      "pxHandL": [
+        173,
         271
       ],
       "pxHandR": [
         340,
-        269
-      ],
-      "wristLX": -0.1641,
-      "wristLY": 0.4102,
-      "wristRX": 0.1641,
-      "wristRY": 0.4141
+        270
+      ]
     }
   ]
 }

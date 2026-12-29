@@ -267,15 +267,18 @@ async function main() {
                   throw new Error('Sideways hula-hoop wing detected at ' + hid + ' rm=' + rm + ' ph=' + ph + ' x=' + pt.x);
                 }
               }
-              // 断言交叉跳在 ph=0.34 时左股真实越过中线向右交叉 (pts[7].x > cx > pts[21].x)！
+              // 断言交叉跳在 ph=0.34 时角色真实切换为双小臂腰前交叉原画 (poseIdx === 2)！
               if (rm === 'crisscross' && Math.abs(ph - 0.34) < 0.01) {
-                const cx = (geom.tipLX + geom.tipRX) * 0.5;
-                if (!(geom.pts[7].x > cx + 10 && geom.pts[21].x < cx - 10)) {
-                  throw new Error('Criss-Cross failed to form X crossover at ph=0.34!');
+                if (geom.poseIdx !== 2) {
+                  throw new Error('Criss-Cross did not activate human crossed-arm poseIdx=2 at ph=0.34!');
                 }
                 crossVerified++;
               }
-              if (rm === 'feint' && Math.abs(ph - 0.16) < 0.01 && geom.sideSwingK > 0.5) {
+              // 断言八字侧甩在 ph=0.16 时角色真实切换为同侧并腕原画 (poseIdx === 3)！
+              if (rm === 'feint' && Math.abs(ph - 0.16) < 0.01) {
+                if (geom.poseIdx !== 3) {
+                  throw new Error('Side-Swing did not activate human paired-hands poseIdx=3 at ph=0.16!');
+                }
                 sideSwingVerified++;
               }
               checked++;
@@ -356,7 +359,7 @@ async function main() {
     assert(mech.after15.stage === 'stage2' && mech.after15.bpm === 120, 'Stage 2 120 BPM transition failed');
     assert(mech.after35.stage === 'stage3' && mech.after35.bpm === 136, 'Stage 3 136 BPM transition failed');
     assert(mech.after50.trialCleared === true && mech.after50.clears === 50, '50-Jump Trial Clear flag failed');
-    assert(mech.afterMiss1.hearts === 2 && mech.afterMiss1.pose === 2 && mech.afterMiss1.flyingProps >= 1, 'Heart 3->2 frazzled breakdown failed');
+    assert(mech.afterMiss1.hearts === 2 && mech.afterMiss1.pose === 4 && mech.afterMiss1.flyingProps >= 1, 'Heart 3->2 frazzled breakdown failed');
     assert(mech.afterMiss1.floatingCount === 0 && Boolean(mech.afterMiss1.banner), 'Duplicate floating text leak on miss!');
     report.mechanics.stageAndHearts = mech;
 
@@ -490,6 +493,33 @@ async function main() {
     })()`);
     await sleep(30);
     report.screenshots.push(await captureShot('10_freestyle_sideswing_figure8.png'));
+
+    // 切换到第 2 位初始角色【街头鬼步舞娘·小葵 (boy)】，展示勾脚鬼步舞跳；再切到第 4 位未解锁【终极隐藏角色 ？？？ (duck)】展示神秘黑影『?』！
+    await evalJs(`(() => {
+      const rHit = window.__rr.detailDebug.hit.right;
+      const r = document.getElementById('gameCanvas').getBoundingClientRect();
+      const cx = r.left + ((rHit.x + rHit.w * 0.5) / 750) * r.width;
+      const cy = r.top + ((rHit.y + rHit.h * 0.5) / window.__rr.session.H) * r.height;
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+      const g = window.__rr.engine;
+      g.setShowcaseTrick('boxer');
+      g.showcasePhase = 0.45; g.phase = 0.45; g.ropePhase = 0.45;
+      g.isAirborne = true; g.jumpDuration = 0.28; g.jumpTimer = 0.14; g.heroYOffset = -44;
+      return g.heroId;
+    })()`);
+    await sleep(40);
+    report.screenshots.push(await captureShot('11_aoi_street_shuffle_kick.png'));
+
+    // 切到未解锁的 50 跳终极隐藏角色 (duck, score=43 < 50 -> 仍处于未解锁神秘剪影态！)
+    await evalJs(`(() => {
+      window.__rr.session.charIdx = 3; // duck (50-Jump Secret SSR Rin)
+      const g = window.__rr.engine;
+      g.setShowcaseTrick(null);
+      g.setHero('duck', false);
+      return true;
+    })()`);
+    await sleep(160);
+    report.screenshots.push(await captureShot('12_secret_character_mystery_silhouette.png'));
 
     // ── 4. Feed 推荐流场景独立验证（所见武器 100% 继承 + 右侧互动列 avoidAreas 对称避让） ──
     await cdp.send('Page.navigate', { url: 'http://rr.local/index.html?feed=1&dy=1&debug=1' }, sessionId);

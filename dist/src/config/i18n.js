@@ -31,8 +31,13 @@ export const DICT = {
     feedToDetailTip: '解锁 50 跳三段疾风试炼 · 换看板娘 · 开盲盒 → 点击下方「进入详情」',
     bestPill: (n, cleared) => cleared ? `最高纪录：${n} 下 ★已通关` : `最高纪录：${n} / 50 下`,
     startBtn: '开 始 试 炼',
-    lockedBtn: (n) => `满 ${n} 下解锁`,
-    unlockHint: (n) => `单局达到 ${n} 下自动解锁`,
+    lockedBtn: (n) => `★ 满 ${n} 下揭晓隐藏角色`,
+    unlockHint: (n) => `单局达到 ${n} 下揭晓该神秘隐藏角色！`,
+    secretGoalName: '神秘隐藏角色',
+    secretNames: {
+      panda: '★ 隐藏角色 ① · ？？？',
+      duck:  '★★ 终极隐藏角色 · ？？？',
+    },
     ropePrefix: '武器',
     ropeNextTip: (name, score) => `满 ${score} 下解锁【${name}】`,
     goal50Remain: (rem) => `距 50 跳通关还差 ${rem} 下`,
@@ -72,9 +77,9 @@ export const DICT = {
     boxTapNext: (last) => last ? '点击继续 · 查看战报' : '点击继续 · 开启下一个',
     chars: {
       girl: '球场看板娘·美咲',
-      boy: '樱色应援娘·小葵',
-      panda: '熊猫看板娘·桃桃',
-      duck: '霓虹王牌娘·凛',
+      boy: '街头鬼步舞娘·小葵',
+      panda: '熊猫丸子娘·桃桃',
+      duck: '剑道部黑长直·凛',
     },
     skins: {
       classic: '竞速跳绳',
@@ -90,8 +95,8 @@ export const DICT = {
       laser: '【赛博光剑】嗡嗡嗡，全场最亮的崽！',
     },
     charTags: {
-      panda: '【熊猫双丸子头】中华风元气看板娘参战！',
-      duck: '【赛博薄荷王牌】50跳制霸限定偶像装解锁！',
+      panda: '【隐藏角色 ① 解禁】熊猫双丸子元气看板娘参战！',
+      duck: '【50跳终极隐藏角色】剑道部黑长直学姐·凛华丽参战！',
     },
     tiers: [
       [100, '传说跳绳魔王'],
@@ -140,8 +145,13 @@ export const DICT = {
     feedToDetailTip: '本番「50回 3段階スピード試練」＆キャラ変更は詳細へ',
     bestPill: (n, cleared) => cleared ? `自己ベスト：${n} 回 ★50回達成済` : `自己ベスト：${n} / 50 回`,
     startBtn: '特訓スタート',
-    lockedBtn: (n) => `${n} 回で解放`,
-    unlockHint: (n) => `1プレイ ${n} 回達成で解放`,
+    lockedBtn: (n) => `★ ${n} 回達成で隠しキャラ解放`,
+    unlockHint: (n) => `1プレイ ${n} 回達成でシークレット解放！`,
+    secretGoalName: '秘密の隠しキャラ',
+    secretNames: {
+      panda: '★ 隠しキャラ① · ？？？',
+      duck:  '★★ 50回制覇シークレット · ？？？',
+    },
     ropePrefix: 'なわ',
     ropeNextTip: (name, score) => `${score}回で【${name}】解放`,
     goal50Remain: (rem) => `退勤ノルマ50回まで あと ${rem} 回！`,
@@ -181,9 +191,9 @@ export const DICT = {
     boxTapNext: (last) => last ? 'タップしてリザルトへ' : 'タップして次を開封',
     chars: {
       girl: '球場バイト娘·美咲',
-      boy: '桜色応援娘·アオイ',
-      panda: 'パンダ看板娘·モモ',
-      duck: 'ネオンエース·リン',
+      boy: 'ストリート舞娘·アオイ',
+      panda: 'パンダお団子娘·モモ',
+      duck: '剣道部黒髪エース·リン',
     },
     skins: {
       classic: 'スピード縄',
@@ -199,8 +209,8 @@ export const DICT = {
       laser: '【サイバー光剣】ブォン！夜の球場を照らす光刃！',
     },
     charTags: {
-      panda: '【パンダお団子ヘア】中華カフェ看板娘が参戦！',
-      duck: '【ネオンミント限定衣装】50回制覇エース解放！',
+      panda: '【シークレット①解放】パンダお団子ヘアの看板娘が参戦！',
+      duck: '【50回制覇シークレット】黒髪姫カットの剣道部先輩・リン解放！',
     },
     tiers: [
       [100, '伝説の縄跳び神'],
@@ -248,8 +258,13 @@ export const DICT = {
     feedToDetailTip: 'Enter Full Version for 50-Jump 3-Stage Rush & Skins',
     bestPill: (n, cleared) => cleared ? `BEST: ${n} JUMPS ★CLEARED` : `BEST: ${n} / 50 JUMPS`,
     startBtn: 'START TRIAL',
-    lockedBtn: (n) => `REACH ${n} TO UNLOCK`,
-    unlockHint: (n) => `Reach ${n} jumps in one run to unlock`,
+    lockedBtn: (n) => `★ REACH ${n} FOR SECRET HERO`,
+    unlockHint: (n) => `Reach ${n} jumps in one run to reveal this Secret Hero!`,
+    secretGoalName: 'Mystery Secret Hero',
+    secretNames: {
+      panda: '★ SECRET HERO #1 · ???',
+      duck:  '★★ 50-JUMP SECRET SSR · ???',
+    },
     ropePrefix: 'ROPE',
     ropeNextTip: (name, score) => `${score}x unlocks [${name}]`,
     goal50Remain: (rem) => `${rem} JUMPS LEFT TO CLEAR 50!`,
@@ -289,9 +304,9 @@ export const DICT = {
     boxTapNext: (last) => last ? 'Tap to view results' : 'Tap for next box',
     chars: {
       girl: 'Stadium Girl · Misaki',
-      boy: 'Sakura Cheer · Aoi',
+      boy: 'Street Shuffle · Aoi',
       panda: 'Panda Girl · Momo',
-      duck: 'Cyber Ace · Rin',
+      duck: 'Kendo JK Ace · Rin',
     },
     skins: {
       classic: 'Pro Speed Rope',
@@ -307,8 +322,8 @@ export const DICT = {
       laser: '[Cyber Saber] Neon blade lighting up the arena!',
     },
     charTags: {
-      panda: '[Panda Bun Hair] Lucky café poster girl unlocked!',
-      duck: '[Neon Mint Idol] 50-Jump Ace costume unlocked!',
+      panda: '[SECRET #1 REVEALED] Panda-Bun Poster Girl Momo joins!',
+      duck: '[50-JUMP SECRET SSR] Black-Haired Kendo Ace Rin unlocked!',
     },
     tiers: [
       [100, 'Jump Rope Deity'],
