@@ -1,0 +1,63 @@
+{
+  "id": "panda",
+  "image": "panda_v2.png",
+  "frameWidth": 448,
+  "frameHeight": 448,
+  "frameCount": 4,
+  "poses": [
+    "ready",
+    "jump",
+    "frazzled",
+    "ko"
+  ],
+  "footRatio": 0.935,
+  "anchors": {
+    "wristLX": -0.1696,
+    "wristRX": 0.1674,
+    "wristY": 0.3482
+  },
+  "poseAnchors": [
+    {
+      "wristLX": -0.1696,
+      "wristRX": 0.1674,
+      "wristY": 0.3482
+    },
+    {
+      "wristLX": -0.1741,
+      "wristRX": 0.1696,
+      "wristY": 0.3438
+    },
+    {
+      "wristLX": -0.2165,
+      "wristRX": 0.1429,
+      "wristY": 0.3482
+    },
+    {
+      "wristLX": -0.1317,
+      "wristRX": 0.1339,
+      "wristY": 0.3348
+    }
+  ],
+  "verified": {
+    "ready": {
+      "topMargin": 56,
+      "bottomMargin": 29,
+      "area": 38532
+    },
+    "jump": {
+      "topMargin": 59,
+      "bottomMargin": 31,
+      "area": 35710
+    },
+    "frazzled": {
+      "topMargin": 56,
+      "bottomMargin": 29,
+      "area": 36941
+    },
+    "ko": {
+      "topMargin": 62,
+      "bottomMargin": 29,
+      "area": 34956
+    }
+  }
+}

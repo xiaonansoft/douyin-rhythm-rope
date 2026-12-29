@@ -1,5 +1,7 @@
 # 大体积原始素材与临时文件（不纳入仓库）
 tools/raw_backup/
+.douyin-interact-bridge-cli/
+dist/.douyin-interact-bridge-cli/
 *.mp4
 *.mov
 .DS_Store

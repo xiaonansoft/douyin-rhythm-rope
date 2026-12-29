@@ -1,55 +1,93 @@
-# 节奏跳绳王 · Rhythm Rope
+# なわとび試練 50！｜跳绳大试炼 50 · Rhythm Rope v2
 
-抖音小站互动内容（Canvas 2D，竖屏）：潮玩橱窗选人 × 104 BPM 锁拍单指跳绳 × 盲盒解锁。
+对标 X 爆款节奏小品（如 `merokano.jp/nawatobi`）重构的**近景单人自摇 × 50 跳三段加速试炼 × 3 次破防潮玩喜剧**作品。同一套 `src/` 单一真源同时支持：
 
-## 两套工程的关系（必读）
+1. **X (Twitter) / GitHub Pages 独立网页版**（仓库根目录）：内置 `[日本語 | 中文 | EN]` 三语切换、`summary_large_image` 高清大图预览卡（`assets/ui/og_card_x.jpg`，100% SFW 健康向不触发敏感媒体黑雾折叠）、一键带战绩发推（`twitter.com/intent/tweet`）与高清战报 PNG 保存。
+2. **抖音小站互动内容版**（`dist/` 目录，由 `node scripts/sync_dist.mjs` 一键导出）：严格拆分 `src/scenes/feed.js`（15 跳单指极速试炼、所见武器 100% 继承、可见即播 BGM、`safeArea + avoidAreas` 对称居中）与 `src/scenes/detail.js`（`openplay.json` 动态分包），自动剥离外链与物理键盘监听，总包体约 **3.30 MiB**。
 
-| 工程 | 路径 | 用途 |
-| --- | --- | --- |
-| 主工程（本仓库） | `douyin-rhythm-rope/`，`src/` 与 `dist/src/` 同步 | GitHub / 在线 H5 浏览器版，QA 基准 |
-| 小站版（发布源） | `WorkBuddy/.../rhythm-rope-site/` | 抖音小站 CLI `check / preview / upload` 的输入，**所有修改先改这里** |
+工程设计准则、量化目标与实证门禁详见 [`docs/HARNESS_V2.md`](docs/HARNESS_V2.md)。
 
-同步：`python3 WorkBuddy/.../.workbuddy/sync_site_to_proj.py`（以小站版为准写回 `src/` 与 `dist/src/`）。
-脚本会剥离小站专属代码（`DY_READY` / `createDyRuntime` / rAF 暂停机制），并在结束时自检主工程 `main.js` 是否还有小站专属符号，失败时退出码为 2。
-音频管理器与 `bgmMeta.js` 两边内容一致，也由脚本同步。
+---
 
-## 目录
+## 核心升级（v2 vs v0.1.4）
+
+- **近景 C 位单人自摇构图**：移除旧版两侧悬空脱节的摇绳柴犬，主角放大至占屏高 ~46%，圆台下移至黄金下三分之一，双手直接握持 3D 主题手柄（竞速柄 / 莹白葱白 / 红金双筷 / 120W 快充头 / 光剑柄）摇出宽幅 3D 透视绳弧。
+- **3 秒情境赌注 + 50 跳三段真锁拍试炼**：
+  - 第 1~3 跳采用 `104 BPM` 的 `0.5x` 偶数拍分频（`52 BPM` 等效），零假拍漂移；
+  - **Stage 1（1~15 跳）**：`104 BPM` 白昼热身；
+  - **Stage 2（16~35 跳）**：无缝切入原生 `120 BPM` 疾风音轨，解锁金绳双摇（`+3`）与头顶急停假动作绳（`+5`）；
+  - **Stage 3（36~50 跳）**：无缝切入原生 `136 BPM` 夜祭烟花冲刺，满 50 跳达成试炼通关并开启无尽冲榜 + `148 BPM` Fever 暴走。
+- **3 次失误破防喜剧状态机（`❤❤❤`）**：第 1、2 次绊绳不秒死，打飞角色头顶专属配饰（耳机 / 潮帽 / 熊猫发夹 / 墨镜）并切换贴创可贴流汗破防态（Pose 2）；第 3 次耗尽切换眩晕坐地态（Pose 3）。
+- **零残缺四态图集与零叠字 UI**：重构 `1792×448` 四态（`ready / jump / frazzled / ko`）图集，根除旧版断腿、削头与残留黑红绳；盲盒采用 `weapons_v2.png` 3D 实物渲染；海报与结算卡先按大字号测宽再绘单位，数学不变量杜绝“还差 0 分”。
+
+---
+
+## 目录结构
 
 ```text
-src/
-├── main.js                     # 场景状态机（showcase / playing / gameover / poster / 盲盒）、HUD、输入路由
-├── game/RhythmRopeEngine.js    # 节拍引擎：绳相位 + PLL 锁拍、判定、跳跃物理、Fever、渲染
-├── audio/BeatAudioManager.js   # 静态 MP3 播放（小站禁止运行时合成）；双轨 BGM + SFX 池
-├── config/bgmMeta.js           # BGM_BPM=104、32 拍 18.4615s 无缝循环
-└── platform/DouBridgeStore.js  # 云存档（dy.loadArchive/saveArchive）+ 本地缓存回退、解锁表
-小站版额外有 platform/DySiteRuntime.js（安全区 / 生命周期 / 触摸 / 字体）
-scripts/
-├── qa_iphone_matrix.mjs        # 5 机型视口矩阵 + PLL/双摇/紫绳/盲盒/存档/待机断言
-├── prepare_104bpm_bgm.py       # BGM 切拍管线
-└── kling_to_spritesheet.py     # 可灵绿幕视频 → 透明序列帧图集（注意：--batch 会覆盖全部同名图集）
+├── index.html                      # X / Web 独立版入口（含 Twitter/OG 大图卡片 Meta）
+├── openplay.json                   # 抖音小站详情页分包声明 (customDetailEntryButton: false)
+├── douyin-interact-bridge-sdk.js   # 抖音小站 SDK 3.0
+├── src/
+│   ├── main.js                     # 统一入口：deferFeedReady、单一生命周期与安全区路由
+│   ├── scenes/
+│   │   ├── feed.js                 # Feed 推荐流：15 跳单指试炼 + 所见武器继承
+│   │   └── detail.js               # 详情页 / Web 全量版：橱窗、50 跳三段试炼、3D 盲盒、海报、X 分享
+│   ├── game/
+│   │   ├── RhythmRopeEngine.js     # 自摇 3D 绳物理、四段锁拍 PLL、3 命破防状态机与粒子渲染
+│   │   └── SharedSession.js        # 跨场景共享会话与通用 HUD 绘制
+│   ├── audio/BeatAudioManager.js   # 四段原生 BPM 音轨相位对齐切换与预制 MP3 音效池
+│   ├── config/
+│   │   ├── bgmMeta.js              # 104 / 120 / 136 / 148 BPM 音轨节拍元数据
+│   │   └── i18n.js                 # 日 / 中 / 英 三语词典与 X 发推文案模板
+│   └── platform/
+│       ├── SafeLayout.js           # safeArea + avoidAreas 对称安全宽算法
+│       └── DouBridgeStore.js       # dy.loadArchive / saveArchive 云存档合并与解锁阶梯
+├── scripts/
+│   ├── build_v2_audio.py           # 生成并实证检验 4 条原生锁拍 BGM + 喜剧音效 (--verify)
+│   ├── build_v2_visual_assets.mjs  # 生成并校验近景舞台、四态零残缺图集、3D 武器与 X 预览卡
+│   ├── sync_dist.mjs               # 从单一真源导出 <3.5MB 纯净抖音小站产物目录 dist/
+│   └── verify_v2_empirical.mjs     # 5 机型视口 + 锁拍/破防/盲盒/Feed 实证门禁与 8 张高清截图采样
+└── docs/
+    ├── HARNESS_V2.md               # 设计原则、量化目标与实证检验契约
+    └── preview_v2/                 # 实证自动采样的 DPR-2 真机比例截图集
 ```
 
-## 本地运行与 QA
+---
+
+## 构建与实证验收命令
 
 ```bash
-python3 -m http.server 8093            # 主工程根目录
-# 小站版另起 8094（QA 的 IDLE-site 用例会访问）
-node scripts/qa_iphone_matrix.mjs http://127.0.0.1:8093
+# 1. 音频资产重建与零漂移节拍校验
+python3 scripts/build_v2_audio.py --verify
+
+# 2. 视觉资产重建与四边零裁切像素扫描
+/Users/yanwenqing/.local/node22/bin/node scripts/build_v2_visual_assets.mjs
+
+# 3. 导出抖音小站纯净互动内容目录 dist/
+/Users/yanwenqing/.local/node22/bin/node scripts/sync_dist.mjs
+
+# 4. 运行 5 机型视口 + 全链路状态机实证门禁（0 console.error / 0 HTTP 404）
+/Users/yanwenqing/.local/node22/bin/node scripts/verify_v2_empirical.mjs
+
+# 5. 抖音小站 CLI 官方校验、打包与双 DPR 无头真实触控自检（针对 dist/）
+douyin-interact-bridge-cli check dist --json
+douyin-interact-bridge-cli pack dist --json
+douyin-interact-bridge-cli preview dist/.douyin-interact-bridge-cli/douyin-interact-content.zip \
+  --json --no-open --port 0 --selftest-browser auto \
+  --actions /tmp/rr-v2-selftest/actions.json --evidence /tmp/rr-v2-selftest/evidence
+douyin-interact-bridge-cli preview dist/.douyin-interact-bridge-cli/douyin-interact-content.zip \
+  --json --no-open --port 0 --selftest-browser auto --scene detail
 ```
 
-## 小站发布前验收（抖音小站 CLI）
+---
 
-```bash
-douyin-interact-bridge-cli check   <rhythm-rope-site> --json
-douyin-interact-bridge-cli preview <rhythm-rope-site> --json --no-open --port 0 --selftest-browser auto --dpr both --actions <用例.json>
-douyin-interact-bridge-cli preview <rhythm-rope-site> --json --no-open --port 0 --selftest-browser auto --scene detail
-```
+## 替换自定义二次元角色立绘指南
 
-## 关键规则（防返工）
+引擎采用标准化 **4 姿态透明 PNG 图集**（`1792×448`，单格 `448×448`，脚底基线对齐 `y = 419px` / `footRatio = 0.935`，双掌虎口位于 `wristY ≈ 0.282`）：
+- `Col 0 (ready)`：元气站立准备态
+- `Col 1 (jump)`：双膝微屈跃起态（脚底仍按格内基线对齐，纵向跳跃位移由引擎物理抛物线统一驱动）
+- `Col 2 (frazzled)`：失误破防惊慌流汗态
+- `Col 3 (ko)`：三次失误耗尽委屈坐地态
 
-1. **Feed 合规**：Feed 只允许独立单击。Feed 局走 `feedSafe` 规则集（只有普通绳，没有金绳二连点、Fever 狂点和 ×2 倍率），盲盒开箱仪式和海报留到详情页。进详情只走平台主按钮（`customDetailEntryButton:false`），代码里不调用进详情、原生按钮或原生 Toast 接口。
-2. **锁拍**：绳相位由 `performance.now` 推进，PLL 对齐 BGM `currentTime`（真机读数会外推）。误差在 25~160ms 时软校正，持续超过 160ms 时在回摆段硬重锁。Fever 结束后主曲从半拍起播，与引擎 phase≈0.02 对齐。
-3. **绳子由引擎实时绘制**，可灵视频里不生成跳绳；角色视频必须是纯绿幕、无投影。
-4. **小站产物禁止**：`shadowBlur`（≥3 处会被阻断）、`ctx.clip`、WebAudio 合成、`localStorage` 作为唯一存档。
-
-版本记录与评审结论见 `docs/REVIEW_v0.1.4.md`。
+只需将同规格 PNG 放入 `assets/sprites/<id>_v2.png` 并在 `CHARACTER_ROSTER` 注册，即可零代码重构接入全新看板娘（如棒球场元气打工少女等 SFW 二次元立绘）。

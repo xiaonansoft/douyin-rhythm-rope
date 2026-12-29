@@ -1,14 +1,84 @@
 /**
- * 《节奏跳绳王》BGM 元信息（v0.1.3）
- * 原生 104 BPM 纯音乐（bgm_main.mp3 / bgm_fever.mp3）：零变速裁剪 32 拍 = 18.4615s，首尾 25ms 等功率交叉淡化。
- * 引擎以 BGM_BPM 为基准节奏（前 3 跳 88 BPM 轻缓起步，第 4 跳起 104 BPM 主律动）。
+ * 《节奏跳绳王 v2》多档原生定拍 BGM 元数据（真拍点铁律）
+ * ======================================================
+ * 所有音轨均由 scripts/build_v2_audio.py 原生零变速合成（44.1kHz 立体声 MP3，8 小节 32 拍无缝循环），
+ * 每一整拍 t = k * (60 / bpm) 锚定清晰四四拍底鼓，杜绝旧版「104 BPM 曲配 88 BPM 绳」的开局错拍。
+ *
+ * 三段 50 跳封神试炼 + 无尽冲榜曲线：
+ *   - 热身起步（第 1~3 跳）：播放 Stage 1 (104 BPM)，绳速走 0.5x 分频（两拍一摇 = 52 等效 BPM，1.1538s/圈），100% 踩在偶数重拍底鼓上！
+ *   - Stage 1 · 热身试炼（第 4~15 跳）：104 BPM（1 拍 1 摇 = 0.5769s/圈）
+ *   - Stage 2 · 疾风进阶（第 16~35 跳）：120 BPM（1 拍 1 摇 = 0.5000s/圈，解锁金绳双摇 & 急停假动作绳）
+ *   - Stage 3 · 封神冲刺（第 36~50 跳 & 50+ 无尽）：136 BPM（1 拍 1 摇 = 0.4412s/圈，霓虹夜祭全开）
+ *   - Fever 暴走（能量蓄满 8 秒）：148 BPM（自动炫技高跳 + 单指狂点解压烟花）
  */
-export const BGM_BPM = 104;
-export const BGM_BEAT_SEC = 60 / BGM_BPM;          // 0.576923s
-export const BGM_BAR_SEC = 4 * BGM_BEAT_SEC;       // 2.307692s
-export const BGM_LOOP_BEATS = 32;                  // 8 小节
-export const BGM_LOOP_SEC = BGM_LOOP_BEATS * BGM_BEAT_SEC;  // 18.461538s
-export const BGM_FILES = {
-  main: 'assets/audio/bgm_main.mp3',
-  fever: 'assets/audio/bgm_fever.mp3',
+
+export const STAGE_TRACKS = {
+  stage1: {
+    id: 'stage1',
+    title: 'STAGE 1 · 热身试炼',
+    bpm: 104,
+    beatSec: 60 / 104,
+    bars: 8,
+    beats: 32,
+    src: 'assets/audio/bgm_stage1_104.mp3',
+    minClears: 0,
+    targetClears: 15,
+    accent: '#00F5D4',
+  },
+  stage2: {
+    id: 'stage2',
+    title: 'STAGE 2 · 疾风进阶',
+    bpm: 120,
+    beatSec: 60 / 120,
+    bars: 8,
+    beats: 32,
+    src: 'assets/audio/bgm_stage2_120.mp3',
+    minClears: 15,
+    targetClears: 35,
+    accent: '#FFD166',
+  },
+  stage3: {
+    id: 'stage3',
+    title: 'STAGE 3 · 50跳封神冲刺',
+    bpm: 136,
+    beatSec: 60 / 136,
+    bars: 8,
+    beats: 32,
+    src: 'assets/audio/bgm_stage3_136.mp3',
+    minClears: 35,
+    targetClears: 50,
+    accent: '#FF5E7E',
+  },
+  fever: {
+    id: 'fever',
+    title: 'FEVER · 超频狂欢',
+    bpm: 148,
+    beatSec: 60 / 148,
+    bars: 8,
+    beats: 32,
+    src: 'assets/audio/bgm_fever_148.mp3',
+    accent: '#38BDF8',
+  },
 };
+
+export const BGM_BPM = STAGE_TRACKS.stage1.bpm;
+export const BGM_BEAT_SEC = STAGE_TRACKS.stage1.beatSec;
+export const TRIAL_GOAL_FEED = 15;     // Feed 推荐流：15 跳极速通关试炼
+export const TRIAL_GOAL_DETAIL = 50;   // 详情页完整版：50 跳三段封神试炼（满 50 后无缝进无尽魔王段）
+
+export const BGM_FILES = {
+  stage1: STAGE_TRACKS.stage1.src,
+  stage2: STAGE_TRACKS.stage2.src,
+  stage3: STAGE_TRACKS.stage3.src,
+  fever: STAGE_TRACKS.fever.src,
+  // 兼容旧字段别名
+  main: STAGE_TRACKS.stage1.src,
+};
+
+/** 根据当前累计过绳次数返回所属段落配置（Feed 固定走 stage1 保持单曲纯粹） */
+export function resolveStageForClears(clears = 0, feedMode = false) {
+  if (feedMode) return STAGE_TRACKS.stage1;
+  if (clears >= 35) return STAGE_TRACKS.stage3;
+  if (clears >= 15) return STAGE_TRACKS.stage2;
+  return STAGE_TRACKS.stage1;
+}

@@ -20,13 +20,13 @@ const DEFAULT_ARCHIVE = {
 export const SKIN_UNLOCKS = [
   { id: 'classic',  score: 0 },
   { id: 'scallion', score: 10 },
-  { id: 'ramen',    score: 25 },
-  { id: 'cable',    score: 45 },
+  { id: 'ramen',    score: 20 },
+  { id: 'cable',    score: 35 },
   { id: 'laser',    score: 65 },
 ];
 export const CHAR_UNLOCKS = [
-  { id: 'panda', score: 35 },
-  { id: 'duck',  score: 75 },
+  { id: 'panda', score: 25 },
+  { id: 'duck',  score: 50 },
 ];
 
 function skinsForBestScore(bestScore) {
@@ -151,9 +151,9 @@ export class DouBridgeStore {
     const savedSkins = Array.isArray(merged.unlockedSkins) ? merged.unlockedSkins : [];
     merged.unlockedSkins = Array.from(new Set(['classic', ...savedSkins]));
     for (const s of SKIN_UNLOCKS) if (merged.bestScore >= s.score && !merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
-    // 已解锁角色对应分数以下的皮肤也一并补齐（如云端解锁了 panda 但 bestScore 偏低的老档）
-    if (merged.unlockedIds.includes('panda')) for (const s of SKIN_UNLOCKS) if (s.score <= 35 && !merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
-    if (merged.unlockedIds.includes('duck')) for (const s of SKIN_UNLOCKS) if (!merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
+    // 已解锁角色对应分数以下的皮肤也一并补齐
+    if (merged.unlockedIds.includes('panda')) for (const s of SKIN_UNLOCKS) if (s.score <= 25 && !merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
+    if (merged.unlockedIds.includes('duck')) for (const s of SKIN_UNLOCKS) if (s.score <= 50 && !merged.unlockedSkins.includes(s.id)) merged.unlockedSkins.push(s.id);
     if (!merged.unlockedSkins.includes(merged.ropeSkin)) merged.ropeSkin = 'classic';
     return merged;
   }

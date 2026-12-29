@@ -1,0 +1,63 @@
+{
+  "id": "girl",
+  "image": "girl_v2.png",
+  "frameWidth": 448,
+  "frameHeight": 448,
+  "frameCount": 4,
+  "poses": [
+    "ready",
+    "jump",
+    "frazzled",
+    "ko"
+  ],
+  "footRatio": 0.935,
+  "anchors": {
+    "wristLX": -0.1696,
+    "wristRX": 0.1518,
+    "wristY": 0.3482
+  },
+  "poseAnchors": [
+    {
+      "wristLX": -0.1696,
+      "wristRX": 0.1518,
+      "wristY": 0.3482
+    },
+    {
+      "wristLX": -0.1964,
+      "wristRX": 0.1987,
+      "wristY": 0.3304
+    },
+    {
+      "wristLX": -0.2656,
+      "wristRX": 0.125,
+      "wristY": 0.3482
+    },
+    {
+      "wristLX": -0.2545,
+      "wristRX": 0.2076,
+      "wristY": 0.279
+    }
+  ],
+  "verified": {
+    "ready": {
+      "topMargin": 56,
+      "bottomMargin": 29,
+      "area": 44463
+    },
+    "jump": {
+      "topMargin": 69,
+      "bottomMargin": 34,
+      "area": 47271
+    },
+    "frazzled": {
+      "topMargin": 56,
+      "bottomMargin": 29,
+      "area": 37998
+    },
+    "ko": {
+      "topMargin": 120,
+      "bottomMargin": 29,
+      "area": 45201
+    }
+  }
+}

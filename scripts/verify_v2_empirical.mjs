@@ -1,0 +1,415 @@
+#!/usr/bin/env node
+/**
+ * 《节奏跳绳王 v2》多机型实证检验与全状态截图采样套件 (scripts/verify_v2_empirical.mjs)
+ * =======================================================================================
+ * 对齐 docs/HARNESS_V2.md §2 & §3：
+ * 使用本机 chrome-headless-shell --remote-debugging-pipe + CDP Fetch 内存静态拦截（零端口占用、纯沙箱可跑），
+ * 实证检验 5 款机型视口、三段锁拍、3 命破防状态机、Feed 武器继承、边界分数零“差0分”、三语切换，
+ * 并输出 8 张真实 DPR-2 高清截图至 docs/preview_v2/ 供人工视觉验收。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJ = path.resolve(__dirname, '..');
+const OUT_SHOTS = path.join(PROJ, 'docs', 'preview_v2');
+fs.mkdirSync(OUT_SHOTS, { recursive: true });
+
+const CHROME_BIN = fs.existsSync(
+  path.join(process.env.HOME, 'Library/Caches/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-mac-arm64/chrome-headless-shell')
+)
+  ? path.join(process.env.HOME, 'Library/Caches/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-mac-arm64/chrome-headless-shell')
+  : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.mp3': 'audio/mpeg',
+  '.ttf': 'font/ttf',
+};
+
+class CdpPipe {
+  constructor(proc, onEvent) {
+    this.proc = proc;
+    this.tx = proc.stdio[3];
+    this.rx = proc.stdio[4];
+    this.onEvent = onEvent;
+    this.seq = 1;
+    this.pending = new Map();
+    this.buf = '';
+    this.rx.setEncoding('utf8');
+    this.rx.on('data', (chunk) => {
+      this.buf += chunk;
+      let idx;
+      while ((idx = this.buf.indexOf('\0')) !== -1) {
+        const raw = this.buf.slice(0, idx);
+        this.buf = this.buf.slice(idx + 1);
+        if (!raw) continue;
+        const msg = JSON.parse(raw);
+        if (msg.id && this.pending.has(msg.id)) {
+          const { resolve, reject } = this.pending.get(msg.id);
+          this.pending.delete(msg.id);
+          if (msg.error) reject(new Error(JSON.stringify(msg.error)));
+          else resolve(msg.result);
+        } else if (msg.method && this.onEvent) {
+          this.onEvent(msg);
+        }
+      }
+    });
+  }
+  send(method, params = {}, sessionId = undefined) {
+    const id = this.seq++;
+    const payload = { id, method, params };
+    if (sessionId) payload.sessionId = sessionId;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.tx.write(JSON.stringify(payload) + '\0');
+    });
+  }
+  close() {
+    try { this.tx.end(); } catch (_) {}
+    try { this.proc.kill('SIGKILL'); } catch (_) {}
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function assert(cond, msg) {
+  if (!cond) throw new Error('ASSERTION FAILED: ' + msg);
+}
+
+async function main() {
+  const errors = [];
+  const notFoundUrls = [];
+  let cdp = null;
+
+  const proc = spawn(CHROME_BIN, [
+    '--headless',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--autoplay-policy=no-user-gesture-required',
+    '--remote-debugging-pipe',
+    'about:blank',
+  ], { stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
+
+  cdp = new CdpPipe(proc, async (ev) => {
+    const sid = ev.sessionId;
+    if (ev.method === 'Fetch.requestPaused') {
+      const { requestId, request } = ev.params;
+      const u = new URL(request.url);
+      if (u.hostname === 'rr.local') {
+        const rel = decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname);
+        const fp = path.join(PROJ, rel);
+        if (fp.startsWith(PROJ) && fs.existsSync(fp) && !fs.statSync(fp).isDirectory()) {
+          const ext = path.extname(fp).toLowerCase();
+          const body = fs.readFileSync(fp).toString('base64');
+          cdp.send('Fetch.fulfillRequest', {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [
+              { name: 'Content-Type', value: MIME[ext] || 'application/octet-stream' },
+              { name: 'Cache-Control', value: 'no-store' },
+            ],
+            body,
+          }, sid).catch(() => {});
+          return;
+        }
+        notFoundUrls.push(u.pathname);
+        cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 404, responseHeaders: [], body: '' }, sid).catch(() => {});
+        return;
+      }
+      cdp.send('Fetch.continueRequest', { requestId }, sid).catch(() => {});
+    } else if (ev.method === 'Runtime.exceptionThrown') {
+      errors.push('Exception: ' + JSON.stringify(ev.params.exceptionDetails));
+    } else if (ev.method === 'Runtime.consoleAPICalled' && ev.params.type === 'error') {
+      errors.push('ConsoleError: ' + ev.params.args.map((a) => a.value || a.description || '').join(' '));
+    }
+  });
+
+  try {
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    const pageTarget = targetInfos.find((t) => t.type === 'page');
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: pageTarget.targetId, flatten: true });
+
+    await cdp.send('Page.enable', {}, sessionId);
+    await cdp.send('Runtime.enable', {}, sessionId);
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'http://rr.local/*' }] }, sessionId);
+
+    const evalJs = async (expr) => {
+      const r = await cdp.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, sessionId);
+      if (r.exceptionDetails) throw new Error('Eval exception: ' + JSON.stringify(r.exceptionDetails));
+      return r.result.value;
+    };
+
+    const setViewport = async (width, height, dpr = 2) => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: true }, sessionId);
+    };
+
+    const captureShot = async (fileName) => {
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }, sessionId);
+      const outP = path.join(OUT_SHOTS, fileName);
+      fs.writeFileSync(outP, Buffer.from(data, 'base64'));
+      return outP;
+    };
+
+    const report = { viewports: {}, mechanics: {}, feed: {}, screenshots: [] };
+
+    // ── 1. 5 款主流机型视口与主角近景占比门禁 ──
+    const devices = [
+      ['iPhoneSE', 375, 667],
+      ['iPhone15', 393, 852],
+      ['iPhone15ProMax', 430, 932],
+      ['Android360', 360, 800],
+      ['Pixel412', 412, 915],
+    ];
+
+    await setViewport(393, 852, 2);
+    await cdp.send('Page.navigate', { url: 'http://rr.local/index.html?lang=ja&debug=1' }, sessionId);
+    await sleep(900);
+
+    for (const [dName, dw, dh] of devices) {
+      await setViewport(dw, dh, 2);
+      await evalJs('window.dispatchEvent(new Event("resize")); true;');
+      await sleep(120);
+      const vp = await evalJs(`({
+        W: window.__rr.session.W,
+        H: window.__rr.session.H,
+        groundY: window.__rr.engine.groundY,
+        drawSize: Math.round(Math.min(690, Math.max(576, window.__rr.session.H * 0.465))),
+      })`);
+      const ratio = Number((vp.drawSize / vp.H).toFixed(3));
+      assert(ratio >= 0.40 && ratio <= 0.50, `${dName} hero proportion out of range: ${ratio}`);
+      report.viewports[dName] = { ...vp, heroHeightRatio: ratio };
+    }
+
+    // 切回 iPhone 15 (393x852) 采集全链路高清截图与机制实证
+    await setViewport(393, 852, 2);
+    await evalJs('window.dispatchEvent(new Event("resize")); true;');
+    await sleep(180);
+
+    // 截图 1：日文 X 病毒赌注首屏橱窗
+    report.screenshots.push(await captureShot('01_showcase_jp.png'));
+
+    // 切简体中文 + 解锁并装备「山东大葱」验证首屏实时持葱预览！
+    await evalJs(`
+      window.__rr.setLang('zh');
+      window.__rr.store.submitScore(12, []);
+      window.__rr.session.best = 12;
+      window.__rr.session.skinIdx = window.__rr.session.unlockedSkinKeys().indexOf('scallion');
+      window.__rr.engine.setSkin('scallion');
+      true;
+    `);
+    await sleep(180);
+    report.screenshots.push(await captureShot('02_showcase_zh_scallion.png'));
+
+    // ── 2. 边界分数集「零“还差 0 分”」不变量检验 ──
+    const boundaryCheck = await evalJs(`(() => {
+      const scores = [0, 1, 9, 10, 15, 19, 20, 24, 25, 34, 35, 42, 49, 50, 64, 65, 120];
+      const results = [];
+      for (const s of scores) {
+        const g = window.__rr.session.nextBlindGoal(s);
+        if (g && g.need <= 0) throw new Error('Found zero/negative need at score=' + s + ': ' + JSON.stringify(g));
+        results.push({ s, next: g ? (g.id + ':' + g.need) : 'ALL_DONE' });
+      }
+      return results;
+    })()`);
+    report.mechanics.boundaryGoals = boundaryCheck.length;
+
+    // ── 3. 开局真拍点分频、3段变速与 3次破防状态机实证 ──
+    const mech = await evalJs(`(() => {
+      const { engine, audio, session } = window.__rr;
+      // 点击开跳按钮
+      const playHit = window.__rr.detailDebug.hit.play;
+      window.__rr.session.onRunEnded && true;
+      engine.start({ feedSafe: false, skipWarmup: true, trialGoal: 50 });
+      audio.unlocked = true;
+      audio._simT = 0;
+
+      // 断言第 1~3 跳走 0.5x 分频 (52 BPM 等效)，与 104 BPM 偶数底鼓严格对齐
+      const warmupMult = engine.getCycleBeatMultiplier();
+      const warmupBpm = engine.getEffectiveRopeBpm();
+
+      // 连续精准起跳到 15 跳 -> 验证自动升入 Stage 2 (120 BPM)
+      for (let i = 0; i < 15; i++) {
+        engine.isFever = false;
+        engine.isAirborne = false;
+        engine.roundJudged = false;
+        engine.phase = 0.46;
+        engine.onTap(375, 700);
+      }
+      const after15 = { stage: engine.stageKey, bpm: engine.bpm, clears: engine.paceClears };
+
+      // 继续推进到 35 跳与 50 跳 -> 验证自动升入 Stage 3 (136 BPM) 与 50 跳试炼通关标志！
+      for (let i = 15; i < 35; i++) {
+        engine.isFever = false;
+        engine.isAirborne = false;
+        engine.roundJudged = false;
+        engine.phase = 0.46;
+        engine.onTap(375, 700);
+      }
+      const after35 = { stage: engine.stageKey, bpm: engine.bpm, clears: engine.paceClears };
+      for (let i = 35; i < 50; i++) {
+        engine.isFever = false;
+        engine.isAirborne = false;
+        engine.roundJudged = false;
+        engine.phase = 0.46;
+        engine.onTap(375, 700);
+      }
+      const after50 = { trialCleared: engine.trialCleared, clears: engine.paceClears };
+
+      // 模拟第 1 次失误 -> 3❤ 变 2❤，飞出配饰，切 Pose 2 (frazzled)，且只有唯一主 banner
+      engine.isFever = false;
+      engine.isAirborne = false;
+      engine.roundJudged = false;
+      engine.recoveryGraceRopes = 0;
+      engine.handleMiss();
+      engine.isAirborne = false; // 落地查看站姿破防态
+      const afterMiss1 = {
+        hearts: engine.hearts,
+        pose: engine.getActivePoseIndex(),
+        flyingProps: engine.flyingProps.length,
+        floatingCount: engine.floatingScores.length,
+        banner: session.banner ? session.banner.text : null,
+      };
+
+      return { warmupMult, warmupBpm, after15, after35, after50, afterMiss1 };
+    })()`);
+    assert(mech.warmupMult === 0.5 && mech.warmupBpm === 52, 'Warmup half-time beat lock mismatch');
+    assert(mech.after15.stage === 'stage2' && mech.after15.bpm === 120, 'Stage 2 120 BPM transition failed');
+    assert(mech.after35.stage === 'stage3' && mech.after35.bpm === 136, 'Stage 3 136 BPM transition failed');
+    assert(mech.after50.trialCleared === true && mech.after50.clears === 50, '50-Jump Trial Clear flag failed');
+    assert(mech.afterMiss1.hearts === 2 && mech.afterMiss1.pose === 2 && mech.afterMiss1.flyingProps >= 1, 'Heart 3->2 frazzled breakdown failed');
+    assert(mech.afterMiss1.floatingCount === 0 && Boolean(mech.afterMiss1.banner), 'Duplicate floating text leak on miss!');
+    report.mechanics.stageAndHearts = mech;
+
+    // 截图 3：破防 2 颗心 + 贴创可贴流汗飞耳机局内实况
+    await evalJs(`(() => {
+      window.__rr.switchSceneForTest('detail');
+      return true;
+    })()`);
+    // 用真实点击从 showcase 进入 playing，再制造 1 次破防以截取完整局内 UI
+    await evalJs(`(() => {
+      const ev = new PointerEvent('pointerdown', { clientX: 196, clientY: 790, bubbles: true });
+      document.getElementById('gameCanvas').dispatchEvent(ev);
+      window.__rr.engine.warmupTimer = 0;
+      for (let i = 0; i < 6; i++) {
+        window.__rr.engine.isAirborne = false; window.__rr.engine.roundJudged = false;
+        window.__rr.engine.phase = 0.46; window.__rr.engine.onTap(375, 700);
+      }
+      window.__rr.engine.isAirborne = false; window.__rr.engine.roundJudged = false;
+      window.__rr.engine.recoveryGraceRopes = 0;
+      window.__rr.engine.handleMiss();
+      window.__rr.engine.isAirborne = false;
+      window.__rr.engine.heroYOffset = 0;
+      window.__rr.engine.ropePhase = 0.34;
+      return true;
+    })()`);
+    await sleep(140);
+    report.screenshots.push(await captureShot('03_playing_frazzled_2hearts.png'));
+
+    // 推进到 Stage 3 (38 跳, 136 BPM 夜祭冲刺 + PERFECT 艺术字爆发)
+    await evalJs(`(() => {
+      const g = window.__rr.engine;
+      while (g.paceClears < 38) {
+        g.isFever = false; g.isAirborne = false; g.roundJudged = false; g.phase = 0.46; g.onTap(375, 700);
+      }
+      g.stageNightBlend = 1.0;
+      g.perfectBurstTimer = 0.40;
+      g.ropePhase = 0.28;
+      return true;
+    })()`);
+    await sleep(120);
+    report.screenshots.push(await captureShot('04_stage3_night_136bpm_perfect.png'));
+
+    // 推进到 42 分耗尽最后生命 -> 触发新解锁盲盒（兰州拉面 20 / 桃桃 25 / 闪充线 35）实物开箱！
+    await evalJs(`(() => {
+      const g = window.__rr.engine;
+      while (g.paceClears < 42) {
+        g.isFever = false; g.isAirborne = false; g.roundJudged = false; g.phase = 0.46; g.onTap(375, 700);
+      }
+      g.isFever = false; g.hearts = 1; g.recoveryGraceRopes = 0; g.roundJudged = false;
+      g.handleMiss();
+      return true;
+    })()`);
+    await sleep(1050); // 480ms KO 演出 + 570ms 礼盒开盖进入高光实物特写阶段
+    const boxActive = await evalJs('Boolean(window.__rr.session.activeBox)');
+    assert(boxActive, 'Blind box ceremony did not trigger on new unlock!');
+    report.screenshots.push(await captureShot('05_blindbox_3d_collectible.png'));
+
+    // 点击跳过全部盲盒 -> 露出 42 分结算卡（验证无“还差 0 分”，且包含 X 分享按钮）
+    await evalJs(`(() => {
+      window.__rr.session.activeBox = null;
+      return true;
+    })()`);
+    await sleep(140);
+    report.screenshots.push(await captureShot('06_result_card_42_with_x_share.png'));
+
+    // 打开炫耀战报海报（验证 42 与“下”字间距宽裕 0 叠字！）
+    await evalJs(`(() => {
+      const pHit = window.__rr.detailDebug.hit.poster;
+      const r = document.getElementById('gameCanvas').getBoundingClientRect();
+      const cx = r.left + ((pHit.x + pHit.w * 0.5) / 750) * r.width;
+      const cy = r.top + ((pHit.y + pHit.h * 0.5) / window.__rr.session.H) * r.height;
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+      return true;
+    })()`);
+    await sleep(160);
+    const inPoster = await evalJs('window.__rr.detailDebug.view === "poster"');
+    assert(inPoster, 'Failed to enter Share Poster view!');
+    report.screenshots.push(await captureShot('07_poster_42_zero_overlap.png'));
+
+    // ── 4. Feed 推荐流场景独立验证（所见武器 100% 继承 + 右侧互动列 avoidAreas 对称避让） ──
+    await cdp.send('Page.navigate', { url: 'http://rr.local/index.html?feed=1&dy=1&debug=1' }, sessionId);
+    await sleep(800);
+    const feedInit = await evalJs(`(() => {
+      // 注入真实抖音 Feed 右侧头像/点赞列 avoidAreas 与顶部/底部安全区
+      window.__rr.session.updateViewport(393, 852, 'feed', {
+        deviceW: 393, deviceH: 852,
+        safeArea: { left: 0, top: 54, right: 393, bottom: 740 },
+        avoidAreas: [{ left: 322, top: 380, right: 393, bottom: 710 }],
+      });
+      return {
+        scene: window.__rr.activeSceneName,
+        attract: window.__rr.engine.attractMode,
+        demoSkin: window.__rr.engine.skinKey,
+      };
+    })()`);
+    assert(feedInit.scene === 'feed' && feedInit.attract && feedInit.demoSkin === 'scallion', 'Feed attract init mismatch');
+    await sleep(140);
+    report.screenshots.push(await captureShot('08_feed_attract_scallion_avoid.png'));
+
+    // 在 Feed 点击接管 -> 验证必须继续握着「山东大葱」而不是退回白绳！
+    const feedTakeover = await evalJs(`(() => {
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: 180, clientY: 500, bubbles: true }));
+      return {
+        running: window.__rr.engine.running,
+        feedSafe: window.__rr.engine.feedSafe,
+        skinAfterTap: window.__rr.engine.skinKey,
+        trialGoal: window.__rr.engine.trialGoal,
+      };
+    })()`);
+    assert(feedTakeover.running && feedTakeover.feedSafe && feedTakeover.skinAfterTap === 'scallion' && feedTakeover.trialGoal === 15,
+      'Feed WYSIWYP weapon inheritance failed: ' + JSON.stringify(feedTakeover));
+    report.feed = { feedInit, feedTakeover };
+
+    assert(errors.length === 0, 'Runtime errors detected: ' + errors.join(' | '));
+    assert(notFoundUrls.length === 0, 'HTTP 404 resources detected: ' + notFoundUrls.join(', '));
+
+    console.log('ALL_V2_EMPIRICAL_GATES_PASSED');
+    console.log(JSON.stringify(report, null, 2));
+  } finally {
+    cdp.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

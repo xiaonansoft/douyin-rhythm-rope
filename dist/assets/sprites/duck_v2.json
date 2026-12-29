@@ -1,0 +1,63 @@
+{
+  "id": "duck",
+  "image": "duck_v2.png",
+  "frameWidth": 448,
+  "frameHeight": 448,
+  "frameCount": 4,
+  "poses": [
+    "ready",
+    "jump",
+    "frazzled",
+    "ko"
+  ],
+  "footRatio": 0.935,
+  "anchors": {
+    "wristLX": -0.1987,
+    "wristRX": 0.1964,
+    "wristY": 0.3438
+  },
+  "poseAnchors": [
+    {
+      "wristLX": -0.1987,
+      "wristRX": 0.1964,
+      "wristY": 0.3438
+    },
+    {
+      "wristLX": -0.1652,
+      "wristRX": 0.1696,
+      "wristY": 0.3214
+    },
+    {
+      "wristLX": -0.2232,
+      "wristRX": 0.221,
+      "wristY": 0.3393
+    },
+    {
+      "wristLX": -0.1473,
+      "wristRX": 0.1518,
+      "wristY": 0.2924
+    }
+  ],
+  "verified": {
+    "ready": {
+      "topMargin": 61,
+      "bottomMargin": 29,
+      "area": 40456
+    },
+    "jump": {
+      "topMargin": 78,
+      "bottomMargin": 34,
+      "area": 41477
+    },
+    "frazzled": {
+      "topMargin": 65,
+      "bottomMargin": 29,
+      "area": 41217
+    },
+    "ko": {
+      "topMargin": 106,
+      "bottomMargin": 29,
+      "area": 34790
+    }
+  }
+}

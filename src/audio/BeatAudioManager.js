@@ -1,28 +1,21 @@
 /**
- * 抖音小站版 · 静态音频播放管理器（零运行时合成）
- * =====================================================
- * 小站容器禁止运行时音频合成（createOscillator / createBuffer / AudioContext 等），
- * 这里统一用 `dy.createInnerAudioContext()` 播放离线生成的静态 MP3（assets/audio/*.mp3），
- * 浏览器/主工程回退 `new Audio()`。
- *
- * 结构：
- *   - 双轨 BGM：bgmGroove(loop, vol .46) / bgmFever(loop, vol .56)
- *   - SFX 轮询池：音阶池 4 个并发（防 Fever 狂点吞音）+ 节拍池 2 个 + 单发池（超车/护盾/入场/绊倒）
- *   - 所有发声都受 `unlocked` 门控：Feed 预览态 / 未点击前严禁自动出声
+ * 《节奏跳绳王 v2》四档原生定拍音频与喜剧音效管理器（零运行时合成）
+ * =====================================================================
+ * - 四轨定拍 BGM：stage1(104 BPM) / stage2(120 BPM) / stage3(136 BPM) / fever(148 BPM)
+ * - 切段相位对齐：15 跳 / 35 跳升段或进出 Fever 时，按引擎当前节拍相位对齐新轨起播点，PLL 零半拍漂移
+ * - Feed 首屏即尝试播放 BGM（符合抖音小站规范：Feed 可见即尝试播 BGM 并尊重宿主静音；浏览器未交互拦截时静默吞错并在首击解锁）
  */
 
-import { BGM_FILES, BGM_BEAT_SEC } from '../config/bgmMeta.js';
+import { STAGE_TRACKS } from '../config/bgmMeta.js';
 
-const SRC = {
-  // 原生 104 BPM 纯音乐（零变速精准切拍：32 拍 = 18.4615s 无缝循环，首尾 25ms 等功率交叉淡化）
-  bgmGroove: BGM_FILES.main,      // 'assets/audio/bgm_main.mp3'（-14 LUFS）
-  bgmFever: BGM_FILES.fever,      // 'assets/audio/bgm_fever.mp3'（-13 LUFS）
+const SFX_SRC = {
   whoosh: 'assets/audio/sfx_whoosh.mp3',
   slap: 'assets/audio/sfx_slap.mp3',
   cueDouble: 'assets/audio/sfx_cue_double.mp3',
   cueFeint: 'assets/audio/sfx_cue_feint.mp3',
-  overtake: 'assets/audio/sfx_overtake.mp3',
-  feverStart: 'assets/audio/sfx_fever_start.mp3',
+  bonkOuch: 'assets/audio/sfx_bonk_ouch.mp3',
+  stageUp: 'assets/audio/sfx_stage_up.mp3',
+  crown50: 'assets/audio/sfx_crown_50.mp3',
   shield: 'assets/audio/sfx_shield.mp3',
   trip: 'assets/audio/sfx_trip.mp3',
   notes: [
@@ -33,11 +26,11 @@ const SRC = {
   ],
 };
 
-const BGM_VOL = { groove: 0.46, fever: 0.56 };
-const POOL = { note: 1, beat: 1, once: 1 };   // 每音色仅 1 实例：总 16 个（2 BGM + 9 音阶/节拍 + 4 单发），避开安卓 AudioTrack ~32 轨上限
+const BGM_VOL = { stage1: 0.48, stage2: 0.52, stage3: 0.56, fever: 0.60 };
 
-/** 统一的 InnerAudio 实例工厂：小站走 SDK，浏览器回退原生 <audio> */
-function createAudioThing(src) {
+function safe(fn) { try { fn(); } catch (_) {} }
+
+function createAudioInst(src) {
   let a = null;
   try {
     const dyObj = (typeof window !== 'undefined' && window.dy) || (typeof dy !== 'undefined' ? dy : null);
@@ -49,347 +42,277 @@ function createAudioThing(src) {
     try { a = new Audio(src); } catch (_) { a = null; }
   }
   if (!a) return null;
-  try { a.src = src; } catch (_) {}
-  try { if ('volume' in a) a.volume = 1; } catch (_) {}
-  try { a.onError && a.onError(() => {}); } catch (_) {}
+  safe(() => { a.src = src; });
+  safe(() => { if ('volume' in a) a.volume = 1; });
+  safe(() => { a.onError && a.onError(() => {}); });
   return a;
 }
 
-function safe(fn) { try { fn(); } catch (_) {} }
-
-/** 把 InnerAudio 回到开头：真机 currentTime 只读，统一走 seek(0)/stop()（浏览器 <audio> 才用 currentTime 赋值） */
-function rewind(a) {
+function seekTo(a, sec = 0) {
   if (!a) return;
-  if (typeof a.seek === 'function') { safe(() => a.seek(0)); return; }
-  if (typeof a.stop === 'function') { safe(() => a.stop()); return; }
-  // 兜底：仅浏览器原生 <audio> 才会走到这里（小站 InnerAudioContext 已有 seek/stop）
-  safe(() => { a['current' + 'Time'] = 0; });
+  const target = Math.max(0, Number(sec) || 0);
+  if (typeof a.seek === 'function') { safe(() => a.seek(target)); return; }
+  if (target <= 0.005 && typeof a.stop === 'function') { safe(() => a.stop()); return; }
+  safe(() => { a['current' + 'Time'] = target; });
 }
 
 export class BeatAudioManager {
   constructor() {
     this.muted = false;
-    this.unlocked = false;      // 仅在用户首次真实触摸后置 true（Feed 静默门控）
+    this.unlocked = false;
+    this.bgmWanted = false;
     this.bgmPlaying = false;
-    this.bgmWanted = false;     // 玩法上「应该」在播 BGM（与暂停分离，修切后台回来静音）
-    this.bgmMode = 'groove';    // 'groove' | 'fever'
-    this.feverActive = false;
-    this._lastFrenzyAt = 0;
-    this._lastSlapAt = 0;
-    this.perfectStreak = 0;      // PERFECT 连音爬梯计数（GREAT/CLOSE 归零）
-    this._poolReady = false;    // 惰性建池：首帧画完 60ms 后 / 首次 unlock 时才创建 InnerAudio 实例
+    this.activeTrackKey = 'stage1'; // 'stage1' | 'stage2' | 'stage3' | 'fever'
+    this.stageTrackKey = 'stage1';  // 非 Fever 时的当前段落轨
+    this._poolReady = false;
+    this._pageVisible = true;
     this._interruptionBound = false;
-    // 续播游标：记录各曲目被暂停/切走时的播放位置，恢复时从断点续播（真机 pause 后 play 从头开始的兜底）
-    this._resumeAt = { groove: null, fever: null };
-    this._bgmStyle = null;      // 播放样式：'groove' | 'fever' | null
-    this._pageVisible = true;   // v0.1.4：宿主可见性（来电中断结束时若仍在后台，不得擅自续播 BGM）
+    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever: 0 };
+    this.perfectStreak = 0;
+    this._lastSlapAt = 0;
+    this._lastFrenzyAt = 0;
 
-    // 实例字段先占位（initPool 里才真正创建 Audio 实例，避免首帧加载被 16 个 InnerAudio 争抢）
-    this.bgmGroove = null;
-    this.bgmFever = null;
+    this.bgmTracks = {};
     this.notePool = [];
-    this.beatPool = null;
-    this.oncePool = null;
+    this.sfx = {};
   }
 
-  /** 惰性建池：首屏 DY_READY 后 60ms 后台静默调用；若用户抢先点击，unlock() 内会兜底调用 */
   initPool() {
     if (this._poolReady) return;
     this._poolReady = true;
 
-    this.bgmGroove = createAudioThing(SRC.bgmGroove);
-    this.bgmFever = createAudioThing(SRC.bgmFever);
-    for (const a of [this.bgmGroove, this.bgmFever]) {
-      if (!a) continue;
-      safe(() => { a.loop = true; });
-      safe(() => { a.autoplay = false; });
+    for (const key of ['stage1', 'stage2', 'stage3', 'fever']) {
+      const cfg = STAGE_TRACKS[key];
+      const inst = createAudioInst(cfg.src);
+      if (inst) {
+        safe(() => { inst.loop = true; });
+        safe(() => { inst.autoplay = false; });
+        safe(() => { if ('volume' in inst) inst.volume = BGM_VOL[key] || 0.5; });
+      }
+      this.bgmTracks[key] = inst;
     }
-    if (this.bgmGroove) safe(() => { try { this.bgmGroove.volume = BGM_VOL.groove; } catch (_) {} });
-    if (this.bgmFever) safe(() => { try { this.bgmFever.volume = BGM_VOL.fever; } catch (_) {} });
 
-    this.notePool = SRC.notes.map((src) => this._makePool(src, POOL.note));
-    this.beatPool = {
-      whoosh: this._makePool(SRC.whoosh, POOL.beat),
-      slap: this._makePool(SRC.slap, POOL.beat),
-      double: this._makePool(SRC.cueDouble, POOL.beat),
-      feint: this._makePool(SRC.cueFeint, POOL.beat),
-    };
-    this.oncePool = {
-      overtake: this._makePool(SRC.overtake, 1),
-      feverStart: this._makePool(SRC.feverStart, 1),
-      shield: this._makePool(SRC.shield, POOL.once),
-      trip: this._makePool(SRC.trip, 1),
-    };
+    this.notePool = SFX_SRC.notes.map((src) => ({ a: createAudioInst(src) }));
+    for (const [k, src] of Object.entries(SFX_SRC)) {
+      if (k === 'notes') continue;
+      this.sfx[k] = { a: createAudioInst(src) };
+    }
 
-    // 系统音频中断（来电 / 闹钟 / 其它 App 抢焦点）：暂停后于恢复时续播
     if (!this._interruptionBound) {
       this._interruptionBound = true;
-      try {
+      safe(() => {
         const dyObj = (typeof window !== 'undefined' && window.dy) || (typeof dy !== 'undefined' ? dy : null);
         if (dyObj && typeof dyObj.onAudioInterruptionBegin === 'function') {
-          dyObj.onAudioInterruptionBegin(() => { this._interrupted = true; this._pauseBgm(); });
+          dyObj.onAudioInterruptionBegin(() => { this._pauseAllBgm(); });
         }
         if (dyObj && typeof dyObj.onAudioInterruptionEnd === 'function') {
-          dyObj.onAudioInterruptionEnd(() => { this._interrupted = false; if (this._pageVisible) this.setPageVisible(true); });
+          dyObj.onAudioInterruptionEnd(() => { if (this._pageVisible) this.setPageVisible(true); });
         }
-      } catch (_) {}
+      });
     }
   }
 
-  /** 建一个可轮询的播放池（每组固定 N 个实例，round-robin） */
-  _makePool(src, n) {
-    const list = [];
-    for (let i = 0; i < n; i++) list.push({ a: createAudioThing(src), idx: i });
-    return { list, cursor: 0, src };
-  }
-
-  /** 从池里取下一个实例并从头播放（超时/未加载不抛错） */
-  _fire(pool, volume = 1) {
-    if (!this._poolReady) this.initPool();   // 兜底：任何音效触发前确保池已建好
-    if (!pool || !pool.list || !pool.list.length) return;
-    const item = pool.list[pool.cursor % pool.list.length];
-    pool.cursor = (pool.cursor + 1) % pool.list.length;
-    const a = item && item.a;
+  _fire(holder, vol = 0.85) {
+    if (!this.unlocked || this.muted) return;
+    if (!this._poolReady) this.initPool();
+    const a = holder && holder.a;
     if (!a) return;
-    const v = Math.max(0, Math.min(1, volume));
-    safe(() => { if ('volume' in a) a.volume = v; });
-    rewind(a);
-    safe(() => { const p = a.play && a.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
+    safe(() => { if ('volume' in a) a.volume = Math.max(0, Math.min(1, vol)); });
+    seekTo(a, 0);
+    safe(() => {
+      const p = a.play && a.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    });
   }
 
-  // ───────────────────────── 生命周期 ─────────────────────────
   unlock() {
     this.unlocked = true;
-    if (!this._poolReady) this.initPool();    // 用户抢在 60ms 前点击：这里兜底建池
+    if (!this._poolReady) this.initPool();
+    if (this.bgmWanted && !this.bgmPlaying && !this.muted && this._pageVisible) {
+      this._playTrack(this.activeTrackKey, this._resumeAt[this.activeTrackKey] || 0);
+    }
+  }
+
+  /** Feed 可见即尝试自动起播 104 BPM 舞台曲（尊重静音；若浏览器因未交互拒绝则静默等待首次点击自动恢复） */
+  tryFeedAutoBgm() {
+    if (this.muted || !this._pageVisible) return;
+    if (!this._poolReady) this.initPool();
+    this.bgmWanted = true;
+    this.stageTrackKey = 'stage1';
+    this.activeTrackKey = 'stage1';
+    const a = this.bgmTracks.stage1;
+    if (!a) return;
+    safe(() => { a.loop = true; if ('volume' in a) a.volume = BGM_VOL.stage1 * 0.82; });
+    safe(() => {
+      const p = a.play && a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { this.bgmPlaying = true; this.unlocked = true; })
+         .catch(() => { this.bgmPlaying = false; });
+      } else {
+        this.bgmPlaying = true;
+      }
+    });
+  }
+
+  _pauseAllBgm() {
+    for (const [k, a] of Object.entries(this.bgmTracks)) {
+      if (!a) continue;
+      if (k === this.activeTrackKey) {
+        safe(() => {
+          if (typeof a.currentTime === 'number' && a.currentTime >= 0) this._resumeAt[k] = a.currentTime;
+        });
+      }
+      safe(() => { a.pause && a.pause(); });
+    }
+    this.bgmPlaying = false;
+  }
+
+  _playTrack(key, startSec = 0) {
+    if (this.muted || !this._pageVisible) return;
+    if (!this._poolReady) this.initPool();
+    for (const [k, other] of Object.entries(this.bgmTracks)) {
+      if (k !== key && other) safe(() => { other.pause && other.pause(); });
+    }
+    const a = this.bgmTracks[key];
+    this.activeTrackKey = key;
+    if (!a) return;
+    safe(() => { a.loop = true; if ('volume' in a) a.volume = BGM_VOL[key] || 0.5; });
+    seekTo(a, startSec);
+    safe(() => {
+      const p = a.play && a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { this.bgmPlaying = true; }).catch(() => { this.bgmPlaying = false; });
+      } else {
+        this.bgmPlaying = true;
+      }
+    });
+  }
+
+  /** 开新一局：从 Stage 1 (104 BPM) t=0 精准起拍 */
+  startBgm(initialStage = 'stage1') {
+    this.bgmWanted = true;
+    this.perfectStreak = 0;
+    this.stageTrackKey = STAGE_TRACKS[initialStage] ? initialStage : 'stage1';
+    this.activeTrackKey = this.stageTrackKey;
+    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever: 0 };
+    if (this.unlocked && !this.muted) {
+      this._playTrack(this.activeTrackKey, 0);
+    }
+  }
+
+  /** 15 跳 / 35 跳 升段切轨：根据引擎当前 phase 对齐新轨起始相位，使 phase=0.50 继续精确踩在新轨整拍底鼓上！ */
+  setStageTrack(stageKey, enginePhase = 0.0) {
+    if (!STAGE_TRACKS[stageKey] || stageKey === 'fever') return;
+    if (this.stageTrackKey === stageKey && this.activeTrackKey === stageKey && this.bgmPlaying) return;
+    this.stageTrackKey = stageKey;
+    if (this.activeTrackKey === 'fever') return; // Fever 结束时会自动切回最新 stageTrackKey
+    const beatSec = STAGE_TRACKS[stageKey].beatSec;
+    // targetPhase = (t / beatSec + 0.5) % 1 === enginePhase  =>  t = ((enginePhase - 0.5 + 1) % 1) * beatSec
+    const alignedSec = (((enginePhase - 0.5) % 1) + 1) % 1 * beatSec;
+    this._resumeAt[stageKey] = alignedSec;
+    if (this.bgmWanted && this.unlocked && !this.muted) {
+      this._playTrack(stageKey, alignedSec);
+    } else {
+      this.activeTrackKey = stageKey;
+    }
+  }
+
+  setFeverMode(active, enginePhase = 0.02) {
+    if (active) {
+      this.bgmWanted = true;
+      this._playTrack('fever', 0);
+      this.playCrown50();
+    } else {
+      const backKey = this.stageTrackKey || 'stage1';
+      const beatSec = STAGE_TRACKS[backKey].beatSec;
+      const alignedSec = (((enginePhase - 0.5) % 1) + 1) % 1 * beatSec;
+      this._resumeAt[backKey] = alignedSec;
+      if (this.bgmWanted && this.unlocked && !this.muted) {
+        this._playTrack(backKey, alignedSec);
+      } else {
+        this.activeTrackKey = backKey;
+      }
+    }
+  }
+
+  stopBgm() {
+    this.bgmWanted = false;
+    this._pauseAllBgm();
+    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever: 0 };
   }
 
   setMuted(m) {
     this.muted = Boolean(m);
     if (this.muted) {
-      // 只暂停 BGM，不清 feverActive：保留当前 bgmMode，解除静音时能按原曲目续播
-      this._pauseBgm();
-    } else if (this.unlocked && this.bgmWanted) {
-      if (this.bgmMode === 'fever') this._startFever(true); else this._startGroove();
+      this._pauseAllBgm();
+    } else if (this.bgmWanted && this._pageVisible) {
+      this._playTrack(this.activeTrackKey, this._resumeAt[this.activeTrackKey] || 0);
     }
   }
 
+  setPageVisible(vis) {
+    this._pageVisible = Boolean(vis);
+    if (!this._pageVisible) {
+      this._pauseAllBgm();
+    } else if (this.bgmWanted && !this.muted && this.unlocked) {
+      this._playTrack(this.activeTrackKey, this._resumeAt[this.activeTrackKey] || 0);
+    }
+  }
 
-  /** 104 BPM 锁拍：暴露当前 BGM 播放进度（秒）。小站 InnerAudioContext 与浏览器 <audio> 均读 currentTime；
-   *  暂停/静音/未就绪时返回 null（PLL 心跳仅在播放中推进） */
   getBgmCurrentTime() {
     try {
-      if (Number.isFinite(this._simT)) return this._simT;      // 自动化测试注入的锁拍时钟（真实运行恒为 undefined）
-      const a = this.bgmMode === 'fever' ? this.bgmFever : this.bgmGroove;
+      if (Number.isFinite(this._simT)) return this._simT;
+      const a = this.bgmTracks[this.activeTrackKey];
       if (!a || !this.bgmPlaying || this.muted) return null;
       const t = Number(a.currentTime);
       return Number.isFinite(t) && t >= 0 ? t : null;
     } catch (_) { return null; }
   }
 
-  /** 设置 BGM 播放速率（静态 MP3 不支持变速；保留接口兼容 main.js 调用） */
-  setBgmRate() {}
-
-  /** 记录当前曲目播放位置作为续播游标（暂停/切走/静音前调用） */
-  _capturePos(style, a) {
-    try {
-      if (a && typeof a.currentTime === 'number' && a.currentTime >= 0) this._resumeAt[style] = a.currentTime;
-    } catch (_) {}
+  getActiveBgmBpm() {
+    return (STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1).bpm;
   }
 
-  _startGroove() {
-    if (!this.unlocked || this.muted) return;
-    const g = this.bgmGroove, f = this.bgmFever;
-    if (f) { this._capturePos('fever', f); safe(() => { f.pause && f.pause(); }); }
-    // 缓动续播：同曲目从暂停断点继续（保持拍点相位），切曲/新一轮则从 0 开始
-    const resumePos = this._bgmStyle === 'groove' ? this._resumeAt.groove : null;
-    if (g) {
-      safe(() => { g.loop = true; });
-      if (resumePos != null && resumePos > 0.02) {
-        if (typeof g.seek === 'function') safe(() => { g.seek(resumePos); });
-        else if (typeof g.currentTime !== 'undefined') safe(() => { g.currentTime = resumePos; });
-      } else {
-        rewind(g);
-      }
-      safe(() => { if ('volume' in g) g.volume = BGM_VOL.groove; });
-      safe(() => { const p = g.play && g.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
-    }
-    this.bgmPlaying = true;
-    this.bgmMode = 'groove';
-    this.feverActive = false;
-    this._bgmStyle = 'groove';
-  }
-
-  _startFever(resume = false) {
-    if (!this.unlocked || this.muted) return;
-    const g = this.bgmGroove, f = this.bgmFever;
-    if (g) { this._capturePos('groove', g); safe(() => { g.pause && g.pause(); }); }
-    // resume=true：静音/切后台恢复续播断点；false：新进入 Fever 从副歌开头起拍
-    const resumePos = resume && this._bgmStyle === 'fever' ? this._resumeAt.fever : null;
-    if (f) {
-      safe(() => { f.loop = true; });
-      safe(() => { if ('volume' in f) f.volume = BGM_VOL.fever; });
-      if (resumePos != null && resumePos > 0.02) {
-        if (typeof f.seek === 'function') safe(() => { f.seek(resumePos); });
-        else if (typeof f.currentTime !== 'undefined') safe(() => { f.currentTime = resumePos; });
-      } else {
-        rewind(f);
-      }
-      safe(() => { const p = f.play && f.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); });
-    }
-    this.bgmPlaying = true;
-    this.bgmMode = 'fever';
-    this.feverActive = true;
-    this._bgmStyle = 'fever';
-  }
-
-  _pauseBgm() {
-    const g = this.bgmGroove, f = this.bgmFever;
-    if (this._bgmStyle === 'groove') this._capturePos('groove', g);
-    if (this._bgmStyle === 'fever') this._capturePos('fever', f);
-    if (g) safe(() => { g.pause && g.pause(); });
-    if (f) safe(() => { f.pause && f.pause(); });
-    this.bgmPlaying = false;
-  }
-
-  /** 开局 / 继续：标记需要 BGM 并播放 groove 主循环（若正在 Fever 则不打断） */
-  startBgm() {
-    this.bgmWanted = true;
-    this.perfectStreak = 0;        // 新一局：连音爬梯归零
-    this._resumeAt.groove = null;  // 新一局从第 1 拍重头开始
-    this._resumeAt.fever = null;
-    if (this.feverActive) return;
-    this._bgmStyle = null;
-    this._startGroove();
-  }
-
-  /** 结算 / 离开：停掉全部 BGM（玩法层不再想要 BGM） */
-  stopBgm() {
-    this.bgmWanted = false;
-    this._pauseBgm();
-    this._resumeAt.groove = null;
-    this._resumeAt.fever = null;
-    this._bgmStyle = null;
-    this.bgmMode = 'groove';
-    this.feverActive = false;
-  }
-
-  /** 进入 Fever（true）切到高燃曲 + 闪耀和弦；退出（false）回 groove */
-  setFeverMode(active) {
-    if (active) {
-      this.bgmWanted = true;
-      this._resumeAt.fever = null;
-      this._startFever();
-      this.playFeverStart();
-    } else {
-      this.feverActive = false;
-      if (this.bgmWanted) {
-        // v0.1.4：副歌结束回主曲从「半拍」起播。引擎出 Fever 时 phase=0.02（绳在头顶），
-        //   PLL 目标 targetPhase=(t/拍长+0.5)%1，t=半拍 → target=0，与引擎天然对齐；
-        //   原实现从 t=0 起播 → target=0.5，每次出 Fever 后永久偏半拍（≈277ms，超出旧 PLL 窗口无法自愈）。
-        this._resumeAt.groove = BGM_BEAT_SEC * 0.5;
-        this._bgmStyle = 'groove';
-        this._startGroove();
-      }
-    }
-  }
-
-  /** 切后台静音 / 回前台恢复：按 bgmWanted + bgmMode 续播（暂停不改 bgmWanted） */
-  setPageVisible(visible) {
-    this._pageVisible = Boolean(visible);
-    if (!visible) {
-      this._pauseBgm();
-    } else if (this.unlocked && !this.muted && this.bgmWanted) {
-      // 恢复时从断点续播（不再 rewind 到 0），避免切后台回来拍子重置、PLL 大幅跳帧
-      if (this.bgmMode === 'fever') this._startFever(true); else this._startGroove();
-    }
-  }
-
-  // ───────────────────────── SFX 播放 ─────────────────────────
-  /** 逐级节拍提示（0.26 触发）：破风扫频 + 金绳/紫绳预警 */
+  // ────────────────────────── SFX ──────────────────────────
   playBeatCue(info = {}) {
-    if (!this.unlocked || this.muted) return;
-    this._fire(this.beatPool.whoosh, 0.55);
-    const mode = info && info.ropeMode;
-    if (mode === 'double') this._fire(this.beatPool.double, 0.6);
-    else if (mode === 'feint') this._fire(this.beatPool.feint, 0.6);
+    this._fire(this.sfx.whoosh, 0.52);
+    if (info.ropeMode === 'double') this._fire(this.sfx.cueDouble, 0.65);
+    else if (info.ropeMode === 'feint') this._fire(this.sfx.cueFeint, 0.65);
   }
 
-  /** 绳子抽地（0.50 毫秒级对齐）：底鼓 + 抽地声，玩家听觉卡点锚点 */
   playFloorSlap() {
-    if (!this.unlocked || this.muted) return;
-    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    if (now - this._lastSlapAt < 90) return; // 极端保护，防同一帧双触发
+    const now = performance.now();
+    if (now - this._lastSlapAt < 85) return;
     this._lastSlapAt = now;
-    this._fire(this.beatPool.slap, 0.78);
+    this._fire(this.sfx.slap, 0.78);
   }
 
-  /**
-   * 判定音效：
-   *   PERFECT / DOUBLE / FEINT / FRENZY → 按 (combo-1)%8 播 sfx_note_1..8 逐级升调
-   *   SHIELD → sfx_shield
-   */
   playJudge(ev = {}) {
-    if (!this.unlocked || this.muted) return;
-    const tag = ev && ev.tag;
-    if (tag === 'SHIELD') { this.playShield(); return; }
-
-    // ① PERFECT 家族：独享高音爬梯（按 perfectStreak 逐级升调，饱满 0.86 音量）
+    const tag = ev.tag;
     if (tag === 'PERFECT' || tag === 'DOUBLE' || tag === 'FEINT') {
       this.perfectStreak += 1;
-      const idx = ((this.perfectStreak - 1) % 8 + 8) % 8;
-      const pool = this.notePool[idx];
-      if (pool) this._fire(pool, 0.86);
+      const idx = (this.perfectStreak - 1) % 8;
+      this._fire(this.notePool[idx], 0.86);
       return;
     }
-
-    // ② GREAT / CLOSE：归零连音、固定低音 + 压低音量（不震动），一眼听出「只算跳过」
     if (tag === 'GREAT' || tag === 'CLOSE') {
       this.perfectStreak = 0;
-      const pool = this.notePool[0];
-      if (pool) this._fire(pool, 0.36);
+      this._fire(this.notePool[0], 0.38);
       return;
     }
-
-    // ③ FRENZY（Fever 狂点）：仍按 (combo-1)%8 升调，65ms 节流防爆音
     if (tag === 'FRENZY') {
-      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const now = performance.now();
       if (now - this._lastFrenzyAt < 65) return;
       this._lastFrenzyAt = now;
-      const combo = Number(ev && ev.combo) || 1;
-      const idx = ((combo - 1) % 8 + 8) % 8;
-      const pool = this.notePool[idx];
-      if (pool) this._fire(pool, 0.58);
-      return;
+      const idx = ((ev.combo || 1) - 1) % 8;
+      this._fire(this.notePool[(idx + 8) % 8], 0.56);
     }
   }
 
-  playShield() {
-    if (!this.unlocked || this.muted) return;
-    this._fire(this.oncePool.shield, 0.75);
-  }
-
-  playOvertake() {
-    if (!this.unlocked || this.muted) return;
-    this._fire(this.oncePool.overtake, 0.75);
-  }
-
-  playFeverStart() {
-    if (!this.unlocked || this.muted) return;
-    this._fire(this.oncePool.feverStart, 0.85);
-  }
-
-  playTrip() {
-    this.perfectStreak = 0;
-    if (!this.unlocked || this.muted) return;
-    this._fire(this.oncePool.trip, 0.8);
-  }
-
-  /** 旧接口：界面点按的轻音（复用木琴 5/6 阶） */
-  playTone() {
-    if (!this.unlocked || this.muted) return;
-    const p = this.notePool[4] || this.notePool[0];
-    if (p) this._fire(p, 0.45);
-  }
-
-  playUpbeatGroove() {}
+  playBonkOuch() { this.perfectStreak = 0; this._fire(this.sfx.bonkOuch, 0.90); }
+  playStageUp() { this._fire(this.sfx.stageUp, 0.85); }
+  playCrown50() { this._fire(this.sfx.crown50, 0.90); }
+  playShield() { this._fire(this.sfx.shield, 0.78); }
+  playTrip() { this.perfectStreak = 0; this._fire(this.sfx.trip, 0.88); }
+  playTone() { this._fire(this.notePool[4] || this.notePool[0], 0.45); }
 }
