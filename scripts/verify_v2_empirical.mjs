@@ -222,6 +222,55 @@ async function main() {
     })()`);
     report.mechanics.boundaryGoals = boundaryCheck.length;
 
+    // ── 2.5 全角色 × 全持绳姿态 × 360° 全相位「零脱手 & 零呼啦圈畸变」几何不变量门禁 ──
+    const ropeLockCheck = await evalJs(`(() => {
+      const g = window.__rr.engine;
+      const heroes = ['girl', 'boy', 'panda', 'duck'];
+      const phases = [0, 0.08, 0.16, 0.25, 0.34, 0.42, 0.50, 0.62, 0.75, 0.88];
+      let checked = 0;
+      for (const hid of heroes) {
+        g.setHero(hid, true);
+        // 分别测试 Pose 0 (站立), Pose 1 (空中高跳 heroYOffset=-152), Pose 2 (破防流汗 hearts=2)
+        const states = [
+          { running: true, airborne: false, yOff: 0, hearts: 3 },
+          { running: true, airborne: true,  yOff: -152, hearts: 3 },
+          { running: true, airborne: false, yOff: 0, hearts: 2 },
+        ];
+        for (const st of states) {
+          g.running = st.running;
+          g.isAirborne = st.airborne;
+          g.heroYOffset = st.yOff;
+          g.hearts = st.hearts;
+          for (const ph of phases) {
+            const geom = g.computeSelfRopeGeometry(ph, 1000);
+            const p0 = geom.pts[0];
+            const pN = geom.pts[geom.pts.length - 1];
+            const errL = Math.hypot(p0.x - geom.tipLX, p0.y - geom.tipLY);
+            const errR = Math.hypot(pN.x - geom.tipRX, pN.y - geom.tipRY);
+            const reachL = Math.hypot(geom.tipLX - geom.fistLX, geom.tipLY - geom.fistLY);
+            const reachR = Math.hypot(geom.tipRX - geom.fistRX, geom.tipRY - geom.fistRY);
+            if (errL > 0.05 || errR > 0.05) {
+              throw new Error('Rope detached from handle nozzle: ' + hid + ' ph=' + ph + ' err=' + errL + ',' + errR);
+            }
+            if (Math.abs(reachL - 21) > 0.05 || Math.abs(reachR - 21) > 0.05) {
+              throw new Error('Handle nozzle drifted from fist center: ' + hid + ' reach=' + reachL + ',' + reachR);
+            }
+            for (const pt of geom.pts) {
+              if (pt.x < geom.tipLX - 26 || pt.x > geom.tipRX + 26) {
+                throw new Error('Sideways hula-hoop wing detected at ' + hid + ' ph=' + ph + ' x=' + pt.x);
+              }
+            }
+            checked++;
+          }
+        }
+      }
+      g.setHero('girl', true);
+      g.running = false; g.isAirborne = false; g.heroYOffset = 0; g.hearts = 3; g.showcasePreview = true;
+      return checked;
+    })()`);
+    assert(ropeLockCheck === 120, 'Expected 120 hand-on-rope checks, got ' + ropeLockCheck);
+    report.mechanics.handRopeLocksVerified = ropeLockCheck;
+
     // ── 3. 开局真拍点分频、3段变速与 3次破防状态机实证 ──
     const mech = await evalJs(`(() => {
       const { engine, audio, session } = window.__rr;

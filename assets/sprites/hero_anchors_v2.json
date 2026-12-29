@@ -1,0 +1,346 @@
+{
+  "girl": {
+    "cellSize": 512,
+    "cols": 4,
+    "footRatio": 0.94,
+    "fistPatchRatio": 0.0742,
+    "poses": [
+      {
+        "wristLX": -0.1657,
+        "wristLY": 0.5887,
+        "wristRX": 0.1562,
+        "wristRY": 0.5851,
+        "pxL": [
+          171,
+          180
+        ],
+        "pxR": [
+          336,
+          181
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1663,
+        "wristLY": 0.5634,
+        "wristRX": 0.1567,
+        "wristRY": 0.5594,
+        "pxL": [
+          171,
+          193
+        ],
+        "pxR": [
+          336,
+          195
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1615,
+        "wristLY": 0.5664,
+        "wristRX": 0.1551,
+        "wristRY": 0.5678,
+        "pxL": [
+          173,
+          191
+        ],
+        "pxR": [
+          335,
+          190
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      }
+    ],
+    "margins": [
+      {
+        "pose": 0,
+        "left": 160,
+        "right": 163,
+        "top": 28,
+        "bottom": 31
+      },
+      {
+        "pose": 1,
+        "left": 159,
+        "right": 163,
+        "top": 42,
+        "bottom": 41
+      },
+      {
+        "pose": 2,
+        "left": 162,
+        "right": 164,
+        "top": 41,
+        "bottom": 31
+      },
+      {
+        "pose": 3,
+        "left": 148,
+        "right": 150,
+        "top": 213,
+        "bottom": 31
+      }
+    ]
+  },
+  "boy": {
+    "cellSize": 512,
+    "cols": 4,
+    "footRatio": 0.94,
+    "fistPatchRatio": 0.0742,
+    "poses": [
+      {
+        "wristLX": -0.1654,
+        "wristLY": 0.5876,
+        "wristRX": 0.1562,
+        "wristRY": 0.5843,
+        "pxL": [
+          171,
+          180
+        ],
+        "pxR": [
+          336,
+          182
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1662,
+        "wristLY": 0.5617,
+        "wristRX": 0.1566,
+        "wristRY": 0.5584,
+        "pxL": [
+          171,
+          193
+        ],
+        "pxR": [
+          336,
+          195
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1614,
+        "wristLY": 0.566,
+        "wristRX": 0.155,
+        "wristRY": 0.5675,
+        "pxL": [
+          173,
+          191
+        ],
+        "pxR": [
+          335,
+          190
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      }
+    ],
+    "margins": [
+      {
+        "pose": 0,
+        "left": 160,
+        "right": 163,
+        "top": 28,
+        "bottom": 31
+      },
+      {
+        "pose": 1,
+        "left": 159,
+        "right": 163,
+        "top": 42,
+        "bottom": 41
+      },
+      {
+        "pose": 2,
+        "left": 162,
+        "right": 164,
+        "top": 41,
+        "bottom": 31
+      },
+      {
+        "pose": 3,
+        "left": 148,
+        "right": 150,
+        "top": 213,
+        "bottom": 31
+      }
+    ]
+  },
+  "panda": {
+    "cellSize": 512,
+    "cols": 4,
+    "footRatio": 0.94,
+    "fistPatchRatio": 0.0742,
+    "poses": [
+      {
+        "wristLX": -0.1721,
+        "wristLY": 0.5978,
+        "wristRX": 0.1714,
+        "wristRY": 0.5975,
+        "pxL": [
+          168,
+          175
+        ],
+        "pxR": [
+          344,
+          175
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1728,
+        "wristLY": 0.5676,
+        "wristRX": 0.1736,
+        "wristRY": 0.5675,
+        "pxL": [
+          168,
+          190
+        ],
+        "pxR": [
+          345,
+          190
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1707,
+        "wristLY": 0.5696,
+        "wristRX": 0.1734,
+        "wristRY": 0.5746,
+        "pxL": [
+          169,
+          189
+        ],
+        "pxR": [
+          345,
+          187
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      }
+    ],
+    "margins": [
+      {
+        "pose": 0,
+        "left": 155,
+        "right": 155,
+        "top": 28,
+        "bottom": 31
+      },
+      {
+        "pose": 1,
+        "left": 155,
+        "right": 153,
+        "top": 45,
+        "bottom": 41
+      },
+      {
+        "pose": 2,
+        "left": 156,
+        "right": 154,
+        "top": 43,
+        "bottom": 31
+      },
+      {
+        "pose": 3,
+        "left": 120,
+        "right": 154,
+        "top": 199,
+        "bottom": 31
+      }
+    ]
+  },
+  "duck": {
+    "cellSize": 512,
+    "cols": 4,
+    "footRatio": 0.94,
+    "fistPatchRatio": 0.0742,
+    "poses": [
+      {
+        "wristLX": -0.1721,
+        "wristLY": 0.5977,
+        "wristRX": 0.1714,
+        "wristRY": 0.5973,
+        "pxL": [
+          168,
+          175
+        ],
+        "pxR": [
+          344,
+          175
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1727,
+        "wristLY": 0.5676,
+        "wristRX": 0.1736,
+        "wristRY": 0.5675,
+        "pxL": [
+          168,
+          190
+        ],
+        "pxR": [
+          345,
+          190
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      },
+      {
+        "wristLX": -0.1707,
+        "wristLY": 0.5696,
+        "wristRX": 0.1735,
+        "wristRY": 0.5748,
+        "pxL": [
+          169,
+          189
+        ],
+        "pxR": [
+          345,
+          187
+        ],
+        "modeL": "skin",
+        "modeR": "skin"
+      }
+    ],
+    "margins": [
+      {
+        "pose": 0,
+        "left": 155,
+        "right": 155,
+        "top": 28,
+        "bottom": 31
+      },
+      {
+        "pose": 1,
+        "left": 155,
+        "right": 153,
+        "top": 45,
+        "bottom": 41
+      },
+      {
+        "pose": 2,
+        "left": 156,
+        "right": 154,
+        "top": 43,
+        "bottom": 31
+      },
+      {
+        "pose": 3,
+        "left": 120,
+        "right": 154,
+        "top": 199,
+        "bottom": 31
+      }
+    ]
+  }
+}

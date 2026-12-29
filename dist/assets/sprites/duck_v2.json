@@ -1,63 +1,86 @@
 {
-  "id": "duck",
-  "image": "duck_v2.png",
-  "frameWidth": 448,
-  "frameHeight": 448,
-  "frameCount": 4,
+  "cellSize": 512,
+  "cols": 4,
+  "footRatio": 0.94,
+  "fistPatchRatio": 0.0742,
   "poses": [
-    "ready",
-    "jump",
-    "frazzled",
-    "ko"
-  ],
-  "footRatio": 0.935,
-  "anchors": {
-    "wristLX": -0.1987,
-    "wristRX": 0.1964,
-    "wristY": 0.3438
-  },
-  "poseAnchors": [
     {
-      "wristLX": -0.1987,
-      "wristRX": 0.1964,
-      "wristY": 0.3438
+      "wristLX": -0.1721,
+      "wristLY": 0.5977,
+      "wristRX": 0.1714,
+      "wristRY": 0.5973,
+      "pxL": [
+        168,
+        175
+      ],
+      "pxR": [
+        344,
+        175
+      ],
+      "modeL": "skin",
+      "modeR": "skin"
     },
     {
-      "wristLX": -0.1652,
-      "wristRX": 0.1696,
-      "wristY": 0.3214
+      "wristLX": -0.1727,
+      "wristLY": 0.5676,
+      "wristRX": 0.1736,
+      "wristRY": 0.5675,
+      "pxL": [
+        168,
+        190
+      ],
+      "pxR": [
+        345,
+        190
+      ],
+      "modeL": "skin",
+      "modeR": "skin"
     },
     {
-      "wristLX": -0.2232,
-      "wristRX": 0.221,
-      "wristY": 0.3393
-    },
-    {
-      "wristLX": -0.1473,
-      "wristRX": 0.1518,
-      "wristY": 0.2924
+      "wristLX": -0.1707,
+      "wristLY": 0.5696,
+      "wristRX": 0.1735,
+      "wristRY": 0.5748,
+      "pxL": [
+        169,
+        189
+      ],
+      "pxR": [
+        345,
+        187
+      ],
+      "modeL": "skin",
+      "modeR": "skin"
     }
   ],
-  "verified": {
-    "ready": {
-      "topMargin": 61,
-      "bottomMargin": 29,
-      "area": 40456
+  "margins": [
+    {
+      "pose": 0,
+      "left": 155,
+      "right": 155,
+      "top": 28,
+      "bottom": 31
     },
-    "jump": {
-      "topMargin": 78,
-      "bottomMargin": 34,
-      "area": 41477
+    {
+      "pose": 1,
+      "left": 155,
+      "right": 153,
+      "top": 45,
+      "bottom": 41
     },
-    "frazzled": {
-      "topMargin": 65,
-      "bottomMargin": 29,
-      "area": 41217
+    {
+      "pose": 2,
+      "left": 156,
+      "right": 154,
+      "top": 43,
+      "bottom": 31
     },
-    "ko": {
-      "topMargin": 106,
-      "bottomMargin": 29,
-      "area": 34790
+    {
+      "pose": 3,
+      "left": 120,
+      "right": 154,
+      "top": 199,
+      "bottom": 31
     }
-  }
+  ]
 }

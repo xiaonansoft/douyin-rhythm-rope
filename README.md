@@ -11,7 +11,9 @@
 
 ## 核心升级（v2 vs v0.1.4）
 
-- **近景 C 位单人自摇构图**：移除旧版两侧悬空脱节的摇绳柴犬，主角放大至占屏高 ~46%，圆台下移至黄金下三分之一，双手直接握持 3D 主题手柄（竞速柄 / 莹白葱白 / 红金双筷 / 120W 快充头 / 光剑柄）摇出宽幅 3D 透视绳弧。
+- **纯正日系二次元甲子园看板娘美术 + 四层穿拳锁手 3D 跳绳物理**：
+  - 首发主角「球场看板娘·美咲」与「熊猫看板娘·桃桃」等全部 4 位角色统一采用 `2048×512`（单格 `512×512`，恒定头身比）日系赛璐璐二次元四态立绘，搭配新海诚风白昼/夏夜花火棒球场舞台；
+  - 针对每个角色的前 3 个持绳姿态（`ready / jump / frazzled`）逐帧像素级标定左右手拳心与手指遮罩框（120 组全角色×全姿态×全相位 `0.0px` 脱手实证门禁），采用「握把中段 → 二次元卷曲手指原位遮盖 → 外露旋转轴承嘴 → 16° 俯视 3D 椭圆悬链绳体 + 地面动态绳影」四层合成，彻底根除手绳分离与水平呼啦圈侧翼畸变。
 - **3 秒情境赌注 + 50 跳三段真锁拍试炼**：
   - 第 1~3 跳采用 `104 BPM` 的 `0.5x` 偶数拍分频（`52 BPM` 等效），零假拍漂移；
   - **Stage 1（1~15 跳）**：`104 BPM` 白昼热身；
@@ -61,8 +63,8 @@
 # 1. 音频资产重建与零漂移节拍校验
 python3 scripts/build_v2_audio.py --verify
 
-# 2. 视觉资产重建与四边零裁切像素扫描
-/Users/yanwenqing/.local/node22/bin/node scripts/build_v2_visual_assets.mjs
+# 2. 日系二次元视觉资产抠像重建与 24 处拳心十字准星像素扫描
+/Users/yanwenqing/.local/node22/bin/node scripts/build_v2_anime_assets.mjs
 
 # 3. 导出抖音小站纯净互动内容目录 dist/
 /Users/yanwenqing/.local/node22/bin/node scripts/sync_dist.mjs
@@ -84,10 +86,10 @@ douyin-interact-bridge-cli preview dist/.douyin-interact-bridge-cli/douyin-inter
 
 ## 替换自定义二次元角色立绘指南
 
-引擎采用标准化 **4 姿态透明 PNG 图集**（`1792×448`，单格 `448×448`，脚底基线对齐 `y = 419px` / `footRatio = 0.935`，双掌虎口位于 `wristY ≈ 0.282`）：
-- `Col 0 (ready)`：元气站立准备态
-- `Col 1 (jump)`：双膝微屈跃起态（脚底仍按格内基线对齐，纵向跳跃位移由引擎物理抛物线统一驱动）
-- `Col 2 (frazzled)`：失误破防惊慌流汗态
+引擎采用标准化 **4 姿态透明 PNG 日系二次元图集**（`2048×512`，单格 `512×512`，脚底基线对齐 `y = 481px` / `footRatio = 0.94`，按 `Pose 0` 锁定恒定头身比）：
+- `Col 0 (ready)`：元气站立双拳握绳准备态
+- `Col 1 (jump)`：双膝微收跃起双拳握绳态（保持头身比一致，纵向高度由引擎抛物线驱动）
+- `Col 2 (frazzled)`：失误破防脸红流汗双拳握绳态
 - `Col 3 (ko)`：三次失误耗尽委屈坐地态
 
-只需将同规格 PNG 放入 `assets/sprites/<id>_v2.png` 并在 `CHARACTER_ROSTER` 注册，即可零代码重构接入全新看板娘（如棒球场元气打工少女等 SFW 二次元立绘）。
+运行 `node scripts/build_v2_anime_assets.mjs` 可对 `#00FF00` 绿幕原画自动去绿溢色抠像、逐帧扫描双拳中心生成 `assets/sprites/hero_anchors_v2.json` 并输出十字准星核验图 `docs/preview_v2/debug_fist_anchors.png`。

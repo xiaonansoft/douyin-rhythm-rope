@@ -6,7 +6,7 @@
 
 const STORAGE_KEY = 'rr_archive_v1';
 const SKIN_NAMES = { classic: '经典竞技绳', scallion: '山东大葱', ramen: '兰州拉面', cable: '120W 闪充线', laser: '赛博光剑' };
-const CHAR_NAMES = { girl: '元气少女·小汐', boy: '滑板少年·阿燃', panda: '国潮少女·桃桃', duck: '酷盖潮鸭·嘎嘎' };
+const CHAR_NAMES = { girl: '球场看板娘·美咲', boy: '樱色应援娘·小葵', panda: '熊猫看板娘·桃桃', duck: '霓虹王牌娘·凛' };
 const DEFAULT_ARCHIVE = {
   bestScore: 0,
   selectedCharId: 'girl',

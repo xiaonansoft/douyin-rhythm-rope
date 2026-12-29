@@ -57,11 +57,10 @@ export const DICT = {
     boxOpenedTitle: (isChar, idx, total) => `★ 盲盒开箱 · ${isChar ? '新角色' : '新魔性武器'}${total > 1 ? ` (${idx}/${total})` : ''}`,
     boxTapNext: (last) => last ? '点击继续 · 查看战报' : '点击继续 · 开启下一个',
     chars: {
-      baseball: '球场看板娘·美咲',
-      girl: '元气学妹·小汐',
-      boy: '滑板少年·阿燃',
-      panda: '国潮少女·桃桃',
-      duck: '街舞潮鸭·嘎嘎',
+      girl: '球场看板娘·美咲',
+      boy: '樱色应援娘·小葵',
+      panda: '熊猫看板娘·桃桃',
+      duck: '霓虹王牌娘·凛',
     },
     skins: {
       classic: '竞速跳绳',
@@ -77,8 +76,8 @@ export const DICT = {
       laser: '【赛博光剑】嗡嗡嗡，全场最亮的崽！',
     },
     charTags: {
-      panda: '【熊猫双丸子头】国潮幸运星登场！',
-      duck: '【墨镜街舞鸭】全场最酷卡点王！',
+      panda: '【熊猫双丸子头】中华风元气看板娘参战！',
+      duck: '【赛博薄荷王牌】50跳制霸限定偶像装解锁！',
     },
     tiers: [
       [100, '传说跳绳魔王'],
@@ -152,11 +151,10 @@ export const DICT = {
     boxOpenedTitle: (isChar, idx, total) => `★ サプライズ解放 · ${isChar ? '新キャラ' : '新ネタ縄'}${total > 1 ? ` (${idx}/${total})` : ''}`,
     boxTapNext: (last) => last ? 'タップしてリザルトへ' : 'タップして次を開封',
     chars: {
-      baseball: '球場バイト娘·美咲',
-      girl: '元気後輩·シオリ',
-      boy: 'スケボー少年·レン',
-      panda: 'パンダ娘·モモ',
-      duck: 'ダンサー鴨·ガーガ',
+      girl: '球場バイト娘·美咲',
+      boy: '桜色応援娘·アオイ',
+      panda: 'パンダ看板娘·モモ',
+      duck: 'ネオンエース·リン',
     },
     skins: {
       classic: 'スピード縄',
@@ -172,8 +170,8 @@ export const DICT = {
       laser: '【サイバー光剣】ブォン！夜の球場を照らす光刃！',
     },
     charTags: {
-      panda: '【パンダお団子ヘア】幸運のチャイナ娘参戦！',
-      duck: '【サングラス鴨】ストリート最強のリズム王！',
+      panda: '【パンダお団子ヘア】中華カフェ看板娘が参戦！',
+      duck: '【ネオンミント限定衣装】50回制覇エース解放！',
     },
     tiers: [
       [100, '伝説の縄跳び神'],
@@ -246,11 +244,10 @@ export const DICT = {
     boxOpenedTitle: (isChar, idx, total) => `★ UNBOXED · ${isChar ? 'NEW HERO' : 'NEW WEAPON'}${total > 1 ? ` (${idx}/${total})` : ''}`,
     boxTapNext: (last) => last ? 'Tap to view results' : 'Tap for next box',
     chars: {
-      baseball: 'Stadium Girl · Misaki',
-      girl: 'Peppy Junior · Shiori',
-      boy: 'Skater Boy · Ren',
+      girl: 'Stadium Girl · Misaki',
+      boy: 'Sakura Cheer · Aoi',
       panda: 'Panda Girl · Momo',
-      duck: 'B-Boy Duck · Gaga',
+      duck: 'Cyber Ace · Rin',
     },
     skins: {
       classic: 'Pro Speed Rope',
@@ -266,8 +263,8 @@ export const DICT = {
       laser: '[Cyber Saber] Neon blade lighting up the arena!',
     },
     charTags: {
-      panda: '[Panda Bun Hair] Lucky rhythm star unlocked!',
-      duck: '[Shades B-Boy Duck] Coolest beat master on stage!',
+      panda: '[Panda Bun Hair] Lucky café poster girl unlocked!',
+      duck: '[Neon Mint Idol] 50-Jump Ace costume unlocked!',
     },
     tiers: [
       [100, 'Jump Rope Deity'],
