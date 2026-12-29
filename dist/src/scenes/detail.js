@@ -62,6 +62,7 @@ export function createDetailScene(session) {
     engine.setHero(ch.id, unlocked);
     engine.setSkin(session.currentSkinKey());
     engine.setShowcaseTrick(unlocked && demoTrickIdx >= 0 ? FREESTYLE_DEMO_LIST[demoTrickIdx] : null);
+    audio.tryShowcaseAutoBgm();
   }
 
   function cycleFreestyleDemo() {
@@ -75,8 +76,9 @@ export function createDetailScene(session) {
     demoTrickIdx += 1;
     if (demoTrickIdx >= FREESTYLE_DEMO_LIST.length) demoTrickIdx = -1;
     const trk = demoTrickIdx >= 0 ? FREESTYLE_DEMO_LIST[demoTrickIdx] : null;
-    engine.setShowcaseTrick(trk);
     audio.unlock();
+    audio.tryShowcaseAutoBgm();
+    engine.setShowcaseTrick(trk);
     audio.playTone();
     store.vibrateShort();
   }
@@ -824,7 +826,7 @@ export function createDetailScene(session) {
     const heroImg = engine.assets.heroes[heroId] || engine.assets.heroes.girl;
     const heroFootY = Math.min(H - 290, Math.max(stY + 470, Math.round(H * 0.74)));
     const heroSize = Math.min(540, Math.max(420, heroFootY - stY - 20));
-    drawHeroPose(ctx, heroImg, POSE_INDEX.cross, cx - 24, heroFootY, heroSize, { timeSec: now / 1000 });
+    drawHeroPose(ctx, heroImg, POSE_INDEX.leap, cx - 24, heroFootY, heroSize, { timeSec: now / 1000 });
     drawWeaponIcon(ctx, engine.assets.images.weaponsSheet, skinKey, cx + 165, heroFootY - heroSize * 0.36, 150);
 
     // 角色 × 武器名牌

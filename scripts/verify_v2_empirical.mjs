@@ -222,7 +222,7 @@ async function main() {
     })()`);
     report.mechanics.boundaryGoals = boundaryCheck.length;
 
-    // ── 2.5 全角色 × 全持绳姿态 × 4 大花式绳拓扑 × 360° 全相位「零脱手 & 交叉/八字拓扑」实证门禁 ──
+    // ── 2.5 全角色 × 全持绳姿态 × 4 大花式绳拓扑 × 360° 全相位「纤细绳宽 + 0.00px 零脱手 + 舒展宽幅绳弧」实证门禁 ──
     const ropeLockCheck = await evalJs(`(() => {
       const g = window.__rr.engine;
       const heroes = ['girl', 'boy', 'panda', 'duck'];
@@ -231,12 +231,21 @@ async function main() {
       let checked = 0;
       let crossVerified = 0;
       let sideSwingVerified = 0;
+      let minArchSpan = 9999;
+
+      // 断言所有跳绳皮肤与花式模式线宽 <= 5.5px（彻底杜绝粗水管！）
+      for (const sk of ['classic', 'scallion', 'ramen', 'cable', 'laser']) {
+        g.setSkin(sk);
+        const pal = g.resolveRopePalette();
+        if (pal.width > 5.5) throw new Error('Rope too thick for skin ' + sk + ': ' + pal.width);
+      }
+
       for (const hid of heroes) {
         g.setHero(hid, true);
         const states = [
           { running: true, airborne: false, yOff: 0, hearts: 3, slideX: 0 },
-          { running: true, airborne: true,  yOff: -118, hearts: 3, slideX: 22 },
-          { running: true, airborne: false, yOff: 0, hearts: 2, slideX: -22 },
+          { running: true, airborne: true,  yOff: -82, hearts: 3, slideX: 32 },
+          { running: true, airborne: false, yOff: 0, hearts: 2, slideX: -28 },
         ];
         for (const st of states) {
           for (const rm of modes) {
@@ -259,13 +268,23 @@ async function main() {
               if (errL > 0.05 || errR > 0.05) {
                 throw new Error('Rope detached from handle nozzle: ' + hid + ' rm=' + rm + ' ph=' + ph + ' err=' + errL + ',' + errR);
               }
-              if (Math.abs(reachL - 21) > 0.05 || Math.abs(reachR - 21) > 0.05) {
+              if (Math.abs(reachL - 18) > 0.05 || Math.abs(reachR - 18) > 0.05) {
                 throw new Error('Handle nozzle drifted from fist center: ' + hid + ' rm=' + rm + ' reach=' + reachL + ',' + reachR);
               }
+              let minX = 9999, maxX = -9999;
               for (const pt of geom.pts) {
-                if (pt.x < geom.tipLX - 26 || pt.x > geom.tipRX + 26) {
+                if (pt.x < minX) minX = pt.x;
+                if (pt.x > maxX) maxX = pt.x;
+                if (Math.abs(pt.x - geom.tf.originX) > 245) {
                   throw new Error('Sideways hula-hoop wing detected at ' + hid + ' rm=' + rm + ' ph=' + ph + ' x=' + pt.x);
                 }
+              }
+              if (rm === 'normal' || rm === 'crisscross') {
+                const span = maxX - minX;
+                if (span < 300) {
+                  throw new Error('Cramped narrow rope loop (<300px) at ' + hid + ' rm=' + rm + ' ph=' + ph + ' span=' + span);
+                }
+                if (span < minArchSpan) minArchSpan = Math.round(span);
               }
               // 断言交叉跳在 ph=0.34 时角色真实切换为双小臂腰前交叉原画 (poseIdx === 2)！
               if (rm === 'crisscross' && Math.abs(ph - 0.34) < 0.01) {
@@ -273,6 +292,12 @@ async function main() {
                   throw new Error('Criss-Cross did not activate human crossed-arm poseIdx=2 at ph=0.34!');
                 }
                 crossVerified++;
+              }
+              // 断言交叉跳在过脚后 ph=0.62 立即舒展张臂打开胸腔 (poseIdx !== 2)！
+              if (rm === 'crisscross' && st.airborne && Math.abs(ph - 0.62) < 0.01) {
+                if (geom.poseIdx === 2) {
+                  throw new Error('Criss-Cross stayed hunched in folded arms at ph=0.62!');
+                }
               }
               // 断言八字侧甩在 ph=0.16 时角色真实切换为同侧并腕原画 (poseIdx === 3)！
               if (rm === 'feint' && Math.abs(ph - 0.16) < 0.01) {
@@ -287,26 +312,42 @@ async function main() {
         }
       }
       g.setHero('girl', true);
+      g.setSkin('scallion');
       g.ropeMode = 'normal'; g.doubleSpinTimer = 0; g.heroSlideX = 0;
       g.running = false; g.isAirborne = false; g.heroYOffset = 0; g.hearts = 3; g.showcasePreview = true;
-      return { checked, crossVerified, sideSwingVerified };
+      return { checked, crossVerified, sideSwingVerified, minArchSpan };
     })()`);
-    assert(ropeLockCheck.checked === 480 && ropeLockCheck.crossVerified === 12 && ropeLockCheck.sideSwingVerified === 12,
+    assert(ropeLockCheck.checked === 480 && ropeLockCheck.crossVerified === 12 && ropeLockCheck.sideSwingVerified === 12 && ropeLockCheck.minArchSpan >= 300,
       'Freestyle rope topology checks failed: ' + JSON.stringify(ropeLockCheck));
     report.mechanics.handRopeLocksVerified = ropeLockCheck.checked;
     report.mechanics.freestyleTopologies = ropeLockCheck;
 
-    // ── 3. 开局真拍点分频、3段变速与 3次破防状态机实证 ──
+    // ── 3. 1:1 底鼓节拍协调、3段变速与 3次破防状态机实证 ──
     const mech = await evalJs(`(() => {
       const { engine, audio, session } = window.__rr;
-      // 点击开跳按钮
-      const playHit = window.__rr.detailDebug.hit.play;
-      window.__rr.session.onRunEnded && true;
-      engine.start({ feedSafe: false, skipWarmup: true, trialGoal: 50 });
-      audio.unlocked = true;
-      audio._simT = 0;
+      const beatSec = 60 / 104;
 
-      // 断言第 1~3 跳走 0.5x 分频 (52 BPM 等效)，与 104 BPM 偶数底鼓严格对齐
+      // 3.0 实证 Feed / Showcase 自动舞步在整拍底鼓瞬态 (t = k * beatSec) 100% 处于 phase≈0.50 且角色高跃悬空过绳！
+      audio.unlocked = true;
+      audio._simT = 2 * beatSec; // 精确第 3 拍底鼓瞬态！
+      engine.setShowcaseTrick('boxer');
+      engine._updateShowcaseDemo(0.016);
+      const kickSync = {
+        phaseAtKick: Number((engine.phase % 1).toFixed(3)),
+        yOffAtKick: Math.round(engine.heroYOffset),
+        airborneAtKick: engine.isAirborne,
+      };
+      audio._simT = 2.5 * beatSec; // 精确反拍开镲瞬态 (t = 2.5 * beatSec) -> 绳在头顶 (phase≈0.00) 且双脚已轻盈落地！
+      engine._updateShowcaseDemo(0.016);
+      const offbeatSync = {
+        phaseAtOffbeat: Number((engine.phase % 1).toFixed(3)),
+        airborneAtOffbeat: engine.isAirborne,
+      };
+      engine.setShowcaseTrick(null);
+
+      // 3.1 正式开局：验证从第 1 跳即 1:1 锁定 104 BPM 底鼓（不再半速拖沓漏拍！）
+      engine.start({ feedSafe: false, skipWarmup: true, trialGoal: 50 });
+      audio._simT = 0;
       const warmupMult = engine.getCycleBeatMultiplier();
       const warmupBpm = engine.getEffectiveRopeBpm();
 
@@ -338,13 +379,13 @@ async function main() {
       }
       const after50 = { trialCleared: engine.trialCleared, clears: engine.paceClears };
 
-      // 模拟第 1 次失误 -> 3❤ 变 2❤，飞出配饰，切 Pose 2 (frazzled)，且只有唯一主 banner
+      // 模拟第 1 次失误 -> 3❤ 变 2❤，飞出配饰，切 Pose 4 (frazzled)，且只有唯一主 banner
       engine.isFever = false;
       engine.isAirborne = false;
       engine.roundJudged = false;
       engine.recoveryGraceRopes = 0;
       engine.handleMiss();
-      engine.isAirborne = false; // 落地查看站姿破防态
+      engine.isAirborne = false;
       const afterMiss1 = {
         hearts: engine.hearts,
         pose: engine.getActivePoseIndex(),
@@ -352,10 +393,15 @@ async function main() {
         floatingCount: engine.floatingScores.length,
         banner: session.banner ? session.banner.text : null,
       };
+      audio._simT = undefined;
 
-      return { warmupMult, warmupBpm, after15, after35, after50, afterMiss1 };
+      return { kickSync, offbeatSync, warmupMult, warmupBpm, after15, after35, after50, afterMiss1 };
     })()`);
-    assert(mech.warmupMult === 0.5 && mech.warmupBpm === 52, 'Warmup half-time beat lock mismatch');
+    assert(Math.abs(mech.kickSync.phaseAtKick - 0.50) <= 0.04 && mech.kickSync.airborneAtKick && mech.kickSync.yOffAtKick <= -65,
+      'Character failed to peak airborne on the Kick Drum beat: ' + JSON.stringify(mech.kickSync));
+    assert((mech.offbeatSync.phaseAtOffbeat <= 0.05 || mech.offbeatSync.phaseAtOffbeat >= 0.95) && !mech.offbeatSync.airborneAtOffbeat,
+      'Character failed to land cleanly on the off-beat hi-hat: ' + JSON.stringify(mech.offbeatSync));
+    assert(mech.warmupMult === 1.0 && mech.warmupBpm === 104, '1:1 104 BPM beat lock mismatch: ' + JSON.stringify(mech));
     assert(mech.after15.stage === 'stage2' && mech.after15.bpm === 120, 'Stage 2 120 BPM transition failed');
     assert(mech.after35.stage === 'stage3' && mech.after35.bpm === 136, 'Stage 3 136 BPM transition failed');
     assert(mech.after50.trialCleared === true && mech.after50.clears === 50, '50-Jump Trial Clear flag failed');
@@ -455,63 +501,73 @@ async function main() {
       return true;
     })()`);
     await sleep(180);
-    // 点 2 次 trickDemo -> 进入第 2 项 'crisscross' (交叉花式跳)，定格在 X 交叉环最饱满的 phase=0.40 空中轻跳帧！
+    const clickTrickDemoOnce = async () => {
+      await evalJs(`(() => {
+        const tkHit = window.__rr.detailDebug.hit.trickDemo;
+        const r = document.getElementById('gameCanvas').getBoundingClientRect();
+        const cx = r.left + ((tkHit.x + tkHit.w * 0.5) / 750) * r.width;
+        const cy = r.top + ((tkHit.y + tkHit.h * 0.5) / window.__rr.session.H) * r.height;
+        document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+        return window.__rr.engine.showcaseTrick;
+      })()`);
+      await sleep(165);
+    };
+
+    // 第 1 次点击 -> 'boxer' (1/5)；第 2 次点击 -> 'crisscross' (2/5 交叉花式跳)，定格在底鼓过绳帧 (u≈0.47 交叉臂跃起 + 318px 纤细粉青水滴环)！
+    await clickTrickDemoOnce();
+    await clickTrickDemoOnce();
     await evalJs(`(() => {
-      const tkHit = window.__rr.detailDebug.hit.trickDemo;
-      const r = document.getElementById('gameCanvas').getBoundingClientRect();
-      const cx = r.left + ((tkHit.x + tkHit.w * 0.5) / 750) * r.width;
-      const cy = r.top + ((tkHit.y + tkHit.h * 0.5) / window.__rr.session.H) * r.height;
-      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
-      return true;
-    })()`);
-    await sleep(160);
-    await evalJs(`(() => {
-      const tkHit = window.__rr.detailDebug.hit.trickDemo;
-      const r = document.getElementById('gameCanvas').getBoundingClientRect();
-      const cx = r.left + ((tkHit.x + tkHit.w * 0.5) / 750) * r.width;
-      const cy = r.top + ((tkHit.y + tkHit.h * 0.5) / window.__rr.session.H) * r.height;
-      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
-      const g = window.__rr.engine;
-      g.showcasePhase = 0.39; g.phase = 0.39; g.ropePhase = 0.39;
-      g.isAirborne = true; g.jumpDuration = 0.30; g.jumpTimer = 0.14; g.heroYOffset = -68;
-      return g.showcaseTrick;
+      const beatSec = 60 / 104;
+      window.__rr.audio._simT = (0.43 - 0.5 + 1) * beatSec;
+      window.__rr.engine._updateShowcaseDemo(0.016);
+      return window.__rr.engine.showcaseTrick;
     })()`);
     await sleep(30);
     report.screenshots.push(await captureShot('09_freestyle_crisscross_action.png'));
 
-    // 再点 1 次 trickDemo -> 进入第 3 项 'sideswing' (八字侧甩)，定格在 ∞ 侧旋彩带饱满帧！
+    // 第 3 次点击 -> 'sideswing' (3/5 八字侧甩)，锁定在 ∞ 舒展侧旋花瓣帧 (targetU === 0.14)！
+    await clickTrickDemoOnce();
     await evalJs(`(() => {
-      const tkHit = window.__rr.detailDebug.hit.trickDemo;
-      const r = document.getElementById('gameCanvas').getBoundingClientRect();
-      const cx = r.left + ((tkHit.x + tkHit.w * 0.5) / 750) * r.width;
-      const cy = r.top + ((tkHit.y + tkHit.h * 0.5) / window.__rr.session.H) * r.height;
-      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
-      const g = window.__rr.engine;
-      g.showcasePhase = 0.20; g.phase = 0.20; g.ropePhase = g._mapRopePhase(0.20);
-      g.isAirborne = false; g.heroYOffset = 0; g.heroSlideX = -20;
-      return g.showcaseTrick;
+      const roundSec = (60 / 104) / 0.5;
+      window.__rr.audio._simT = (0.14 - 0.5 + 1) * roundSec;
+      window.__rr.engine._updateShowcaseDemo(0.016);
+      return window.__rr.engine.showcaseTrick;
     })()`);
     await sleep(30);
     report.screenshots.push(await captureShot('10_freestyle_sideswing_figure8.png'));
 
-    // 切换到第 2 位初始角色【街头鬼步舞娘·小葵 (boy)】，展示勾脚鬼步舞跳；再切到第 4 位未解锁【终极隐藏角色 ？？？ (duck)】展示神秘黑影『?』！
+    // 第 4 次点击 -> 'double' (4/5 极速双摇)，截取美咲【Pose 6 大幅张臂绷脚尖 132px 高空舒展飞跃 + 脚底纤细金绳大净空】特写！
+    await clickTrickDemoOnce();
+    await evalJs(`(() => {
+      const beatSec = 60 / 104;
+      window.__rr.audio._simT = (0.45 - 0.5 + 1) * beatSec;
+      window.__rr.engine._updateShowcaseDemo(0.016);
+      return window.__rr.engine.showcaseTrick;
+    })()`);
+    await sleep(30);
+    report.screenshots.push(await captureShot('13_misaki_open_leap_double.png'));
+
+    // 第 5 次 ('hayabusa') -> 第 6 次 (回静态) -> 第 7 次 ('boxer' 1/5 钟摆鬼步)，再切到街头鬼步舞娘·小葵 (boy) 截取底鼓腾空勾脚舞步！
+    await clickTrickDemoOnce();
+    await clickTrickDemoOnce();
+    await clickTrickDemoOnce();
     await evalJs(`(() => {
       const rHit = window.__rr.detailDebug.hit.right;
       const r = document.getElementById('gameCanvas').getBoundingClientRect();
       const cx = r.left + ((rHit.x + rHit.w * 0.5) / 750) * r.width;
       const cy = r.top + ((rHit.y + rHit.h * 0.5) / window.__rr.session.H) * r.height;
       document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
-      const g = window.__rr.engine;
-      g.setShowcaseTrick('boxer');
-      g.showcasePhase = 0.45; g.phase = 0.45; g.ropePhase = 0.45;
-      g.isAirborne = true; g.jumpDuration = 0.28; g.jumpTimer = 0.14; g.heroYOffset = -44;
-      return g.heroId;
+      const beatSec = 60 / 104;
+      window.__rr.audio._simT = (0.45 - 0.5 + 1) * beatSec;
+      window.__rr.engine._updateShowcaseDemo(0.016);
+      return window.__rr.engine.heroId;
     })()`);
-    await sleep(40);
+    await sleep(30);
     report.screenshots.push(await captureShot('11_aoi_street_shuffle_kick.png'));
 
-    // 切到未解锁的 50 跳终极隐藏角色 (duck, score=43 < 50 -> 仍处于未解锁神秘剪影态！)
+    // 释放 _simT，切到未解锁的 50 跳终极隐藏角色 (duck)
     await evalJs(`(() => {
+      window.__rr.audio._simT = undefined;
       window.__rr.session.charIdx = 3; // duck (50-Jump Secret SSR Rin)
       const g = window.__rr.engine;
       g.setShowcaseTrick(null);

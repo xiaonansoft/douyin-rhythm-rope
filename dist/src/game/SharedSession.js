@@ -171,7 +171,7 @@ export function createSharedSession(canvas, isDyHost = false) {
   const engine = new RhythmRopeEngine(canvas, {
     getBgmTime: () => audio.getBgmCurrentTime(),
     onBeatCue: (info) => audio.playBeatCue(info),
-    onFloorSlap: () => audio.playFloorSlap(),
+    onFloorSlap: (info) => audio.playFloorSlap(info && info.vol != null ? info.vol : 0.72),
     onStageChange: ({ stageKey, phase }) => {
       audio.setStageTrack(stageKey, phase);
       audio.playStageUp();

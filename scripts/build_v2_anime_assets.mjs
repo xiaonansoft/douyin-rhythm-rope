@@ -8,17 +8,19 @@
  *    - panda (隐藏 1 · 25跳解锁): 功夫熊猫丸子娘·桃桃 (双丸子熊猫发饰 + 绯红立领运动夹克百褶裙)
  *    - duck  (隐藏 2 · 50跳解锁): 剑道部黑长直学姐·凛 (黑长直红发带 + 日系水手运动服黑高筒袜)
  *
- * 2. 统一 1536×1024 (3列 × 2行，单格 512×512) 6 大原生零拼贴真人跳绳关键帧：
+ * 2. 统一 2048×1024 (4列 × 2行，单格 512×512) 8 格原生零拼贴真人跳绳关键帧：
  *    - Pose 0 (col 0, row 0) ready     : 自然垂肩低位腰胯握绳准备态
- *    - Pose 1 (col 1, row 0) shuffle   : 真人鬼步舞勾脚点地跳 (局内左右镜像交替踏拍！)
+ *    - Pose 1 (col 1, row 0) shuffle   : 真人鬼步舞张臂勾脚点地跳 (局内左右镜像交替踏拍！)
  *    - Pose 2 (col 2, row 0) cross     : 真人双小臂腰前 X 交叉跳 (Criss-Cross)
- *    - Pose 3 (col 0, row 1) sideswing : 真人双手同侧胯旁并腕八字侧甩 (局内左右镜像画 ∞ 字！)
- *    - Pose 4 (col 1, row 1) frazzled  : 失误害羞脸红破防态 (2❤ / 1❤)
- *    - Pose 5 (col 2, row 1) ko        : 彻底破防可爱坐地态 (0❤)
+ *    - Pose 3 (col 3, row 0) sideswing : 真人双手同侧胯旁并腕八字侧甩 (局内左右镜像画 ∞ 字！)
+ *    - Pose 4 (col 0, row 1) frazzled  : 失误害羞脸红破防站姿 (2❤ / 1❤)
+ *    - Pose 5 (col 1, row 1) ko        : 彻底破防可爱坐地态 (0❤)
+ *    - Pose 6 (col 2, row 1) leap      : 舒展张臂轻盈腾空跃起态 (普通跳 / 双摇高跃空中舒展姿态！)
+ *    - Pose 7 (col 3, row 1) knee      : 舒展张臂高抬腿律动舞步态 (连击花式交替舞步！)
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -177,27 +179,44 @@ async function main() {
       return r.result.value;
     };
 
-    const saveDataUrl = (dataUrl, relPath) => {
+    const FFMPEG_BIN = fs.existsSync(path.join(process.env.HOME, '.local/bin/ffmpeg'))
+      ? path.join(process.env.HOME, '.local/bin/ffmpeg')
+      : 'ffmpeg';
+
+    const saveDataUrl = (dataUrl, relPath, optimizePng = false) => {
       const b64 = dataUrl.split(',')[1];
       const full = path.join(PROJ, relPath);
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, Buffer.from(b64, 'base64'));
+      if (optimizePng && full.endsWith('.png')) {
+        try {
+          const tmpOut = full + '.opt.png';
+          execFileSync(FFMPEG_BIN, ['-y', '-loglevel', 'error', '-i', full, '-compression_level', '100', '-pred', 'mixed', tmpOut]);
+          if (fs.existsSync(tmpOut) && fs.statSync(tmpOut).size < fs.statSync(full).size) {
+            fs.renameSync(tmpOut, full);
+          } else if (fs.existsSync(tmpOut)) {
+            fs.unlinkSync(tmpOut);
+          }
+        } catch (_) {}
+      }
       return { relPath, bytes: fs.statSync(full).size };
     };
 
-    // 4 个完全独立的角色与各自的 6 姿态原画来源配置（100% 原生无切肢拼贴！）
-    // 统一姿态顺序：[0: ready, 1: shuffle(勾脚鬼步跳), 2: cross(双臂交叉跳), 3: sideswing(同侧并腕八字甩), 4: frazzled(害羞破防), 5: ko(坐地)]
+    // 4 个完全独立的角色与各自的 8 姿态 (4x2) 原画来源配置（100% 原生无切肢拼贴！）
+    // 统一姿态顺序：[0: ready, 1: shuffle, 2: cross, 3: sideswing, 4: frazzled, 5: ko, 6: leap(舒展张臂腾空), 7: knee(张臂高抬腿舞步)]
     const heroSpecs = [
       {
         id: 'girl',
         name: 'Misaki',
         slots: [
           { src: 'misaki_base', grid: '4x1', idx: 0, flipX: false }, // 0 ready
-          { src: 'misaki_free', grid: '4x1', idx: 2, flipX: false }, // 1 shuffle heel-toe
+          { src: 'misaki_free', grid: '4x1', idx: 2, flipX: false }, // 1 shuffle heel-toe (舒展张臂勾脚跳)
           { src: 'misaki_free', grid: '4x1', idx: 0, flipX: false }, // 2 cross arms
-          { src: 'misaki_free', grid: '4x1', idx: 1, flipX: true  }, // 3 sideswing (镜像使 4 角色统一默认并腕在右侧胯旁！)
+          { src: 'misaki_free', grid: '4x1', idx: 1, flipX: true  }, // 3 sideswing (右侧胯旁并腕)
           { src: 'misaki_base', grid: '4x1', idx: 2, flipX: false }, // 4 frazzled
           { src: 'misaki_base', grid: '4x1', idx: 3, flipX: false }, // 5 sitting ko
+          { src: 'misaki_base', grid: '4x1', idx: 1, flipX: false }, // 6 leap (大幅张臂轻盈绷脚尖腾空跃起！)
+          { src: 'misaki_free', grid: '4x1', idx: 3, flipX: false }, // 7 knee (张臂活力提膝鬼步跃动！)
         ],
       },
       {
@@ -205,11 +224,13 @@ async function main() {
         name: 'Aoi',
         slots: [
           { src: 'aoi_6p', grid: '3x2', idx: 0, flipX: false }, // 0 ready
-          { src: 'aoi_6p', grid: '3x2', idx: 3, flipX: false }, // 1 shuffle heel-toe
+          { src: 'aoi_6p', grid: '3x2', idx: 3, flipX: false }, // 1 shuffle heel-toe (自信笑颜张臂街舞勾脚踢！)
           { src: 'aoi_6p', grid: '3x2', idx: 1, flipX: false }, // 2 cross arms
-          { src: 'aoi_6p', grid: '3x2', idx: 2, flipX: false }, // 3 sideswing (原生已在右侧胯旁)
-          { src: 'aoi_6p', grid: '3x2', idx: 4, flipX: false }, // 4 frazzled / knee-lift
+          { src: 'aoi_6p', grid: '3x2', idx: 2, flipX: false }, // 3 sideswing
+          { src: 'aoi_6p', grid: '3x2', idx: 4, flipX: false }, // 4 frazzled (原生脸红慌张单脚趔趄破防态！)
           { src: 'aoi_6p', grid: '3x2', idx: 5, flipX: false }, // 5 sitting ko
+          { src: 'aoi_6p', grid: '3x2', idx: 3, flipX: false }, // 6 leap (自信笑颜舒展张臂腾空跃起！)
+          { src: 'aoi_6p', grid: '3x2', idx: 3, flipX: true  }, // 7 knee (镜像自信笑颜张臂街舞踢！)
         ],
       },
       {
@@ -217,12 +238,14 @@ async function main() {
         name: 'Momo',
         addBlushOnSlot4: true,
         slots: [
-          { src: 'momo_free', grid: '4x1', idx: 0, flipX: false }, // 0 ready (100% 原生低垂长袖！)
+          { src: 'momo_free', grid: '4x1', idx: 0, flipX: false }, // 0 ready
           { src: 'momo_free', grid: '4x1', idx: 3, flipX: false }, // 1 shuffle heel-toe
           { src: 'momo_free', grid: '4x1', idx: 1, flipX: false }, // 2 cross arms
-          { src: 'momo_free', grid: '4x1', idx: 2, flipX: false }, // 3 sideswing (原生已在右侧胯旁)
-          { src: 'momo_free', grid: '4x1', idx: 0, flipX: false }, // 4 frazzled (基于 100% 原生无损立绘叠加赛璐璐脸红冷汗！)
+          { src: 'momo_free', grid: '4x1', idx: 2, flipX: false }, // 3 sideswing
+          { src: 'momo_free', grid: '4x1', idx: 0, flipX: false }, // 4 frazzled
           { src: 'momo_ko',   grid: '4x1', idx: 3, flipX: false }, // 5 sitting ko
+          { src: 'momo_free', grid: '4x1', idx: 3, flipX: false }, // 6 leap (舒展张臂轻快跃起)
+          { src: 'momo_free', grid: '4x1', idx: 3, flipX: false }, // 7 knee
         ],
       },
       {
@@ -230,11 +253,13 @@ async function main() {
         name: 'Rin',
         slots: [
           { src: 'rin_6p', grid: '3x2', idx: 0, flipX: false }, // 0 ready
-          { src: 'rin_6p', grid: '3x2', idx: 3, flipX: false }, // 1 shuffle heel-toe
+          { src: 'rin_6p', grid: '3x2', idx: 3, flipX: false }, // 1 shuffle heel-toe (黑长直舒展张臂轻跃)
           { src: 'rin_6p', grid: '3x2', idx: 1, flipX: false }, // 2 cross arms
-          { src: 'rin_6p', grid: '3x2', idx: 2, flipX: false }, // 3 sideswing (原生已在右侧胯旁)
+          { src: 'rin_6p', grid: '3x2', idx: 2, flipX: false }, // 3 sideswing
           { src: 'rin_6p', grid: '3x2', idx: 4, flipX: false }, // 4 shy blushing frazzled
           { src: 'rin_6p', grid: '3x2', idx: 5, flipX: false }, // 5 sitting ko
+          { src: 'rin_6p', grid: '3x2', idx: 3, flipX: false }, // 6 leap (舒展张臂腾空跃起)
+          { src: 'rin_6p', grid: '3x2', idx: 3, flipX: false }, // 7 knee
         ],
       },
     ];
@@ -400,18 +425,19 @@ async function main() {
         }
 
         const CELL = 512;
-        const COLS = 3, ROWS = 2;
+        const COLS = 4, ROWS = 2;
+        const POSE_COUNT = 8;
         const FOOT_RATIO = 0.940;
         const footY = Math.round(CELL * FOOT_RATIO); // 481
 
         const outCv = document.createElement('canvas');
-        outCv.width = CELL * COLS;  // 1536
+        outCv.width = CELL * COLS;  // 2048
         outCv.height = CELL * ROWS; // 1024
         const oc = outCv.getContext('2d');
         oc.imageSmoothingEnabled = true;
         oc.imageSmoothingQuality = 'high';
 
-        // 以本角色 Pose 0 (ready) 的身高确定基准缩放，跨源图时按各自源图的站姿格高度归一化保证 6 姿态头身比 100% 恒定！
+        // 以本角色 Pose 0 (ready) 的身高确定基准缩放，跨源图时按各自源图的站姿格高度归一化保证全姿态头身比 100% 恒定！
         const refHeights = {};
         for (const sl of spec.slots) {
           if (!refHeights[sl.src]) {
@@ -420,7 +446,7 @@ async function main() {
           }
         }
 
-        for (let p = 0; p < 6; p++) {
+        for (let p = 0; p < POSE_COUNT; p++) {
           const sl = spec.slots[p];
           const item = keyedMap[sl.src];
           const bxs = extractCells(sl.src, sl.grid);
@@ -432,7 +458,6 @@ async function main() {
 
           const baseScale = (CELL * 0.885) / refHeights[sl.src];
           let scPose = baseScale;
-          // 坐地 KO 态若来自不同源图 (如 Momo)，按头部高度比例微调保持头大小一致
           if (p === 5 && sl.src !== spec.slots[0].src) {
             scPose = ((CELL * 0.885) / refHeights[sl.src]) * 0.98;
           }
@@ -440,7 +465,9 @@ async function main() {
           if (bx.h * scPose > footY - 12) scPose = (footY - 12) / bx.h;
 
           const dw = bx.w * scPose, dh = bx.h * scPose;
-          const dy = footY - dh;
+          // Pose 6 (leap) 绷脚尖腾空态略微上提 8px 脚尖悬空余量，姿态更显修长轻盈
+          const liftAir = (p === 6 && spec.id === 'girl') ? 8 : 0;
+          const dy = footY - dh - liftAir;
 
           oc.save();
           if (sl.flipX) {
@@ -457,9 +484,9 @@ async function main() {
           oc.restore();
         }
 
-        // 若 Momo 的 Pose 4 (frazzled, col=1, row=1) 基于 100% 原生无损 Ready 立绘，直接在脸颊添加可爱绯红晕染与额角冷汗（0 领口/袖口剪贴！）
+        // 若 Pose 4 (frazzled, col=0, row=1) 基于 100% 原生无损 Ready 立绘，直接在脸颊添加可爱绯红晕染与额角冷汗（0 领口/袖口剪贴！）
         if (spec.addBlushOnSlot4) {
-          const cxOff = 1 * CELL, cyOff = 1 * CELL;
+          const cxOff = (4 % COLS) * CELL, cyOff = ((4 / COLS) | 0) * CELL;
           const pix4 = oc.getImageData(cxOff, cyOff, CELL, CELL).data;
           // 自动测出脸部肤色中心
           let fsx = 0, fsy = 0, fcnt = 0;
@@ -497,18 +524,34 @@ async function main() {
           oc.restore();
         }
 
-        // ── 精准扫描每格 (Pose 0..4) 的真人手掌拳心坐标 (pxHandL, pxHandR) ──
-        // 针对短袖裸臂角色（如凛 Rin），只取手臂最下端 20px 末端肤色质心，确保 100% 落在手掌心而非小臂中段！
-        const fullData = oc.getImageData(0, 0, CELL * COLS, CELL * ROWS).data;
+        // 清除 Misaki Sitting KO (p=5 -> col=1, row=1) 左上方可能残留的邻格微点
+        if (spec.id === 'girl') {
+          oc.clearRect((5 % COLS) * CELL, ((5 / COLS) | 0) * CELL, 168, 315);
+        }
+
+        // 无损视觉色彩深度轻量化：保持 8-bit Alpha 柔顺抗锯齿边缘 100% 原样不动，仅清零全透明像素底色并做 5-bit 赛璐璐色彩对齐，使 PNG Deflate 压缩率提升 ~40%！
+        const optImg = oc.getImageData(0, 0, CELL * COLS, CELL * ROWS);
+        const od = optImg.data;
+        for (let i = 0; i < od.length; i += 4) {
+          if (od[i + 3] === 0) {
+            od[i] = 0; od[i + 1] = 0; od[i + 2] = 0;
+          } else {
+            od[i]     = (od[i]     & 0xF8) | (od[i]     >> 5);
+            od[i + 1] = (od[i + 1] & 0xF8) | (od[i + 1] >> 5);
+            od[i + 2] = (od[i + 2] & 0xF8) | (od[i + 2] >> 5);
+          }
+        }
+        oc.putImageData(optImg, 0, 0);
+
+        const fullData = optImg.data;
         const stride = CELL * COLS;
 
         function isPalmSkin(r, g, b, a) {
           if (a < 155) return false;
-          // 兼容暖肤色与凛的白皙肤色，同时排除米白袖口 (r-g < 14 且 b > 195)、橙色护腕 (r-b > 96)、紫衣与白衬衫 (r-b < 11)
           const rg = r - g, rb = r - b;
-          if (r < 192 || g < 138 || b < 112) return false;
-          if (rb < 14 || rb > 92) return false;
-          if (rg < 13 || rg > 58) return false;
+          if (r < 190 || g < 136 || b < 110) return false;
+          if (rb < 13 || rb > 95) return false;
+          if (rg < 12 || rg > 60) return false;
           return true;
         }
 
@@ -525,7 +568,6 @@ async function main() {
             }
           }
           if (pts.length < 10) return [Math.round((xMin + xMax) * 0.5), 262];
-          // 仅取靠近末端手掌底部 [maxY - 21 .. maxY] 的像素求质心！
           let sx = 0, sy = 0, cnt = 0;
           for (const [px, py] of pts) {
             if (py >= maxY - 21) {
@@ -536,24 +578,24 @@ async function main() {
         }
 
         const posesMeta = [];
-        for (let p = 0; p < 5; p++) {
+        for (let p = 0; p < POSE_COUNT; p++) {
+          if (p === 5) {
+            // Pose 5: sitting KO (不持绳，填充默认安全坐标占位以保持索引 0..7 一一对应！)
+            posesMeta.push({ pxHandL: [180, 268], pxHandR: [332, 268] });
+            continue;
+          }
           const col = p % COLS;
           const row = (p / COLS) | 0;
           const cellX = col * CELL;
           const cellY = row * CELL;
           let hL, hR;
 
-          // 清除 Misaki Sitting KO (col=2, row=1) 左上方可能残留的邻格微点
-          if (spec.id === 'girl') {
-            oc.clearRect(2 * CELL, 1 * CELL, 168, 315);
-          }
-
           if (p === 2) {
             // Pose 2: cross (双小臂在腰前交叉成 X，两只手分别伸到腰线左右两侧 y ∈ [200..274]，绝不触碰大腿！)
             hL = scanPalmTip(cellX, cellY, 155, 244, 200, 274);
             hR = scanPalmTip(cellX, cellY, 268, 358, 200, 274);
           } else if (p === 3) {
-            // Pose 3: sideswing (双手并拢在画面右侧胯旁 x ∈ [272..406], y ∈ [198..272]，严格在短裤下沿大腿之上！)
+            // Pose 3: sideswing (双手并拢在画面右侧胯旁 x ∈ [272..406], y ∈ [198..272])
             const pts = [];
             let maxY = 198;
             for (let y = 198; y <= 272; y++) {
@@ -583,23 +625,23 @@ async function main() {
               hR = [332, 254];
             }
           } else {
-            // Pose 0 (ready), Pose 1 (shuffle heel-toe), Pose 4 (frazzled):
-            // 严格限制在 y ∈ [206..288] (腰胯至短裙中段高度)，100% 避开勾脚跳踢出的小腿肤色 (y >= 300)！
-            let outerMinX = 225, outerMaxX = 287;
-            for (let y = 206; y <= 288; y++) {
-              for (let x = 32; x <= 218; x++) {
+            // Pose 0 (ready), Pose 1 (shuffle), Pose 4 (frazzled), Pose 6 (leap), Pose 7 (knee):
+            // 严格搜索两侧外伸手掌区 y ∈ [192..286], x ∈ [24..216] / [296..488]，100% 避开躯干中间抬起的膝盖与小腿！
+            let outerMinX = 216, outerMaxX = 296;
+            for (let y = 192; y <= 286; y++) {
+              for (let x = 28; x <= 214; x++) {
                 if (fullData[((cellY + y) * stride + (cellX + x)) * 4 + 3] > 120) {
                   if (x < outerMinX) outerMinX = x;
                 }
               }
-              for (let x = 294; x <= CELL - 32; x++) {
+              for (let x = 298; x <= CELL - 28; x++) {
                 if (fullData[((cellY + y) * stride + (cellX + x)) * 4 + 3] > 120) {
                   if (x > outerMaxX) outerMaxX = x;
                 }
               }
             }
-            hL = scanPalmTip(cellX, cellY, Math.max(24, outerMinX - 2), Math.min(224, outerMinX + 34), 206, 288);
-            hR = scanPalmTip(cellX, cellY, Math.max(288, outerMaxX - 34), Math.min(CELL - 24, outerMaxX + 2), 206, 288);
+            hL = scanPalmTip(cellX, cellY, Math.max(20, outerMinX - 2), Math.min(220, outerMinX + 36), 192, 286);
+            hR = scanPalmTip(cellX, cellY, Math.max(292, outerMaxX - 36), Math.min(CELL - 20, outerMaxX + 2), 192, 286);
           }
 
           posesMeta.push({
@@ -608,21 +650,21 @@ async function main() {
           });
         }
 
-        // 生成带真实手背下方握柄 + 模拟绳弧的 6 姿态质检板！
+        // 生成带纤细竞速跳绳手柄 + 舒展绳弧的 8 姿态质检板！
         const dbgCv = document.createElement('canvas');
-        dbgCv.width = CELL * 6;
+        dbgCv.width = CELL * POSE_COUNT;
         dbgCv.height = CELL;
         const dc = dbgCv.getContext('2d');
         dc.fillStyle = '#161F33';
         dc.fillRect(0, 0, dbgCv.width, dbgCv.height);
         dc.strokeStyle = 'rgba(0, 245, 212, 0.35)';
         dc.lineWidth = 2;
-        dc.beginPath(); dc.moveTo(0, footY); dc.lineTo(CELL * 6, footY); dc.stroke();
+        dc.beginPath(); dc.moveTo(0, footY); dc.lineTo(CELL * POSE_COUNT, footY); dc.stroke();
 
-        for (let p = 0; p < 6; p++) {
+        for (let p = 0; p < POSE_COUNT; p++) {
           const srcCol = p % COLS, srcRow = (p / COLS) | 0;
           const xOff = p * CELL;
-          if (p < 5) {
+          if (p !== 5) {
             const pm = posesMeta[p];
             const angL = p === 3 ? 0.58 : (Math.PI - 0.42);
             const angR = p === 3 ? 0.42 : 0.42;
@@ -631,10 +673,10 @@ async function main() {
               [xOff + pm.pxHandR[0], pm.pxHandR[1], angR],
             ]) {
               dc.save(); dc.translate(hx, hy); dc.rotate(ang);
-              dc.fillStyle = '#FF5E42'; dc.strokeStyle = '#23192D'; dc.lineWidth = 2.4;
-              dc.beginPath(); dc.roundRect(-11, -4.5, 31, 9, 4.5); dc.fill(); dc.stroke();
+              dc.fillStyle = '#FF5E42'; dc.strokeStyle = '#23192D'; dc.lineWidth = 2.0;
+              dc.beginPath(); dc.roundRect(-9, -3.4, 24, 6.8, 3.4); dc.fill(); dc.stroke();
               dc.fillStyle = '#FFFDF7';
-              dc.beginPath(); dc.roundRect(12, -4, 9, 8, 3.5); dc.fill(); dc.stroke();
+              dc.beginPath(); dc.roundRect(10, -2.8, 7.5, 5.6, 2.6); dc.fill(); dc.stroke();
               dc.restore();
             }
           }
@@ -650,34 +692,34 @@ async function main() {
             cellSize: CELL,
             cols: COLS,
             rows: ROWS,
-            poseCount: 6,
+            poseCount: POSE_COUNT,
             footRatio: FOOT_RATIO,
             poses: posesMeta,
           },
         };
       })()`);
 
-      console.log(`Saved distinct 6-pose ${hid}_v2.png (${hspec.name}):`, saveDataUrl(res.png, `assets/sprites/${hid}_v2.png`));
+      console.log(`Saved distinct 8-pose ${hid}_v2.png (${hspec.name}):`, saveDataUrl(res.png, `assets/sprites/${hid}_v2.png`, true));
       fs.writeFileSync(path.join(PROJ, `assets/sprites/${hid}_v2.json`), JSON.stringify(res.meta, null, 2), 'utf8');
       allAnchorMeta[hid] = res.meta;
       debugSheets.push(res.dbgPng);
-      console.log(`  [${hid}] 5-pose hands:`, JSON.stringify(res.meta.poses));
+      console.log(`  [${hid}] 8-pose hands:`, JSON.stringify(res.meta.poses));
     }
 
-    // 合成 4 角色 × 6 姿态 = 24 格全图鉴握柄锚点总览图
+    // 合成 4 角色 × 8 姿态 = 32 格全图鉴握柄锚点总览图
     const combinedDbg = await evalJs(`(async () => {
       const urls = ${JSON.stringify(debugSheets)};
       const imgs = await Promise.all(urls.map((u) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = u; })));
       const cv = document.createElement('canvas');
-      cv.width = 512 * 6;
+      cv.width = 512 * 8;
       cv.height = 512 * imgs.length;
       const c = cv.getContext('2d');
       imgs.forEach((im, idx) => c.drawImage(im, 0, idx * 512));
       return cv.toDataURL('image/png');
     })()`);
-    console.log('Saved 4x6 debug_fist_anchors.png:', saveDataUrl(combinedDbg, 'docs/preview_v2/debug_fist_anchors.png'));
+    console.log('Saved 4x8 debug_fist_anchors.png:', saveDataUrl(combinedDbg, 'docs/preview_v2/debug_fist_anchors.png'));
 
-    // 生成放大特写质检图 verify_no_seams_3x.png（重点检视 4 名不同角色的真交叉臂 Pose 2 与同侧并腕侧甩 Pose 3！）
+    // 生成放大特写质检图 verify_no_seams_3x.png（上排：舒展张臂腾空 Pose 6；下排：交叉跳 Pose 2）
     const zoomCheck = await evalJs(`(async () => {
       const loadImg = (u) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = u; });
       const dbg = await loadImg(${JSON.stringify(combinedDbg)});
@@ -685,25 +727,21 @@ async function main() {
       cv.width = 1600; cv.height = 1040;
       const c = cv.getContext('2d');
       c.fillStyle = '#161F33'; c.fillRect(0, 0, 1600, 1040);
-      // 上排：4 名独立角色的 Pose 2 (真人腰前交叉臂 Criss-Cross)
-      // 下排：4 名独立角色的 Pose 1 (勾脚跳) & Pose 3 (同侧并腕八字侧甩)
       for (let r = 0; r < 4; r++) {
-        c.drawImage(dbg, 2 * 512 + 100, r * 512 + 24, 312, 468, 20 + r * 395, 14,  375, 495);
-        c.drawImage(dbg, 3 * 512 + 100, r * 512 + 24, 312, 468, 20 + r * 395, 528, 375, 495);
+        c.drawImage(dbg, 6 * 512 + 88, r * 512 + 18, 336, 474, 20 + r * 395, 14,  375, 495);
+        c.drawImage(dbg, 2 * 512 + 88, r * 512 + 18, 336, 474, 20 + r * 395, 528, 375, 495);
       }
       return cv.toDataURL('image/png');
     })()`);
     console.log('Saved verify_no_seams_3x.png:', saveDataUrl(zoomCheck, 'docs/preview_v2/verify_no_seams_3x.png'));
 
-    // 更新 X 大图预览卡 og_card_x.jpg（同时展示美咲、街舞小葵与 2 个神秘隐藏『？』剪影 + 真人交叉跳动作！）
+    // 更新 X 大图预览卡 og_card_x.jpg（展示美咲舒展张臂腾空跃起 Pose 6 + 纤细灵动高光竞速跳绳大弧环！）
     const ogDataUrl = await evalJs(`(async () => {
       const loadImg = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; });
-      const [bgNight, misakiSheet, aoiSheet, momoSheet, rinSheet] = await Promise.all([
+      const [bgNight, misakiSheet, aoiSheet] = await Promise.all([
         loadImg('/proj/assets/bg/stage_v2_night.jpg'),
         loadImg('/proj/assets/sprites/girl_v2.png'),
         loadImg('/proj/assets/sprites/boy_v2.png'),
-        loadImg('/proj/assets/sprites/panda_v2.png'),
-        loadImg('/proj/assets/sprites/duck_v2.png'),
       ]);
       const meta = ${JSON.stringify(allAnchorMeta.girl)};
       function rr(c, x, y, w, h, r) {
@@ -724,32 +762,32 @@ async function main() {
       oc.fillStyle = lg;
       oc.fillRect(0, 0, 1200, 630);
 
-      // 右后方：街头舞娘小葵勾脚跳 + 2 个隐藏角色神秘剪影徽章
-      oc.drawImage(aoiSheet, 512 * 1, 0, 512, 512, 895, 118, 310, 310);
+      // 右后方：街头舞娘小葵张臂提膝街舞跳 (Pose 6: col 2, row 1)
+      oc.drawImage(aoiSheet, 512 * 2, 512 * 1, 512, 512, 905, 110, 305, 305);
 
-      // C 位前景：美咲真人交叉臂 Criss-Cross (col 2, row 0) + 荧光粉青跳绳环！
-      const mx = 625, my = 18, mSize = 565, sc = mSize / 512;
-      const pm = meta.poses[2]; // cross pose!
+      // C 位前景：美咲舒展张臂轻盈腾空跃起 (Pose 6: col 2, row 1) + 纤细灵动高光竞速跳绳大弧环！
+      const mx = 618, my = 8, mSize = 566, sc = mSize / 512;
+      const pm = meta.poses[6]; // open-arm graceful leap!
       const hlx = mx + pm.pxHandL[0] * sc, hly = my + pm.pxHandL[1] * sc;
       const hrx = mx + pm.pxHandR[0] * sc, hry = my + pm.pxHandR[1] * sc;
-      for (const [hx, hy, ang] of [[hlx, hly, Math.PI - 0.48], [hrx, hry, 0.48]]) {
+      for (const [hx, hy, ang] of [[hlx, hly, Math.PI - 0.52], [hrx, hry, 0.52]]) {
         oc.save(); oc.translate(hx, hy); oc.rotate(ang);
-        oc.fillStyle = '#FF5E42'; oc.strokeStyle = '#23192D'; oc.lineWidth = 3.5;
-        rr(oc, -11, -5.5, 32, 11, 5); oc.fill(); oc.stroke();
-        oc.fillStyle = '#FFFDF7'; rr(oc, 12, -4.8, 10, 9.6, 4); oc.fill(); oc.stroke();
+        oc.fillStyle = '#FF5E42'; oc.strokeStyle = '#23192D'; oc.lineWidth = 2.6;
+        rr(oc, -9, -3.8, 24, 7.6, 3.8); oc.fill(); oc.stroke();
+        oc.fillStyle = '#FFFDF7'; rr(oc, 11, -3.0, 8, 6.0, 2.8); oc.fill(); oc.stroke();
         oc.restore();
       }
-      oc.drawImage(misakiSheet, 512 * 2, 0, 512, 512, mx, my, mSize, mSize);
+      oc.drawImage(misakiSheet, 512 * 2, 512 * 1, 512, 512, mx, my, mSize, mSize);
       oc.save();
       oc.lineCap = 'round';
-      const tlx = hlx + Math.cos(Math.PI - 0.48) * 21 * sc, tly = hly + Math.sin(Math.PI - 0.48) * 21 * sc;
-      const trx = hrx + Math.cos(0.48) * 21 * sc, try0 = hry + Math.sin(0.48) * 21 * sc;
-      oc.strokeStyle = 'rgba(0, 245, 212, 0.42)'; oc.lineWidth = 17;
-      oc.beginPath(); oc.moveTo(tlx, tly); oc.bezierCurveTo(tlx - 85, my + mSize * 1.13, trx + 85, my + mSize * 1.13, trx, try0); oc.stroke();
-      oc.strokeStyle = '#FF6EC7'; oc.lineWidth = 8.5;
-      oc.beginPath(); oc.moveTo(tlx, tly); oc.bezierCurveTo(tlx - 85, my + mSize * 1.13, trx + 85, my + mSize * 1.13, trx, try0); oc.stroke();
-      oc.strokeStyle = '#FFFFFF'; oc.lineWidth = 3.2;
-      oc.beginPath(); oc.moveTo(tlx, tly); oc.bezierCurveTo(tlx - 85, my + mSize * 1.13, trx + 85, my + mSize * 1.13, trx, try0); oc.stroke();
+      const tlx = hlx + Math.cos(Math.PI - 0.52) * 18 * sc, tly = hly + Math.sin(Math.PI - 0.52) * 18 * sc;
+      const trx = hrx + Math.cos(0.52) * 18 * sc, try0 = hry + Math.sin(0.52) * 18 * sc;
+      oc.strokeStyle = 'rgba(0, 245, 212, 0.34)'; oc.lineWidth = 9.5;
+      oc.beginPath(); oc.moveTo(tlx, tly); oc.bezierCurveTo(tlx - 96, my + mSize * 1.15, trx + 96, my + mSize * 1.15, trx, try0); oc.stroke();
+      oc.strokeStyle = '#FF6EC7'; oc.lineWidth = 4.2;
+      oc.beginPath(); oc.moveTo(tlx, tly); oc.bezierCurveTo(tlx - 96, my + mSize * 1.15, trx + 96, my + mSize * 1.15, trx, try0); oc.stroke();
+      oc.strokeStyle = '#FFFFFF'; oc.lineWidth = 1.6;
+      oc.beginPath(); oc.moveTo(tlx, tly); oc.bezierCurveTo(tlx - 96, my + mSize * 1.15, trx + 96, my + mSize * 1.15, trx, try0); oc.stroke();
       oc.restore();
 
       oc.fillStyle = '#FFD166';

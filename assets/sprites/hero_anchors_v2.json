@@ -1,11 +1,11 @@
 {
   "girl": {
-    "atlasWidth": 1536,
+    "atlasWidth": 2048,
     "atlasHeight": 1024,
     "cellSize": 512,
-    "cols": 3,
+    "cols": 4,
     "rows": 2,
-    "poseCount": 6,
+    "poseCount": 8,
     "footRatio": 0.94,
     "poses": [
       {
@@ -24,7 +24,7 @@
           268
         ],
         "pxHandR": [
-          343,
+          342,
           266
         ]
       },
@@ -57,16 +57,46 @@
           340,
           270
         ]
+      },
+      {
+        "pxHandL": [
+          180,
+          268
+        ],
+        "pxHandR": [
+          332,
+          268
+        ]
+      },
+      {
+        "pxHandL": [
+          171,
+          241
+        ],
+        "pxHandR": [
+          337,
+          241
+        ]
+      },
+      {
+        "pxHandL": [
+          170,
+          262
+        ],
+        "pxHandR": [
+          339,
+          263
+        ]
       }
     ]
   },
   "boy": {
-    "atlasWidth": 1536,
+    "atlasWidth": 2048,
     "atlasHeight": 1024,
     "cellSize": 512,
-    "cols": 3,
+    "cols": 4,
     "rows": 2,
-    "poseCount": 6,
+    "poseCount": 8,
     "footRatio": 0.94,
     "poses": [
       {
@@ -115,19 +145,49 @@
           265
         ],
         "pxHandR": [
-          341,
+          342,
           265
+        ]
+      },
+      {
+        "pxHandL": [
+          180,
+          268
+        ],
+        "pxHandR": [
+          332,
+          268
+        ]
+      },
+      {
+        "pxHandL": [
+          172,
+          272
+        ],
+        "pxHandR": [
+          340,
+          267
+        ]
+      },
+      {
+        "pxHandL": [
+          171,
+          267
+        ],
+        "pxHandR": [
+          339,
+          272
         ]
       }
     ]
   },
   "panda": {
-    "atlasWidth": 1536,
+    "atlasWidth": 2048,
     "atlasHeight": 1024,
     "cellSize": 512,
-    "cols": 3,
+    "cols": 4,
     "rows": 2,
-    "poseCount": 6,
+    "poseCount": 8,
     "footRatio": 0.94,
     "poses": [
       {
@@ -152,7 +212,7 @@
       },
       {
         "pxHandL": [
-          221,
+          222,
           246
         ],
         "pxHandR": [
@@ -179,21 +239,51 @@
           325,
           274
         ]
+      },
+      {
+        "pxHandL": [
+          180,
+          268
+        ],
+        "pxHandR": [
+          332,
+          268
+        ]
+      },
+      {
+        "pxHandL": [
+          183,
+          266
+        ],
+        "pxHandR": [
+          330,
+          271
+        ]
+      },
+      {
+        "pxHandL": [
+          183,
+          266
+        ],
+        "pxHandR": [
+          330,
+          271
+        ]
       }
     ]
   },
   "duck": {
-    "atlasWidth": 1536,
+    "atlasWidth": 2048,
     "atlasHeight": 1024,
     "cellSize": 512,
-    "cols": 3,
+    "cols": 4,
     "rows": 2,
-    "poseCount": 6,
+    "poseCount": 8,
     "footRatio": 0.94,
     "poses": [
       {
         "pxHandL": [
-          187,
+          186,
           271
         ],
         "pxHandR": [
@@ -204,7 +294,7 @@
       {
         "pxHandL": [
           188,
-          274
+          273
         ],
         "pxHandR": [
           334,
@@ -239,6 +329,36 @@
         "pxHandR": [
           329,
           267
+        ]
+      },
+      {
+        "pxHandL": [
+          180,
+          268
+        ],
+        "pxHandR": [
+          332,
+          268
+        ]
+      },
+      {
+        "pxHandL": [
+          188,
+          273
+        ],
+        "pxHandR": [
+          334,
+          265
+        ]
+      },
+      {
+        "pxHandL": [
+          188,
+          273
+        ],
+        "pxHandR": [
+          334,
+          265
         ]
       }
     ]

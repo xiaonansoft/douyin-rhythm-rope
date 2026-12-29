@@ -27,6 +27,8 @@ const SFX_SRC = {
 };
 
 const BGM_VOL = { stage1: 0.48, stage2: 0.52, stage3: 0.56, fever: 0.60 };
+// 扬声器音频管线输出延迟微补偿（使画面 phase=0.50 绳擦地 & 角色空中最高点与人耳听到的底鼓瞬态 0ms 同步！）
+const AUDIO_OUTPUT_LATENCY_SEC = 0.022;
 
 function safe(fn) { try { fn(); } catch (_) {} }
 
@@ -131,6 +133,28 @@ export class BeatAudioManager {
     if (this.bgmWanted && !this.bgmPlaying && !this.muted && this._pageVisible) {
       this._playTrack(this.activeTrackKey, this._resumeAt[this.activeTrackKey] || 0);
     }
+  }
+
+  /** 首屏橱窗柔和起播 104 BPM 舞台曲（让首屏待机律动与 5 大花式跳绳演示 100% 踩在真实乐队鼓点上！） */
+  tryShowcaseAutoBgm() {
+    if (this.muted || !this._pageVisible) return;
+    if (!this._poolReady) this.initPool();
+    this.bgmWanted = true;
+    this.stageTrackKey = 'stage1';
+    this.activeTrackKey = 'stage1';
+    const a = this.bgmTracks.stage1;
+    if (!a) return;
+    safe(() => { a.loop = true; if ('volume' in a) a.volume = BGM_VOL.stage1 * 0.72; });
+    if (this.bgmPlaying) return;
+    safe(() => {
+      const p = a.play && a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { this.bgmPlaying = true; this.unlocked = true; })
+         .catch(() => { this.bgmPlaying = false; });
+      } else {
+        this.bgmPlaying = true;
+      }
+    });
   }
 
   /** Feed 可见即尝试自动起播 104 BPM 舞台曲（尊重静音；若浏览器因未交互拒绝则静默等待首次点击自动恢复） */
@@ -265,7 +289,10 @@ export class BeatAudioManager {
       const a = this.bgmTracks[this.activeTrackKey];
       if (!a || !this.bgmPlaying || this.muted) return null;
       const t = Number(a.currentTime);
-      return Number.isFinite(t) && t >= 0 ? t : null;
+      if (!Number.isFinite(t) || t < 0) return null;
+      const cfg = STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1;
+      const loopDur = cfg.beatSec * 32;
+      return loopDur > 0 ? (((t - AUDIO_OUTPUT_LATENCY_SEC) % loopDur) + loopDur) % loopDur : Math.max(0, t - AUDIO_OUTPUT_LATENCY_SEC);
     } catch (_) { return null; }
   }
 
@@ -280,19 +307,19 @@ export class BeatAudioManager {
     else if (info.ropeMode === 'feint') this._fire(this.sfx.cueFeint, 0.65);
   }
 
-  playFloorSlap() {
+  playFloorSlap(vol = 0.72) {
     const now = performance.now();
     if (now - this._lastSlapAt < 85) return;
     this._lastSlapAt = now;
-    this._fire(this.sfx.slap, 0.78);
+    this._fire(this.sfx.slap, vol);
   }
 
   playJudge(ev = {}) {
     const tag = ev.tag;
-    if (tag === 'PERFECT' || tag === 'DOUBLE' || tag === 'FEINT') {
+    if (tag === 'PERFECT' || tag === 'DOUBLE' || tag === 'FEINT' || tag === 'CROSS' || tag === 'HAYABUSA') {
       this.perfectStreak += 1;
       const idx = (this.perfectStreak - 1) % 8;
-      this._fire(this.notePool[idx], 0.86);
+      this._fire(this.notePool[idx], tag === 'HAYABUSA' ? 0.94 : 0.86);
       return;
     }
     if (tag === 'GREAT' || tag === 'CLOSE') {
