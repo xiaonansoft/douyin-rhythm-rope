@@ -1,86 +1,51 @@
 {
+  "atlasWidth": 2048,
+  "atlasHeight": 512,
   "cellSize": 512,
   "cols": 4,
   "footRatio": 0.94,
-  "fistPatchRatio": 0.0742,
   "poses": [
     {
-      "wristLX": -0.1657,
-      "wristLY": 0.5887,
-      "wristRX": 0.1562,
-      "wristRY": 0.5851,
-      "pxL": [
-        171,
-        180
+      "pxHandL": [
+        174,
+        263
       ],
-      "pxR": [
-        336,
-        181
+      "pxHandR": [
+        334,
+        263
       ],
-      "modeL": "skin",
-      "modeR": "skin"
+      "wristLX": -0.1602,
+      "wristLY": 0.4258,
+      "wristRX": 0.1523,
+      "wristRY": 0.4258
     },
     {
-      "wristLX": -0.1663,
-      "wristLY": 0.5634,
-      "wristRX": 0.1567,
-      "wristRY": 0.5594,
-      "pxL": [
-        171,
-        193
+      "pxHandL": [
+        170,
+        249
       ],
-      "pxR": [
-        336,
-        195
+      "pxHandR": [
+        337,
+        249
       ],
-      "modeL": "skin",
-      "modeR": "skin"
+      "wristLX": -0.168,
+      "wristLY": 0.4531,
+      "wristRX": 0.1582,
+      "wristRY": 0.4531
     },
     {
-      "wristLX": -0.1615,
-      "wristLY": 0.5664,
-      "wristRX": 0.1551,
-      "wristRY": 0.5678,
-      "pxL": [
-        173,
-        191
+      "pxHandL": [
+        172,
+        271
       ],
-      "pxR": [
-        335,
-        190
+      "pxHandR": [
+        340,
+        269
       ],
-      "modeL": "skin",
-      "modeR": "skin"
-    }
-  ],
-  "margins": [
-    {
-      "pose": 0,
-      "left": 160,
-      "right": 163,
-      "top": 28,
-      "bottom": 31
-    },
-    {
-      "pose": 1,
-      "left": 159,
-      "right": 163,
-      "top": 42,
-      "bottom": 41
-    },
-    {
-      "pose": 2,
-      "left": 162,
-      "right": 164,
-      "top": 41,
-      "bottom": 31
-    },
-    {
-      "pose": 3,
-      "left": 148,
-      "right": 150,
-      "top": 213,
-      "bottom": 31
+      "wristLX": -0.1641,
+      "wristLY": 0.4102,
+      "wristRX": 0.1641,
+      "wristRY": 0.4141
     }
   ]
 }

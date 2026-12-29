@@ -35,38 +35,38 @@ export const CHARACTER_ROSTER = [
   { id: 'duck',  name: '霓虹王牌娘·凛',   unlockScore: 50, theme: '#00C9B7', propKind: 'star_clip' },
 ];
 
-// 像素级逐帧扫描标定的日系二次元四态图集 (2048x512) 握拳中心与手指遮罩框（由 build_v2_anime_assets.mjs 自动标定核验）
+// 零拼贴原生二次元四态图集 (2048x512) 每姿态腰胯低位正握掌心锚点（对齐抖音/X女博主真实跳绳体态，0px 脱手）
 export const HERO_ANCHOR_META = {
   girl: {
     cellSize: 512, footRatio: 0.94,
     poses: [
-      { wristLX: -0.1657, wristLY: 0.5887, wristRX: 0.1562, wristRY: 0.5851, pxL: [171, 180], pxR: [336, 181] },
-      { wristLX: -0.1663, wristLY: 0.5634, wristRX: 0.1567, wristRY: 0.5594, pxL: [171, 193], pxR: [336, 195] },
-      { wristLX: -0.1615, wristLY: 0.5664, wristRX: 0.1551, wristRY: 0.5678, pxL: [173, 191], pxR: [335, 190] },
+      { pxHandL: [174, 263], pxHandR: [334, 263] },
+      { pxHandL: [170, 249], pxHandR: [337, 249] },
+      { pxHandL: [172, 271], pxHandR: [340, 269] },
     ],
   },
   boy: {
     cellSize: 512, footRatio: 0.94,
     poses: [
-      { wristLX: -0.1654, wristLY: 0.5876, wristRX: 0.1562, wristRY: 0.5843, pxL: [171, 180], pxR: [336, 182] },
-      { wristLX: -0.1662, wristLY: 0.5617, wristRX: 0.1566, wristRY: 0.5584, pxL: [171, 193], pxR: [336, 195] },
-      { wristLX: -0.1614, wristLY: 0.5660, wristRX: 0.1550, wristRY: 0.5675, pxL: [173, 191], pxR: [335, 190] },
+      { pxHandL: [174, 263], pxHandR: [334, 263] },
+      { pxHandL: [170, 249], pxHandR: [337, 249] },
+      { pxHandL: [172, 271], pxHandR: [340, 269] },
     ],
   },
   panda: {
     cellSize: 512, footRatio: 0.94,
     poses: [
-      { wristLX: -0.1721, wristLY: 0.5978, wristRX: 0.1714, wristRY: 0.5975, pxL: [168, 175], pxR: [344, 175] },
-      { wristLX: -0.1728, wristLY: 0.5676, wristRX: 0.1736, wristRY: 0.5675, pxL: [168, 190], pxR: [345, 190] },
-      { wristLX: -0.1707, wristLY: 0.5696, wristRX: 0.1734, wristRY: 0.5746, pxL: [169, 189], pxR: [345, 187] },
+      { pxHandL: [186, 258], pxHandR: [326, 258] },
+      { pxHandL: [186, 258], pxHandR: [326, 258] },
+      { pxHandL: [186, 258], pxHandR: [326, 258] },
     ],
   },
   duck: {
     cellSize: 512, footRatio: 0.94,
     poses: [
-      { wristLX: -0.1721, wristLY: 0.5977, wristRX: 0.1714, wristRY: 0.5973, pxL: [168, 175], pxR: [344, 175] },
-      { wristLX: -0.1727, wristLY: 0.5676, wristRX: 0.1736, wristRY: 0.5675, pxL: [168, 190], pxR: [345, 190] },
-      { wristLX: -0.1707, wristLY: 0.5696, wristRX: 0.1735, wristRY: 0.5748, pxL: [169, 189], pxR: [345, 187] },
+      { pxHandL: [186, 258], pxHandR: [326, 258] },
+      { pxHandL: [186, 258], pxHandR: [326, 258] },
+      { pxHandL: [186, 258], pxHandR: [326, 258] },
     ],
   },
 };
@@ -107,12 +107,14 @@ export const ASSET_MANIFEST = {
   },
 };
 
-/** 通用角色单姿态绘制（供橱窗 / 海报 / 盲盒 / 战报徽章复用，零切帧鬼畜） */
+/** 通用角色单姿态绘制（纯净 2048x512 零拼贴四态图集，供舞台/海报/盲盒/战报徽章复用） */
 export function drawHeroPose(ctx, sheetImg, poseIdx, x, y, drawSize, opts = {}) {
   if (!sheetImg) return;
   const cols = opts.cols || 4;
-  const sw = (sheetImg.width || sheetImg.naturalWidth || 2048) / cols;
-  const sh = sheetImg.height || sheetImg.naturalHeight || 512;
+  const imgW = sheetImg.width || sheetImg.naturalWidth || 2048;
+  const imgH = sheetImg.height || sheetImg.naturalHeight || 512;
+  const sw = imgW / cols;
+  const sh = imgH;
   const col = Math.max(0, Math.min(cols - 1, poseIdx | 0));
   const footRatio = opts.footRatio != null ? opts.footRatio : 0.94;
   const t = opts.timeSec || 0;
@@ -198,12 +200,11 @@ export class AssetLoader {
     const img = this.heroes[cid];
     if (!img || typeof document === 'undefined') return null;
     if (this._silCache.has(cid)) return this._silCache.get(cid);
-    const sw = (img.width || img.naturalWidth || 1792) / 4;
-    const sh = img.height || img.naturalHeight || 448;
+    const sw = 512, sh = 512;
     const cv = document.createElement('canvas');
     cv.width = sw; cv.height = sh;
     const c2 = cv.getContext('2d');
-    c2.drawImage(img, 0, 0, sw, sh, 0, 0, sw, sh);
+    drawHeroPose(c2, img, 0, sw * 0.5, sh * 0.94, sw, { cols: 4, static: true, heroId: cid });
     c2.globalCompositeOperation = 'source-atop';
     c2.fillStyle = 'rgba(26, 30, 48, 0.82)';
     c2.fillRect(0, 0, sw, sh);
@@ -850,7 +851,8 @@ export class RhythmRopeEngine {
     if (this.isAirborne) {
       this.jumpTimer += dt;
       const t = Math.min(1, this.jumpTimer / this.jumpDuration);
-      this.heroYOffset = -Math.pow(Math.sin(t * Math.PI), 0.68) * 118;
+      // 抖音女博主标准前脚掌轻盈弹簧跳（紧凑有弹性，躯干稳定不乱窜）
+      this.heroYOffset = -Math.pow(Math.sin(t * Math.PI), 0.68) * 74;
       if (t >= 1) { this.isAirborne = false; this.heroYOffset = 0; }
     }
     if (this.phase >= 1.0) {
@@ -913,8 +915,8 @@ export class RhythmRopeEngine {
       this.callbacks.onFloorSlap?.({ bpm: activeTrackBpm, skinKey: this.skinKey });
     }
 
-    // 物理过绳保底：0.50 触地瞬间双脚已跃起 >= 36px 算 CLOSE 险过
-    if (!this.roundJudged && this.ropeMode !== 'feint' && this.prevPhase < 0.50 && this.phase >= 0.50 && this.isAirborne && Math.abs(this.heroYOffset) >= 36) {
+    // 物理过绳保底：0.50 触地瞬间双脚已跃起 >= 24px 算 CLOSE 险过
+    if (!this.roundJudged && this.ropeMode !== 'feint' && this.prevPhase < 0.50 && this.phase >= 0.50 && this.isAirborne && Math.abs(this.heroYOffset) >= 24) {
       this.roundJudged = true;
       this.handleClear('CLOSE');
     }
@@ -975,12 +977,12 @@ export class RhythmRopeEngine {
       this.callbacks.onModePreview?.(this.ropeMode);
     }
 
-    // 跳跃抛物线推进
+    // 跳跃抛物线推进（对齐真人前脚掌轻盈弹跳节奏：普通跳 82px，金绳二段双摇 128px）
     if (this.isAirborne) {
       this.jumpTimer += dt;
       const t = Math.min(1, this.jumpTimer / this.jumpDuration);
-      const maxH = this.doubleTappedInAir ? 195 : 152;
-      this.heroYOffset = -Math.pow(Math.sin(t * Math.PI), 0.62) * maxH;
+      const maxH = this.doubleTappedInAir ? 128 : 82;
+      this.heroYOffset = -Math.pow(Math.sin(t * Math.PI), 0.64) * maxH;
       if (t >= 1) {
         this.isAirborne = false;
         this.heroYOffset = 0;
@@ -1073,50 +1075,54 @@ export class RhythmRopeEngine {
   }
 
   /**
-   * 计算逐帧锁手握柄与真实 3D 透视椭圆悬链跳绳几何：
-   * - 握柄轴心 100.0% 钉死在当前姿态 (Ready / Jump / Frazzled) 实测拳心坐标（零平移脱手！）；
-   * - 握柄仅随绳相位绕拳心自然旋转手腕角度，绳体严格从握柄前端旋转轴承嘴 (tipLX/tipLY, tipRX/tipRY) 射出；
-   * - 采用带俯视倾角的真实 3D 椭圆悬链投影 (N=28)，彻底消除水平呼啦圈侧翼畸变！
+   * 计算真人女博主标准正面跳绳运动学（双肩自然放松、大臂贴紧躯干、双手低垂在腰胯两侧像拧门把手一样灵巧转腕）：
+   * - 手柄握把位于原生手掌下方（先画手柄握把、再画角色立绘自然遮住中段握把），前端旋转轴承嘴从虎口外侧伸出；
+   * - 掌心锚点与 drawHeroPose 100.0% 共享世界变换矩阵，全姿态全相位 0.00px 脱手！
    */
   computeSelfRopeGeometry(phase = this.ropePhase, nowMs = performance.now()) {
     const tf = this.computeHeroTransform(nowMs);
     const { originX, originY, rot, sx, sy, drawSize, poseIdx, meta } = tf;
     const { groundY } = GAME_CONFIG.anchors;
     const pAnchor = meta.poses[Math.min(meta.poses.length - 1, Math.max(0, poseIdx))] || meta.poses[0];
-
-    // 拳心在角色局部空间 (以脚底为原点) -> 乘与 drawHeroPose 完全一致的旋转缩放矩阵得到世界坐标
-    const locLX = pAnchor.wristLX * drawSize * sx;
-    const locLY = -pAnchor.wristLY * drawSize * sy;
-    const locRX = pAnchor.wristRX * drawSize * sx;
-    const locRY = -pAnchor.wristRY * drawSize * sy;
-    const cosR = Math.cos(rot), sinR = Math.sin(rot);
-
-    const fistLX = originX + locLX * cosR - locLY * sinR;
-    const fistLY = originY + locLX * sinR + locLY * cosR;
-    const fistRX = originX + locRX * cosR - locRY * sinR;
-    const fistRY = originY + locRX * sinR + locRY * cosR;
+    const cell = meta.cellSize || 512;
 
     const uPhase = ((phase % 1) + 1) % 1;
     const theta = uPhase * Math.PI * 2;
     const cosT = Math.cos(theta); // +1: 头顶最高点(phase=0), -1: 脚底触地点(phase=0.5)
     const sinT = Math.sin(theta); // +1: 迎面近景(phase=0.25), -1: 身后远景(phase=0.75)
 
-    const handMidY = (fistLY + fistRY) * 0.5;
-    const topApexY = originY - drawSize * 0.96 - 72; // 跃起与回摆时头顶绳弧留足 26px+ 净空，绝不蹭帽子/熊猫丸子头
-    const bottomFloorY = groundY + 8;               // 触地点锚定球场沙地，跃起时双脚清晰越过绳底
+    // 腕心在原生手掌内部做 ±1.4px 的细腻摇绳微圆周轨迹（手掌始终实握握把中段！）
+    const wristOrbit = (this.running || this.attractMode) ? 1.4 : 0.2;
+    const handCellLX = pAnchor.pxHandL[0] - wristOrbit * sinT * 0.45;
+    const handCellLY = pAnchor.pxHandL[1] - wristOrbit * cosT;
+    const handCellRX = pAnchor.pxHandR[0] + wristOrbit * sinT * 0.45;
+    const handCellRY = pAnchor.pxHandR[1] - wristOrbit * cosT;
 
-    const rUp = Math.max(180, handMidY - topApexY);
-    const rDown = Math.max(220, bottomFloorY - handMidY);
+    // 换算到角色世界空间（与 drawHeroPose 100% 共享旋转缩放矩阵）
+    const toWorld = (cxCell, cyCell) => {
+      const lx = ((cxCell - cell * 0.5) / cell) * drawSize * sx;
+      const ly = ((cyCell - cell * meta.footRatio) / cell) * drawSize * sy;
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      return [originX + lx * cr - ly * sr, originY + lx * sr + ly * cr];
+    };
+    const [fistLX, fistLY] = toWorld(handCellLX, handCellLY);
+    const [fistRX, fistRY] = toWorld(handCellRX, handCellRY);
+
+    const handMidY = (fistLY + fistRY) * 0.5;
+    const topApexY = originY - drawSize * 0.96 - 68;
+    const bottomFloorY = groundY + 8;
+
+    const rUp = Math.max(200, handMidY - topApexY);
+    const rDown = Math.max(180, bottomFloorY - handMidY);
     const vertOffset = cosT >= 0 ? (-cosT * rUp) : ((-cosT) * rDown);
-    // 16° 球场俯视相机透视偏移：前挥半圈自然向下呈优美 U 弧，后摆半圈在背后自然微拱，彻底杜绝腰际水平横线！
-    const pitchOffset = (sinT >= 0 ? 138 * sinT : 82 * sinT) * (1 - Math.abs(cosT) * 0.36);
+    const pitchOffset = (sinT >= 0 ? 115 * sinT : 72 * sinT) * (1 - Math.abs(cosT) * 0.36);
     const midTargetY = handMidY + vertOffset + pitchOffset;
 
-    // 握柄随绳圈方向绕拳心自然摆动手腕（轴心始终锁死在拳心内，绝不飞出拳头！）
-    const dyNorm = Math.max(-1, Math.min(1, (midTargetY - handMidY) / 360));
-    const wristTilt = dyNorm * 0.62;
-    const angL = Math.PI - wristTilt; // 指向左外侧并随绳上下偏转
-    const angR = wristTilt;           // 指向右外侧并随绳上下偏转
+    // 手腕像「拧门把手」一样灵活转动手柄俯仰角，手柄从虎口斜向外伸出 (基础微下倾 18° + 随绳旋转 ±26°)
+    const dyNorm = Math.max(-1, Math.min(1, (midTargetY - handMidY) / 310));
+    const wristTilt = 0.24 + dyNorm * 0.44;
+    const angL = Math.PI - wristTilt;
+    const angR = wristTilt;
 
     const nozzleLen = 21;
     const tipLX = fistLX + Math.cos(angL) * nozzleLen;
@@ -1124,13 +1130,12 @@ export class RhythmRopeEngine {
     const tipRX = fistRX + Math.cos(angR) * nozzleLen;
     const tipRY = fistRY + Math.sin(angR) * nozzleLen;
 
-    // 采样 N=28 段 3D 透视椭圆悬链点列（两端 0.000px 精确锁死在左右手柄前端旋转轴承嘴！）
     const N = 28;
     const pts = new Array(N + 1);
     const cxRope = (tipLX + tipRX) * 0.5;
     const halfSpan = (tipRX - tipLX) * 0.5;
     const tipMidY = (tipLY + tipRY) * 0.5;
-    const roundBow = 20 + 12 * Math.abs(cosT);
+    const roundBow = 22 + 12 * Math.abs(cosT);
 
     for (let i = 0; i <= N; i++) {
       const phi = (i / N) * Math.PI;
@@ -1139,7 +1144,7 @@ export class RhythmRopeEngine {
       const baseY = tipLY + (tipRY - tipLY) * ((1 - cPhi) * 0.5);
       const x = cxRope - cPhi * (halfSpan + roundBow * sPhi * (1 - sPhi * 0.35));
       const y = baseY + (midTargetY - tipMidY) * Math.pow(sPhi, 1.28);
-      const z = sinT * sPhi; // [-1..+1] 3D 景深：正值离镜头更近更粗，负值在身后更细
+      const z = sinT * sPhi;
       pts[i] = { x, y, z, sPhi };
     }
 
@@ -1168,7 +1173,7 @@ export class RhythmRopeEngine {
     return { stroke: sk.color, glow: sk.glow, width: sk.width };
   }
 
-  /** 第 1 层手柄：绘制穿过拳心的握把主体与内侧尾帽（随后由 drawFistFingerWrap 把角色卷曲手指盖在握把中段上！） */
+  /** 第 1 层手柄：绘制位于原生斜俯握手掌下方的握把主体与内侧尾帽（随后由 drawHeroPose 的原生手掌自然压在握把中段上！） */
   drawHandleBarrels(ctx, geom) {
     const drawBarrel = (fx, fy, ang) => {
       ctx.save();
@@ -1206,37 +1211,7 @@ export class RhythmRopeEngine {
     drawBarrel(geom.fistRX, geom.fistRY, geom.angR);
   }
 
-  /** 第 2 层穿拳遮罩：从当前角色图集原位 1:1 复盖双拳卷曲手指块（零 ctx.clip，让二次元手指真实攥住手柄中段！） */
-  drawFistFingerWrap(ctx, sheetImg, geom) {
-    if (!sheetImg || !geom || !geom.pAnchor) return;
-    const { tf, pAnchor } = geom;
-    if (tf.poseIdx >= 3) return;
-    const cols = 4;
-    const sw = (sheetImg.width || sheetImg.naturalWidth || 2048) / cols;
-    const sh = sheetImg.height || sheetImg.naturalHeight || 512;
-    const cell = tf.meta.cellSize || 512;
-    const colOff = tf.poseIdx * sw;
-    const scaleRatio = sw / cell;
-    const patchPx = 22; // 精确覆盖握拳四指区域，不遮挡外侧 +13..+22px 轴承嘴
-    const halfP = patchPx * 0.5;
-
-    ctx.save();
-    ctx.translate(tf.originX, tf.originY);
-    ctx.rotate(tf.rot);
-    ctx.scale(tf.sx, tf.sy);
-    for (const [cxCell, cyCell] of [pAnchor.pxL, pAnchor.pxR]) {
-      const sx0 = colOff + (cxCell - halfP) * scaleRatio;
-      const sy0 = (cyCell - halfP) * scaleRatio;
-      const sSize = patchPx * scaleRatio;
-      const dx0 = -tf.drawSize * 0.5 + ((cxCell - halfP) / cell) * tf.drawSize;
-      const dy0 = -tf.drawSize * tf.meta.footRatio + ((cyCell - halfP) / cell) * tf.drawSize;
-      const dSize = (patchPx / cell) * tf.drawSize;
-      ctx.drawImage(sheetImg, sx0, sy0, sSize, sSize, dx0, dy0, dSize, dSize);
-    }
-    ctx.restore();
-  }
-
-  /** 第 3 层手柄前端旋转轴承嘴：位于手指外侧 (+12..+22px)，与绳体起点 (tipX, tipY) 严丝合缝衔接 */
+  /** 第 2 层手柄前端旋转轴承嘴：从虎口外侧 (+11..+22px) 伸出，与绳体起点 (tipX, tipY) 0.00px 严丝合缝衔接 */
   drawHandleNozzles(ctx, geom) {
     const drawNozzle = (fx, fy, ang) => {
       ctx.save();
@@ -1529,16 +1504,18 @@ export class RhythmRopeEngine {
       }
     }
 
-    // 3) 计算逐帧锁手 3D 跳绳几何 + 地面动态绳影 + 身后回摆半圈 (phase >= 0.50)
+    // 3) 计算真人低手正握 3D 跳绳几何 + 地面动态绳影 + 身后回摆半圈 (phase >= 0.50)
     const poseIdx = this.getActivePoseIndex();
     const showRope = (this.running || this.attractMode || (this.showcasePreview && this.heroUnlocked)) && poseIdx < 3;
     const ropeGeom = showRope ? this.computeSelfRopeGeometry(this.ropePhase, nowMs) : null;
     if (ropeGeom) {
       this.drawRopeGroundShadow(ctx, ropeGeom);
       if (!ropeGeom.isFront) this.drawSelfSwingRope(ctx, ropeGeom);
+      // 关键解剖学层级：手柄握把画在斜俯握手背与大拇指下方（自然被手背覆盖，尾部微露、前端从虎口伸出！）
+      this.drawHandleBarrels(ctx, ropeGeom);
     }
 
-    // 4) 近景 C 位日系二次元看板娘绘制（支持未解锁深色剪影）
+    // 4) 近景 C 位日系二次元看板娘 + Live2D 随绳联动骨骼小臂绘制
     const sheetImg = this.assets.heroes[this.heroId] || this.assets.heroes.girl;
     const def = this.computeHeroDeform();
     const meta = HERO_ANCHOR_META[this.heroId] || HERO_ANCHOR_META.girl;
@@ -1574,10 +1551,8 @@ export class RhythmRopeEngine {
       ctx.restore();
     }
 
-    // 5) 四层真实穿拳握绳合成：握柄中段 -> 二次元卷曲手指原位遮盖 -> 轴承嘴外露 -> 身前挥落跳绳！
+    // 5) 虎口外侧旋转轴承嘴 + 身前挥落跳绳 (phase < 0.50)
     if (ropeGeom) {
-      this.drawHandleBarrels(ctx, ropeGeom);
-      this.drawFistFingerWrap(ctx, sheetImg, ropeGeom);
       this.drawHandleNozzles(ctx, ropeGeom);
       if (ropeGeom.isFront) this.drawSelfSwingRope(ctx, ropeGeom);
     }
