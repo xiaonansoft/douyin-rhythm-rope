@@ -26,7 +26,9 @@ const SFX_SRC = {
   ],
 };
 
-const BGM_VOL = { stage1: 0.48, stage2: 0.52, stage3: 0.56, fever: 0.60 };
+// BGM 为绝对听觉主角（温暖饱满），SFX 全部轻量化退居触感点缀层（低于 BGM 约 12~16dB，绝不喧宾夺主或撞和弦！）
+const BGM_VOL = { stage1: 0.60, stage2: 0.64, stage3: 0.68, fever: 0.72 };
+const SFX_MASTER_GAIN = 0.38;
 // 扬声器音频管线输出延迟微补偿（使画面 phase=0.50 绳擦地 & 角色空中最高点与人耳听到的底鼓瞬态 0ms 同步！）
 const AUDIO_OUTPUT_LATENCY_SEC = 0.022;
 
@@ -114,12 +116,13 @@ export class BeatAudioManager {
     }
   }
 
-  _fire(holder, vol = 0.85) {
+  _fire(holder, vol = 0.30) {
     if (!this.unlocked || this.muted) return;
     if (!this._poolReady) this.initPool();
     const a = holder && holder.a;
     if (!a) return;
-    safe(() => { if ('volume' in a) a.volume = Math.max(0, Math.min(1, vol)); });
+    const effVol = Math.max(0, Math.min(1, vol * SFX_MASTER_GAIN));
+    safe(() => { if ('volume' in a) a.volume = effVol; });
     seekTo(a, 0);
     safe(() => {
       const p = a.play && a.play();
@@ -245,7 +248,7 @@ export class BeatAudioManager {
     if (active) {
       this.bgmWanted = true;
       this._playTrack('fever', 0);
-      this.playCrown50();
+      this._fire(this.sfx.stageUp, 0.26);
     } else {
       const backKey = this.stageTrackKey || 'stage1';
       const beatSec = STAGE_TRACKS[backKey].beatSec;
@@ -300,18 +303,23 @@ export class BeatAudioManager {
     return (STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1).bpm;
   }
 
-  // ────────────────────────── SFX ──────────────────────────
+  // ────────────────────────── SFX（轻柔触感点缀，绝不干扰 BGM 旋律与律动） ──────────────────────────
   playBeatCue(info = {}) {
-    this._fire(this.sfx.whoosh, 0.52);
-    if (info.ropeMode === 'double') this._fire(this.sfx.cueDouble, 0.65);
-    else if (info.ropeMode === 'feint') this._fire(this.sfx.cueFeint, 0.65);
+    // 常规跳不每拍喷射破风噪点以免掩蔽 BGM 乐器；仅在花式特殊绳圈来临前给出轻巧灵动的节奏预告！
+    if (info.ropeMode === 'double' || info.ropeMode === 'hayabusa') {
+      this._fire(this.sfx.cueDouble, 0.36);
+    } else if (info.ropeMode === 'feint') {
+      this._fire(this.sfx.cueFeint, 0.36);
+    } else if (info.ropeMode === 'crisscross') {
+      this._fire(this.sfx.whoosh, 0.24);
+    }
   }
 
-  playFloorSlap(vol = 0.72) {
+  playFloorSlap(vol = 0.22) {
     const now = performance.now();
-    if (now - this._lastSlapAt < 85) return;
+    if (now - this._lastSlapAt < 110) return;
     this._lastSlapAt = now;
-    this._fire(this.sfx.slap, vol);
+    this._fire(this.sfx.slap, Math.min(0.26, vol));
   }
 
   playJudge(ev = {}) {
@@ -319,27 +327,27 @@ export class BeatAudioManager {
     if (tag === 'PERFECT' || tag === 'DOUBLE' || tag === 'FEINT' || tag === 'CROSS' || tag === 'HAYABUSA') {
       this.perfectStreak += 1;
       const idx = (this.perfectStreak - 1) % 8;
-      this._fire(this.notePool[idx], tag === 'HAYABUSA' ? 0.94 : 0.86);
+      this._fire(this.notePool[idx], (tag === 'HAYABUSA' || tag === 'DOUBLE') ? 0.38 : 0.30);
       return;
     }
     if (tag === 'GREAT' || tag === 'CLOSE') {
       this.perfectStreak = 0;
-      this._fire(this.notePool[0], 0.38);
+      this._fire(this.notePool[0], 0.18);
       return;
     }
     if (tag === 'FRENZY') {
       const now = performance.now();
-      if (now - this._lastFrenzyAt < 65) return;
+      if (now - this._lastFrenzyAt < 95) return;
       this._lastFrenzyAt = now;
       const idx = ((ev.combo || 1) - 1) % 8;
-      this._fire(this.notePool[(idx + 8) % 8], 0.56);
+      this._fire(this.notePool[(idx + 8) % 8], 0.20);
     }
   }
 
-  playBonkOuch() { this.perfectStreak = 0; this._fire(this.sfx.bonkOuch, 0.90); }
-  playStageUp() { this._fire(this.sfx.stageUp, 0.85); }
-  playCrown50() { this._fire(this.sfx.crown50, 0.90); }
-  playShield() { this._fire(this.sfx.shield, 0.78); }
-  playTrip() { this.perfectStreak = 0; this._fire(this.sfx.trip, 0.88); }
-  playTone() { this._fire(this.notePool[4] || this.notePool[0], 0.45); }
+  playBonkOuch() { this.perfectStreak = 0; this._fire(this.sfx.bonkOuch, 0.44); }
+  playStageUp() { this._fire(this.sfx.stageUp, 0.38); }
+  playCrown50() { this._fire(this.sfx.crown50, 0.44); }
+  playShield() { this._fire(this.sfx.shield, 0.34); }
+  playTrip() { this.perfectStreak = 0; this._fire(this.sfx.trip, 0.48); }
+  playTone() { this._fire(this.notePool[3] || this.notePool[0], 0.24); }
 }

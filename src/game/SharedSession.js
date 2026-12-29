@@ -171,7 +171,7 @@ export function createSharedSession(canvas, isDyHost = false) {
   const engine = new RhythmRopeEngine(canvas, {
     getBgmTime: () => audio.getBgmCurrentTime(),
     onBeatCue: (info) => audio.playBeatCue(info),
-    onFloorSlap: (info) => audio.playFloorSlap(info && info.vol != null ? info.vol : 0.72),
+    onFloorSlap: (info) => audio.playFloorSlap(info && info.vol != null ? info.vol : 0.22),
     onStageChange: ({ stageKey, phase }) => {
       audio.setStageTrack(stageKey, phase);
       audio.playStageUp();
@@ -432,8 +432,15 @@ export function createSharedSession(canvas, isDyHost = false) {
         bannerBg = 'rgba(14, 48, 56, 0.90)'; bannerBorder = '#00F5D4'; bannerColor = '#D8FFF8';
       }
     } else if (!feedMode && st.isFever) {
-      bannerText = tr.feverBanner(st.feverTapCount || 0, st.feverLeftSec || 0);
-      bannerBg = 'rgba(18, 52, 64, 0.90)'; bannerBorder = '#00F5D4'; bannerColor = '#80FFEA';
+      bannerText = tr.feverBanner(st.feverTapCount || 0, st.feverLeftSec || 0, st.skinKey);
+      const fStyles = {
+        scallion: ['rgba(10, 54, 28, 0.92)', '#5CE07A', '#D9F99D'],
+        ramen:    ['rgba(68, 22, 12, 0.92)', '#FFB703', '#FFE8A3'],
+        cable:    ['rgba(52, 12, 68, 0.92)', '#FF5CA8', '#FFD6EE'],
+        laser:    ['rgba(8, 36, 62, 0.92)',  '#00F5D4', '#A6FFF2'],
+        classic:  ['rgba(56, 36, 10, 0.92)', '#FFD166', '#FFF3B8'],
+      };
+      [bannerBg, bannerBorder, bannerColor] = fStyles[st.skinKey] || fStyles.classic;
     } else if (st.ropeMode === 'hayabusa' && !feedMode) {
       bannerText = tr.hayabusaWarn;
       bannerBg = 'rgba(72, 16, 56, 0.92)'; bannerBorder = '#FF66C4'; bannerColor = '#FFE3F5';

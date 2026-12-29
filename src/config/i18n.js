@@ -51,7 +51,17 @@ export const DICT = {
     doubleWarn: '⚡ 花式【极速双摇】：滞空再点 1 下 (+3)',
     feintWarn: '∞ 花式【八字侧甩】：侧甩 1 拍别跳，回正再点 (+5)',
     hayabusaWarn: '🔥 终极花式【交叉双摇·隼】：滞空再点 1 下 (+6)',
-    feverBanner: (taps, sec) => sec <= 2 ? `⏳ 暴走倒计时 ${Math.ceil(sec)}s` : `⚡ 自动暴走 ×2 · 狂点烟花 +${taps}`,
+    feverBanner: (taps, sec, skinKey = 'classic') => {
+      if (sec <= 2) return `⏳ 暴走倒计时 ${Math.ceil(sec)}s`;
+      const tagMap = {
+        scallion: '🥬 大葱丰收祭暴走',
+        ramen: '🍜 深夜拉面祭暴走',
+        cable: '⚡ 120W超能电弧暴走',
+        laser: '⚔️ 赛博全息矩阵暴走',
+        classic: '🎆 甲子园金焰暴走',
+      };
+      return `${tagMap[skinKey] || tagMap.classic} ×2 · 狂点 +${taps}`;
+    },
     bonk1: '💥 破防！配饰飞了 · 还剩 2 次机会！',
     bonk2: '😱 炸毛警报！仅剩最后 1 次机会！',
     koText: '💫 彻底破防坐地…',
@@ -165,7 +175,17 @@ export const DICT = {
     doubleWarn: '⚡ 花式【二重跳び】：空中で再タップ (+3)',
     feintWarn: '∞ 花式【8の字スイング】：横振り1拍待ってタップ (+5)',
     hayabusaWarn: '🔥 奥義【はやぶさ】：空中で再タップ (+6)',
-    feverBanner: (taps, sec) => sec <= 2 ? `⏳ FEVER終了まで ${Math.ceil(sec)}秒` : `⚡ FEVER無敵 ×2 · 連打ボーナス +${taps}`,
+    feverBanner: (taps, sec, skinKey = 'classic') => {
+      if (sec <= 2) return `⏳ FEVER終了まで ${Math.ceil(sec)}秒`;
+      const tagMap = {
+        scallion: '🥬 ネギ豊作祭FEVER',
+        ramen: '🍜 深夜屋台ラーメンFEVER',
+        cable: '⚡ 120W超電撃FEVER',
+        laser: '⚔️ サイバー空間FEVER',
+        classic: '🎆 ナイター花火FEVER',
+      };
+      return `${tagMap[skinKey] || tagMap.classic} ×2 · 連打 +${taps}`;
+    },
     bonk1: '💥 あぶないっ！帽子が飛んだ（残り2ライフ）',
     bonk2: '😱 涙目ピンチ！あと1回ミスで終了！',
     koText: '💫 ぺたん…限界ダウン…',
@@ -278,7 +298,17 @@ export const DICT = {
     doubleWarn: '⚡ DOUBLE-UNDER: Tap again mid-air! (+3)',
     feintWarn: '∞ FIGURE-8 SWING: Hold 1 beat, then jump! (+5)',
     hayabusaWarn: '🔥 HAYABUSA CROSS-2X: Tap mid-air! (+6)',
-    feverBanner: (taps, sec) => sec <= 2 ? `⏳ FEVER ENDS IN ${Math.ceil(sec)}s` : `⚡ FEVER AUTO ×2 · MASH BONUS +${taps}`,
+    feverBanner: (taps, sec, skinKey = 'classic') => {
+      if (sec <= 2) return `⏳ FEVER ENDS IN ${Math.ceil(sec)}s`;
+      const tagMap = {
+        scallion: '🥬 SCALLION HARVEST FEVER',
+        ramen: '🍜 RAMEN MATSURI FEVER',
+        cable: '⚡ 120W HYPER-VOLT FEVER',
+        laser: '⚔️ CYBER MATRIX FEVER',
+        classic: '🎆 GOLDEN STADIUM FEVER',
+      };
+      return `${tagMap[skinKey] || tagMap.classic} ×2 · MASH +${taps}`;
+    },
     bonk1: '💥 BONK! Hat flew off! (2 Hearts left)',
     bonk2: '😱 LAST HEART! Hold it together!',
     koText: '💫 Total wipeout...',

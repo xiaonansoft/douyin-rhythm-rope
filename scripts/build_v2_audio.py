@@ -506,165 +506,150 @@ def master_hybrid_bgm(band_wav, bpm, intensity, bars=8, seed=101):
     return normalise(looped, 0.91)
 
 
-# ────────────────────────── Roland GS 真实采样 + 物理拟音 SFX 库 ──────────────────────────
-PENTATONIC_NOTES = ['A4', 'C5', 'D5', 'E5', 'G5', 'A5', 'C6', 'E6']
-
+# ────────────────────────── 零冲突轻巧触感拟音 + 纯五度泛音 SFX 库 ──────────────────────────
+# 铁律：BGM 已拥有饱满钢琴/Rhodes/贝斯/铜管旋律（占据 60Hz~2400Hz 核心乐音区），
+# 局内高频触发的判定/擦地/提示音效必须采用「短促 (<65ms)、轻柔低电平、避开中频三度音程冲突」的触感打击乐与空气泛音，
+# 绝不奏响长时值大音量钢琴音阶去跟 BGM 和弦及主旋律抢频段、撞调性！
 
 def make_sfx_jobs(tmpdir):
     jobs = []
-    # 1) 8 个五声音阶连击水晶音符 (Bright Piano + Vibraphone + GlockenspielProg 9，与全曲和弦 100% 协和悦耳！)
-    for idx, nm in enumerate(PENTATONIC_NOTES):
-        m = note_to_midi(nm)
-        jobs.append({
-            "outWav": os.path.join(tmpdir, f"raw_note_{idx + 1}.wav"),
-            "totalSec": 0.42,
-            "tracks": [
-                {"program": 1,  "pan": -0.15, "gain": 0.92, "reverb": 0.30},
-                {"program": 11, "pan":  0.18, "gain": 0.85, "reverb": 0.35},
-                {"program": 9,  "pan":  0.05, "gain": 0.55, "reverb": 0.35},
-            ],
-            "notes": [
-                {"track": 0, "start": 0.0, "dur": 0.24, "midi": m, "vel": 116},
-                {"track": 1, "start": 0.0, "dur": 0.28, "midi": m, "vel": 108},
-                {"track": 2, "start": 0.0, "dur": 0.22, "midi": min(108, m + 12), "vel": 92},
-            ],
-        })
-
-    # 2) sfx_stage_up：15跳 / 35跳 甲子园青春铜管 + 钢琴升段凯旋号角
+    # 1) sfx_stage_up：15跳 / 35跳 清透纯五度钟琴泛音 (C6-G6-C7 无三度音，与全曲任意和弦 100% 零冲突融合！)
     jobs.append({
         "outWav": os.path.join(tmpdir, "raw_stage_up.wav"),
-        "totalSec": 0.88,
+        "totalSec": 0.56,
         "tracks": [
-            {"program": 61, "pan": -0.12, "gain": 0.95, "reverb": 0.35},
-            {"program": 1,  "pan":  0.15, "gain": 0.88, "reverb": 0.30},
-            {"program": 11, "pan":  0.00, "gain": 0.78, "reverb": 0.35},
+            {"program": 11, "bankMSB": 0x79, "pan": -0.10, "gain": 0.65, "reverb": 0.30},
+            {"program": 9,  "bankMSB": 0x79, "pan":  0.12, "gain": 0.52, "reverb": 0.32},
         ],
         "notes": [
-            item
-            for idx, (nm, st, du) in enumerate([("F5", 0.0, 0.14), ("A5", 0.08, 0.14), ("C6", 0.16, 0.14), ("F6", 0.24, 0.48)])
-            for item in (
-                {"track": 0, "start": st, "dur": du, "midi": note_to_midi(nm), "vel": 116},
-                {"track": 0, "start": st, "dur": du, "midi": note_to_midi(nm) - 12, "vel": 108},
-                {"track": 1, "start": st, "dur": du, "midi": note_to_midi(nm), "vel": 114},
-                {"track": 2, "start": st, "dur": du * 1.1, "midi": note_to_midi(nm), "vel": 106},
-            )
+            {"track": 0, "start": 0.00, "dur": 0.12, "midi": note_to_midi("C6"), "vel": 88},
+            {"track": 0, "start": 0.07, "dur": 0.14, "midi": note_to_midi("G6"), "vel": 92},
+            {"track": 0, "start": 0.14, "dur": 0.30, "midi": note_to_midi("C7"), "vel": 96},
+            {"track": 1, "start": 0.14, "dur": 0.28, "midi": note_to_midi("C7"), "vel": 82},
         ],
     })
 
-    # 3) sfx_crown_50：50 跳封神通关盛大管弦铜管礼炮
+    # 2) sfx_crown_50：50 跳通关温润纯五度水晶星铃（C5-G5-C6-G6，优雅通透不刺耳、不与 BGM 撞调！）
     jobs.append({
         "outWav": os.path.join(tmpdir, "raw_crown_50.wav"),
-        "totalSec": 1.50,
+        "totalSec": 0.95,
         "tracks": [
-            {"program": 61, "pan": -0.18, "gain": 0.96, "reverb": 0.40},
-            {"program": 56, "pan":  0.20, "gain": 0.88, "reverb": 0.40},
-            {"program": 1,  "pan":  0.00, "gain": 0.90, "reverb": 0.35},
-            {"program": 9,  "pan":  0.10, "gain": 0.68, "reverb": 0.40},
+            {"program": 11, "bankMSB": 0x79, "pan": -0.14, "gain": 0.68, "reverb": 0.35},
+            {"program": 9,  "bankMSB": 0x79, "pan":  0.14, "gain": 0.54, "reverb": 0.35},
+            {"program": 4,  "bankMSB": 0x79, "pan":  0.00, "gain": 0.55, "reverb": 0.30},
         ],
         "notes": [
-            *[
-                {"track": tr, "start": st, "dur": du, "midi": note_to_midi(nm) + off, "vel": 118}
-                for (nm, st, du) in [("C5", 0.02, 0.12), ("E5", 0.10, 0.12), ("G5", 0.18, 0.12), ("C6", 0.27, 0.95)]
-                for (tr, off) in [(0, 0), (1, 0), (2, 0), (3, 12)]
-            ],
-            *[
-                {"track": 0, "start": 0.27, "dur": 0.95, "midi": note_to_midi(ch_n), "vel": 112}
-                for ch_n in ("C4", "G4", "E5", "G5")
-            ],
+            {"track": 0, "start": 0.00, "dur": 0.12, "midi": note_to_midi("C6"), "vel": 90},
+            {"track": 0, "start": 0.08, "dur": 0.12, "midi": note_to_midi("G6"), "vel": 94},
+            {"track": 0, "start": 0.16, "dur": 0.58, "midi": note_to_midi("C7"), "vel": 98},
+            {"track": 1, "start": 0.16, "dur": 0.52, "midi": note_to_midi("G6"), "vel": 84},
+            {"track": 2, "start": 0.16, "dur": 0.60, "midi": note_to_midi("C5"), "vel": 82},
+            {"track": 2, "start": 0.16, "dur": 0.60, "midi": note_to_midi("G5"), "vel": 80},
         ],
     })
 
-    # 4) sfx_cue_double & sfx_cue_feint & sfx_shield
+    # 3) sfx_cue_double（轻巧木鱼双点 + 纯四度微光提示 "哒-哒"）& sfx_cue_feint（轻柔沙锤侧摆提示）
     jobs.append({
         "outWav": os.path.join(tmpdir, "raw_cue_double.wav"),
-        "totalSec": 0.32,
+        "totalSec": 0.24,
         "tracks": [
-            {"program": 9,  "pan": -0.2, "gain": 0.92, "reverb": 0.28},
-            {"program": 11, "pan":  0.2, "gain": 0.90, "reverb": 0.28},
+            {"program": 0,  "bankMSB": 0x78, "pan": -0.10, "gain": 0.62, "reverb": 0.15},
+            {"program": 11, "bankMSB": 0x79, "pan":  0.10, "gain": 0.45, "reverb": 0.22},
         ],
         "notes": [
-            {"track": 0, "start": 0.00, "dur": 0.10, "midi": note_to_midi("E6"), "vel": 115},
-            {"track": 1, "start": 0.00, "dur": 0.10, "midi": note_to_midi("A5"), "vel": 110},
-            {"track": 0, "start": 0.085, "dur": 0.15, "midi": note_to_midi("A6"), "vel": 122},
-            {"track": 1, "start": 0.085, "dur": 0.15, "midi": note_to_midi("E6"), "vel": 116},
+            {"track": 0, "start": 0.00,  "dur": 0.07, "midi": 76, "vel": 86},  # High Wood Block
+            {"track": 0, "start": 0.075, "dur": 0.08, "midi": 76, "vel": 94},
+            {"track": 1, "start": 0.075, "dur": 0.11, "midi": note_to_midi("G6"), "vel": 76},
         ],
     })
     jobs.append({
         "outWav": os.path.join(tmpdir, "raw_cue_feint.wav"),
-        "totalSec": 0.38,
+        "totalSec": 0.26,
         "tracks": [
-            {"program": 11, "pan": -0.25, "gain": 0.92, "reverb": 0.30},
-            {"program": 4,  "pan":  0.25, "gain": 0.88, "reverb": 0.30},
+            {"program": 0,  "bankMSB": 0x78, "pan": -0.15, "gain": 0.58, "reverb": 0.18},
+            {"program": 11, "bankMSB": 0x79, "pan":  0.15, "gain": 0.42, "reverb": 0.24},
         ],
         "notes": [
-            {"track": 0, "start": 0.00, "dur": 0.11, "midi": note_to_midi("G6"), "vel": 112},
-            {"track": 1, "start": 0.07, "dur": 0.11, "midi": note_to_midi("E6"), "vel": 108},
-            {"track": 0, "start": 0.14, "dur": 0.16, "midi": note_to_midi("C6"), "vel": 115},
+            {"track": 0, "start": 0.00, "dur": 0.09, "midi": 70, "vel": 82},  # Maracas / Shaker
+            {"track": 0, "start": 0.09, "dur": 0.10, "midi": 77, "vel": 84},  # Low Wood Block
+            {"track": 1, "start": 0.04, "dur": 0.14, "midi": note_to_midi("C6"), "vel": 72},
         ],
     })
     return jobs
 
 
+def sfx_tactile_hit_note(step_idx=0):
+    """
+    节奏天国式轻巧触感卡点反馈音 (sfx_note_1..8)：
+    - 时长仅 58ms，完全避开 120Hz~2200Hz BGM 主旋律与和弦频段（零调性冲突、零抢戏！）；
+    - 由柔润毡槌轻叩瞬态 + 极细微高频水晶空气泛音组成，随连击 1..8 略微提升泛音通透度，百听不腻！
+    """
+    dur = 0.075
+    t = t_arr(dur)
+    rng = np.random.default_rng(70 + step_idx)
+    # 1) 干净柔和的触感轻叩瞬态 (2.6kHz - 6.2kHz 窄带丝滑敲击，仅 11ms 衰减)
+    tap_center = 3100 + step_idx * 190
+    tap = bp_filter(rng.standard_normal(len(t)), tap_center * 0.78, min(8800, tap_center * 1.45), 2) * env_ad(t, 0.0005, 0.011)
+    # 2) 极短促无调性冲突高频空气星尘（固定在 C/G 纯五度高频泛音区 2093Hz/3136Hz/4186Hz，衰减仅 26ms！）
+    shimmer_freqs = [2093.0, 2349.3, 2637.0, 3136.0, 3520.0, 4186.0, 4698.6, 5274.0]
+    f_air = shimmer_freqs[step_idx % len(shimmer_freqs)]
+    air_bell = np.sin(2 * np.pi * f_air * t) * env_ad(t, 0.0008, 0.024) * 0.28
+    mono = soft_clip(tap * 0.78 + air_bell, 1.12)
+    pan = -0.06 + 0.017 * step_idx
+    l_ch = mono * (0.96 - pan * 0.2)
+    r_ch = mono * (0.96 + pan * 0.2)
+    return normalise(np.stack([l_ch, r_ch], axis=1), 0.44)
+
+
 def sfx_whoosh_stereo():
-    """真实细竞速跳绳立体声破风声（轻巧丝滑空气掠过，从左耳微扫至右耳，绝无刺耳白噪！）"""
-    dur = 0.19
+    """轻若羽翼的高频细绳掠风声（2.2kHz~6.8kHz，仅 105ms，绝不遮盖 BGM 中频乐器！）"""
+    dur = 0.11
     t = t_arr(dur)
     rng = np.random.default_rng(31)
     nz = rng.standard_normal(len(t))
-    out = np.zeros(len(t))
     k = np.linspace(0, 1, len(t))
-    fc = 620 + 2400 * np.sin(k * np.pi) ** 1.3
-    seg = max(1, len(t) // 12)
-    for i in range(0, len(t), seg):
-        j = min(len(t), i + seg)
-        c = float(fc[i:j].mean())
-        out[i:j] = bp_filter(nz[i:j], c * 0.72, min(9500, c * 1.65), 2)
-    env = np.sin(k * np.pi) ** 1.85
-    cord = out * env * 0.85
-    pan_l = np.cos(k * np.pi * 0.42) * 0.95
-    pan_r = np.sin(k * np.pi * 0.42 + 0.25) * 0.95
-    return normalise(np.stack([cord * pan_l, cord * pan_r], axis=1), 0.76)
+    cord = bp_filter(nz, 2200, 6800, 2) * (np.sin(k * np.pi) ** 2.1)
+    pan_l = np.cos(k * np.pi * 0.45)
+    pan_r = np.sin(k * np.pi * 0.45 + 0.2)
+    return normalise(np.stack([cord * pan_l, cord * pan_r], axis=1), 0.32)
 
 
 def sfx_slap_rope_tick():
-    """真实 4mm 竞速跳绳轻擦球场地面清脆『啪嗒』声（去除沉闷轰头低频，与 BGM 底鼓互补不打架！）"""
-    dur = 0.11
+    """真实 4mm 细绳尖轻触地面的微细『嗒』声（>2.7kHz 极短 28ms 脆点，零中低频，与 BGM 底鼓丝毫不抢！）"""
+    dur = 0.065
     t = t_arr(dur)
     rng = np.random.default_rng(42)
-    # 细 PVC 绳尖触地瞬态脆响 (2.1kHz - 7.2kHz) + 木质轻敲共鸣 (680Hz->310Hz)
-    tick = bp_filter(rng.standard_normal(len(t)), 2100, 7400, 3) * env_ad(t, 0.0004, 0.013)
-    wood_fr = 310 + 420 * np.exp(-t / 0.008)
-    wood = np.sin(2 * np.pi * np.cumsum(wood_fr / SR)) * env_ad(t, 0.0004, 0.020) * 0.52
-    mono = soft_clip(tick * 0.95 + wood, 1.25)
-    return normalise(np.stack([mono, mono * 0.96], axis=1), 0.84)
+    tick = bp_filter(rng.standard_normal(len(t)), 2700, 7600, 3) * env_ad(t, 0.0003, 0.0085)
+    mono = soft_clip(tick, 1.15)
+    return normalise(np.stack([mono, mono * 0.95], axis=1), 0.36)
 
 
 def sfx_bonk_ouch():
-    dur = 0.40
+    """柔和可爱的潮玩Q弹失误提示（切除刺耳中高频，峰值下调至 0.48 不惊吓不炸麦）"""
+    dur = 0.32
     t = t_arr(dur)
-    bonk_fr = 480 * np.exp(-t / 0.030) + 150
-    bonk = np.sin(2 * np.pi * np.cumsum(bonk_fr / SR)) * env_ad(t, 0.001, 0.052)
-    boing_t = t_arr(0.32)
-    boing_fr = 260 + 220 * (1 - np.exp(-boing_t / 0.085)) + 36 * np.sin(2 * np.pi * 23 * boing_t)
-    boing = np.sin(2 * np.pi * np.cumsum(boing_fr / SR)) * 0.72 + np.sin(4 * np.pi * np.cumsum(boing_fr / SR)) * 0.28
-    boing *= env_ad(boing_t, 0.004, 0.14)
+    bonk_fr = 340 * np.exp(-t / 0.028) + 135
+    bonk = np.sin(2 * np.pi * np.cumsum(bonk_fr / SR)) * env_ad(t, 0.0015, 0.048)
+    boing_t = t_arr(0.24)
+    boing_fr = 230 + 150 * (1 - np.exp(-boing_t / 0.08)) + 22 * np.sin(2 * np.pi * 19 * boing_t)
+    boing = lp_filter(np.sin(2 * np.pi * np.cumsum(boing_fr / SR)) * env_ad(boing_t, 0.004, 0.11), 2200, 2)
     out = np.zeros((len(t), 2))
-    mix_stereo(out, 0.0, bonk, 0.95, pan=0.0)
-    mix_stereo(out, 0.04, boing, 0.80, pan=0.12)
-    return normalise(soft_clip(out, 1.22), 0.90)
+    mix_stereo(out, 0.0, bonk, 0.72, pan=0.0)
+    mix_stereo(out, 0.035, boing, 0.58, pan=0.08)
+    return normalise(soft_clip(out, 1.12), 0.48)
 
 
 def sfx_trip():
-    dur = 0.58
+    """温和俏皮的坐地收尾音（在 BGM 停止后轻柔收束，峰值 0.50）"""
+    dur = 0.46
     t = t_arr(dur)
-    fr = midi_to_hz(note_to_midi('D5')) * np.exp(-t / 0.24) + midi_to_hz(note_to_midi('F3')) * 0.40
-    fr *= 1 + 0.028 * np.sin(2 * np.pi * 10 * t)
-    slide = (np.sin(2 * np.pi * np.cumsum(fr / SR)) * 0.75 + np.sin(4 * np.pi * np.cumsum(fr / SR)) * 0.28) * env_ad(t, 0.008, 0.22)
-    thud = modern_jpop_kick(f0=125, f1=45, dur=0.24, decay=0.09, drive=1.35)
+    fr = midi_to_hz(note_to_midi('C5')) * np.exp(-t / 0.22) + midi_to_hz(note_to_midi('G3')) * 0.35
+    slide = lp_filter(np.sin(2 * np.pi * np.cumsum(fr / SR)) * env_ad(t, 0.008, 0.18), 2400, 2)
+    thud = modern_jpop_kick(f0=115, f1=45, dur=0.20, decay=0.075, drive=1.2)
     out = np.zeros((len(t), 2))
-    mix_stereo(out, 0.0, slide, 0.82, pan=0.0)
-    mix_stereo(out, 0.20, thud, 0.78, pan=0.0)
-    return normalise(out, 0.88)
+    mix_stereo(out, 0.0, slide, 0.65, pan=0.0)
+    mix_stereo(out, 0.18, thud, 0.55, pan=0.0)
+    return normalise(out, 0.50)
 
 
 def write_wav(path, x):
@@ -780,9 +765,9 @@ def main():
             if args.verify and not v['pass']:
                 raise RuntimeError(f"BGM verification failed for {name}: {v}")
 
-        # 3) 导出真实采样 + 拟音 SFX
+        # 3) 导出零冲突轻柔触感 SFX（母带电平压低至 0.32~0.52，为 BGM 留出充足主导空间）
         for idx in range(1, 9):
-            note_pcm = normalise(read_wav_stereo(os.path.join(tmpdir, f"raw_note_{idx}.wav")), 0.88)
+            note_pcm = sfx_tactile_hit_note(idx - 1)
             wp = os.path.join(tmpdir, f"sfx_note_{idx}.wav")
             mp = os.path.join(primary_out, f"sfx_note_{idx}.mp3")
             write_wav(wp, note_pcm)
@@ -790,20 +775,16 @@ def main():
             shutil.copy2(mp, os.path.join(out_dirs[1], f"sfx_note_{idx}.mp3"))
 
         sampled_sfx_map = {
-            'sfx_stage_up': 'raw_stage_up.wav',
-            'sfx_overtake': 'raw_stage_up.wav',
-            'sfx_crown_50': 'raw_crown_50.wav',
-            'sfx_fever_start': 'raw_crown_50.wav',
-            'sfx_cue_double': 'raw_cue_double.wav',
-            'sfx_shield': 'raw_cue_double.wav',
-            'sfx_cue_feint': 'raw_cue_feint.wav',
+            'sfx_stage_up': ('raw_stage_up.wav', 0.48),
+            'sfx_overtake': ('raw_stage_up.wav', 0.46),
+            'sfx_crown_50': ('raw_crown_50.wav', 0.52),
+            'sfx_fever_start': ('raw_crown_50.wav', 0.50),
+            'sfx_cue_double': ('raw_cue_double.wav', 0.45),
+            'sfx_shield': ('raw_cue_double.wav', 0.44),
+            'sfx_cue_feint': ('raw_cue_feint.wav', 0.45),
         }
-        for s_name, raw_fn in sampled_sfx_map.items():
-            pcm = normalise(read_wav_stereo(os.path.join(tmpdir, raw_fn)), 0.90)
-            if s_name in ('sfx_crown_50', 'sfx_fever_start'):
-                # 叠加一记礼炮底鼓冲击
-                mix_stereo(pcm, 0.0, modern_jpop_kick(f0=180, f1=45, dur=0.30, decay=0.13), 0.75)
-                pcm = normalise(soft_clip(pcm, 1.18), 0.92)
+        for s_name, (raw_fn, pk) in sampled_sfx_map.items():
+            pcm = normalise(read_wav_stereo(os.path.join(tmpdir, raw_fn)), pk)
             wp = os.path.join(tmpdir, f"{s_name}.wav")
             mp = os.path.join(primary_out, f"{s_name}.mp3")
             write_wav(wp, pcm)

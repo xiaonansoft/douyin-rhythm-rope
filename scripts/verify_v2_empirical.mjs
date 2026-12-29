@@ -448,6 +448,48 @@ async function main() {
     await sleep(120);
     report.screenshots.push(await captureShot('04_stage3_night_136bpm_perfect.png'));
 
+    // ── 3.5 实证 4 大魔性武器各自拥有完全不同的专属 Fever 暴走主题舞台背景并采集高清截图！ ──
+    const feverSkins = [
+      ['scallion', '14_fever_scallion_harvest.png'],
+      ['ramen',    '15_fever_ramen_matsuri.png'],
+      ['cable',    '16_fever_cable_hypervolt.png'],
+      ['laser',    '17_fever_laser_cybermatrix.png'],
+    ];
+    const feverPixels = {};
+    for (const [skKey, shotName] of feverSkins) {
+      const rgb = await evalJs(`(() => {
+        const g = window.__rr.engine;
+        const s = window.__rr.session;
+        s.banner = null;
+        g.setSkin('${skKey}');
+        g.isFever = true;
+        g.feverLeftSec = 5.4;
+        g.feverTapCount = 8;
+        g.feverBlend = 1.0;
+        g.perfectBurstTimer = 0;
+        g.phase = 0.45; g.ropePhase = 0.45;
+        g.isAirborne = true; g.jumpDuration = 0.24; g.jumpTimer = 0.11; g.heroYOffset = -78;
+        g.render(performance.now());
+        const px = s.ctx.getImageData(375, 405, 1, 1).data;
+        return [px[0], px[1], px[2]];
+      })()`);
+      feverPixels[skKey] = rgb;
+      await sleep(35);
+      report.screenshots.push(await captureShot(shotName));
+    }
+    // 断言 4 款道具的 Fever 天幕主色调完全不同（大葱翠绿 G>R、拉面暖红琥珀 R>B+35、闪充线电紫红 R>G&B>G、赛博光剑深青蓝 B>R+30）
+    assert(feverPixels.scallion[1] > feverPixels.scallion[0] + 20, 'Scallion Fever stage not emerald green: ' + JSON.stringify(feverPixels));
+    assert(feverPixels.ramen[0] > feverPixels.ramen[2] + 35, 'Ramen Fever stage not warm crimson-amber: ' + JSON.stringify(feverPixels));
+    assert(feverPixels.cable[0] > feverPixels.cable[1] + 20 && feverPixels.cable[2] > feverPixels.cable[1] + 20, 'Cable Fever stage not magenta-violet: ' + JSON.stringify(feverPixels));
+    assert(feverPixels.laser[2] > feverPixels.laser[0] + 30, 'Laser Fever stage not cyber blue-cyan: ' + JSON.stringify(feverPixels));
+    report.mechanics.weaponFeverThemes = feverPixels;
+
+    await evalJs(`(() => {
+      const g = window.__rr.engine;
+      g.isFever = false; g.feverBlend = 0; g.setSkin('scallion');
+      return true;
+    })()`);
+
     // 推进到 42 分耗尽最后生命 -> 触发新解锁盲盒（兰州拉面 20 / 桃桃 25 / 闪充线 35）实物开箱！
     await evalJs(`(() => {
       const g = window.__rr.engine;

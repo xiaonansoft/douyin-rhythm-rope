@@ -28,6 +28,85 @@ export const ROPE_SKINS = {
   laser:    { name: '赛博光剑',     color: '#00E5FF', glow: 'rgba(0,229,255,0.88)',   width: 3.8, iconIdx: 4 },
 };
 
+// 5 款武器各自独立专属的 Fever 暴走时刻主题舞台配色与氛围定义
+export const FEVER_THEMES = {
+  scallion: {
+    id: 'scallion_harvest',
+    skyTop: 'rgba(4, 42, 27, 0.88)',
+    skyMid: 'rgba(14, 108, 62, 0.76)',
+    horizon: 'rgba(158, 240, 90, 0.62)',
+    moundTint: 'rgba(34, 139, 68, 0.22)',
+    rayColor: 'rgba(184, 255, 102, 0.18)',
+    beamA: 'rgba(92, 224, 122, 0.22)',
+    beamB: 'rgba(217, 249, 157, 0.18)',
+    accent: '#5CE07A',
+    particle: '#B8FF66',
+    floatText: '#E9FFC2',
+    ropeStroke: '#7CFF8B',
+    ropeGlow: 'rgba(184, 255, 102, 0.92)',
+  },
+  ramen: {
+    id: 'ramen_matsuri',
+    skyTop: 'rgba(44, 9, 11, 0.90)',
+    skyMid: 'rgba(142, 32, 24, 0.78)',
+    horizon: 'rgba(255, 174, 36, 0.64)',
+    moundTint: 'rgba(196, 82, 18, 0.24)',
+    rayColor: 'rgba(255, 209, 102, 0.19)',
+    beamA: 'rgba(255, 159, 28, 0.22)',
+    beamB: 'rgba(255, 94, 66, 0.18)',
+    accent: '#FFB703',
+    particle: '#FFD166',
+    floatText: '#FFF0B8',
+    ropeStroke: '#FFE066',
+    ropeGlow: 'rgba(255, 168, 38, 0.92)',
+  },
+  cable: {
+    id: 'cable_hypervolt',
+    skyTop: 'rgba(18, 4, 42, 0.90)',
+    skyMid: 'rgba(92, 16, 142, 0.78)',
+    horizon: 'rgba(255, 62, 157, 0.62)',
+    moundTint: 'rgba(142, 24, 126, 0.24)',
+    rayColor: 'rgba(255, 112, 184, 0.18)',
+    beamA: 'rgba(255, 92, 168, 0.22)',
+    beamB: 'rgba(255, 230, 109, 0.18)',
+    accent: '#FF5CA8',
+    particle: '#FFE66D',
+    floatText: '#FFD6EE',
+    ropeStroke: '#FF70B8',
+    ropeGlow: 'rgba(255, 230, 109, 0.92)',
+  },
+  laser: {
+    id: 'laser_cybermatrix',
+    skyTop: 'rgba(2, 8, 28, 0.92)',
+    skyMid: 'rgba(5, 42, 88, 0.80)',
+    horizon: 'rgba(0, 229, 255, 0.60)',
+    moundTint: 'rgba(0, 148, 198, 0.24)',
+    rayColor: 'rgba(0, 245, 212, 0.16)',
+    beamA: 'rgba(0, 245, 212, 0.24)',
+    beamB: 'rgba(255, 77, 157, 0.20)',
+    accent: '#00F5D4',
+    particle: '#00E5FF',
+    floatText: '#B8FFF8',
+    ropeStroke: '#80FFEA',
+    ropeGlow: 'rgba(0, 229, 255, 0.95)',
+  },
+  classic: {
+    id: 'classic_koshien',
+    skyTop: 'rgba(14, 16, 44, 0.56)',
+    skyMid: 'rgba(48, 34, 88, 0.44)',
+    horizon: 'rgba(255, 209, 102, 0.44)',
+    moundTint: 'rgba(255, 184, 77, 0.16)',
+    rayColor: 'rgba(255, 224, 118, 0.15)',
+    beamA: 'rgba(255, 214, 102, 0.22)',
+    beamB: 'rgba(0, 245, 212, 0.16)',
+    accent: '#FFD166',
+    particle: '#FFE66D',
+    floatText: '#FFF3C4',
+    ropeStroke: '#FFF3B0',
+    ropeGlow: 'rgba(255, 209, 102, 0.90)',
+  },
+};
+
 export const CHARACTER_ROSTER = [
   { id: 'girl',  name: '球场看板娘·美咲',   unlockScore: 0,  secret: false, theme: '#3A86FF', propKind: 'cap_orange' },
   { id: 'boy',   name: '街头鬼步舞娘·小葵', unlockScore: 0,  secret: false, theme: '#A855F7', propKind: 'headphones_cyan' },
@@ -541,7 +620,7 @@ export class RhythmRopeEngine {
   onTap(tapX, tapY) {
     if (!this.running) return;
 
-    // 1. Fever 狂点解压烟花
+    // 1. Fever 狂点解压烟花（随当前武器专属 Fever 主题绽放葱花翠叶 / 热汤金星 / 闪充电弧 / 赛博霓虹！）
     if (this.isFever) {
       const now = performance.now();
       if (this._feverTapAt > 0 && now - this._feverTapAt < 75) return;
@@ -552,10 +631,11 @@ export class RhythmRopeEngine {
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       this.frenzyPopTimer = 0.14;
       this.cameraZoom = Math.max(this.cameraZoom, 1.018);
+      const th = FEVER_THEMES[this.skinKey] || FEVER_THEMES.classic;
       const fx = Number.isFinite(tapX) ? tapX : 375;
       const fy = Number.isFinite(tapY) ? tapY : this.groundY - 260;
-      this.spawnParticles(fx, fy, '#00F5D4', 10, true);
-      this.spawnFloat('+1', fx + 18, fy - 28, '#FFF3C4', 1.05);
+      this.spawnParticles(fx, fy, th.particle, 10, true);
+      this.spawnFloat('+1', fx + 18, fy - 28, th.floatText, 1.05);
       this.callbacks.onJudge?.({ tag: 'FRENZY', delta: 1, score: this.score, combo: this.combo, isFever: true });
       this.callbacks.onStateChange?.(this.getSnapshot());
       return;
@@ -719,7 +799,8 @@ export class RhythmRopeEngine {
     this.ropeMode = 'normal';
     this.feverLeftSec = GAME_CONFIG.feverDurationSec;
     this.feverTapCount = 0;
-    this.triggerJuice({ shake: 15, zoom: 1.045, flashColor: '#00F5D4', flashAlpha: 0.28 });
+    const th = FEVER_THEMES[this.skinKey] || FEVER_THEMES.classic;
+    this.triggerJuice({ shake: 15, zoom: 1.045, flashColor: th.accent, flashAlpha: 0.28 });
     this.spawnConfetti(32);
     this.callbacks.onFeverChange?.(true, this.phase);
   }
@@ -1595,8 +1676,9 @@ export class RhythmRopeEngine {
 
   resolveRopePalette() {
     if (this.isFever) {
-      const hue = Math.floor((performance.now() * 0.38) % 360);
-      return { stroke: `hsl(${hue}, 100%, 66%)`, glow: 'rgba(0, 245, 212, 0.82)', width: 4.1 };
+      const th = FEVER_THEMES[this.skinKey] || FEVER_THEMES.classic;
+      const sk = ROPE_SKINS[this.skinKey] || ROPE_SKINS.classic;
+      return { stroke: th.ropeStroke, glow: th.ropeGlow, width: Math.max(4.0, sk.width) };
     }
     if (this.ropeMode === 'hayabusa') return { stroke: '#FF66C4', glow: 'rgba(255, 214, 102, 0.88)', width: 4.2 };
     if (this.ropeMode === 'crisscross') return { stroke: '#FF6EC7', glow: 'rgba(0, 245, 212, 0.85)', width: 3.9 };
@@ -1726,19 +1808,17 @@ export class RhythmRopeEngine {
       }
     }
 
-    const isRamen = this.skinKey === 'ramen' && this.ropeMode === 'normal' && !this.isFever;
+    const isRamen = this.skinKey === 'ramen' && (this.ropeMode === 'normal' || this.isFever);
     // 2) 纤薄微光晕边（仅 +3.2px 柔和空气光晕，绝不膨胀成粗管）
-    if (!isRamen) {
-      ctx.save();
-      ctx.globalAlpha = (this.isFever || this.ropeMode !== 'normal') ? 0.30 : 0.18;
-      ctx.strokeStyle = pal.glow;
-      ctx.lineWidth = mainW + 3.2;
-      this._strokeRopePts(ctx, geom.pts);
-      ctx.restore();
-    }
+    ctx.save();
+    ctx.globalAlpha = (this.isFever || this.ropeMode !== 'normal') ? 0.32 : (isRamen ? 0.14 : 0.18);
+    ctx.strokeStyle = pal.glow;
+    ctx.lineWidth = mainW + (this.isFever ? 4.2 : 3.2);
+    this._strokeRopePts(ctx, geom.pts);
+    ctx.restore();
 
-    // 3) 纤细高锐度日系赛璐璐主绳芯
-    if (this.skinKey === 'scallion' && this.ropeMode === 'normal' && !this.isFever) {
+    // 3) 纤细高锐度日系赛璐璐主绳芯（Fever 暴走时刻保留大葱翠茎 / 拉面双金丝特征并激发高光！）
+    if (this.skinKey === 'scallion' && (this.ropeMode === 'normal' || this.isFever)) {
       ctx.strokeStyle = 'rgba(24, 58, 26, 0.78)';
       ctx.lineWidth = mainW + 1.8;
       this._strokeRopePts(ctx, geom.pts);
@@ -1782,6 +1862,296 @@ export class RhythmRopeEngine {
     const sc = Math.max(W / iw, H / ih);
     const dw = iw * sc, dh = ih * sc;
     ctx.drawImage(img, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
+  }
+
+  /** 单实例惰性缓存的武器专属 Fever 主题天幕底板（仅在切武器或视口变化时重绘 1 次，零逐帧渐变分配！） */
+  _getFeverBackdrop(skinKey, W, H) {
+    if (typeof document === 'undefined') return null;
+    const key = `${skinKey}:${W}x${H}:${this.groundY}`;
+    if (this._feverBgCanvas && this._feverBgKey === key) return this._feverBgCanvas;
+    if (!this._feverBgCanvas) {
+      this._feverBgCanvas = document.createElement('canvas');
+    }
+    const cv = this._feverBgCanvas;
+    cv.width = W;
+    cv.height = H;
+    this._feverBgKey = key;
+    const c = cv.getContext('2d');
+    const th = FEVER_THEMES[skinKey] || FEVER_THEMES.classic;
+    const horizonY = Math.max(520, this.groundY - 235);
+
+    c.clearRect(0, 0, W, H);
+    // 1) 主题天幕与球场看台氛围渐变层
+    const skyG = c.createLinearGradient(0, 0, 0, H);
+    skyG.addColorStop(0.00, th.skyTop);
+    skyG.addColorStop(0.36, th.skyMid);
+    skyG.addColorStop(Math.min(0.76, horizonY / H), th.horizon);
+    skyG.addColorStop(Math.min(0.90, (this.groundY + 30) / H), th.moundTint);
+    skyG.addColorStop(1.00, 'rgba(10, 10, 20, 0.28)');
+    c.fillStyle = skyG;
+    c.fillRect(0, 0, W, H);
+
+    // 2) 14 束日系庆典放射光芒
+    c.save();
+    c.translate(W * 0.5, horizonY + 18);
+    c.fillStyle = th.rayColor;
+    const rayR = Math.max(W, H) * 0.92;
+    for (let i = 0; i < 14; i++) {
+      const a0 = (i / 14) * Math.PI * 2;
+      const a1 = a0 + (Math.PI / 14) * 0.72;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(Math.cos(a0) * rayR, Math.sin(a0) * rayR);
+      c.lineTo(Math.cos(a1) * rayR, Math.sin(a1) * rayR);
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
+
+    // 3) 投手丘舞台地平线柔光晕
+    const hg = c.createRadialGradient(W * 0.5, horizonY + 24, 24, W * 0.5, horizonY + 24, W * 0.62);
+    hg.addColorStop(0, th.horizon);
+    hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    c.fillStyle = hg;
+    c.fillRect(0, Math.max(0, horizonY - 280), W, 560);
+
+    return cv;
+  }
+
+  /** 绘制 5 款武器完全不同的 Fever 暴走专属舞台世界（山东大葱丰收祭 / 深夜拉面屋台灯笼祭 / 120W 电弧场 / 赛博全息矩阵 / 甲子园金焰） */
+  drawFeverWeaponStage(ctx, W, H, nowMs, beatPulse, alpha) {
+    if (alpha <= 0.01) return;
+    const sk = this.skinKey || 'classic';
+    const th = FEVER_THEMES[sk] || FEVER_THEMES.classic;
+    const groundY = this.groundY;
+    const horizonY = Math.max(520, groundY - 235);
+    const t = nowMs * 0.001;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, alpha);
+
+    // A) 贴上预烘焙的武器专属天幕氛围底板
+    const bgLayer = this._getFeverBackdrop(sk, W, H);
+    if (bgLayer) ctx.drawImage(bgLayer, 0, 0);
+
+    // B) 左右球场灯塔踩拍摇摆探照光束
+    for (const [side, bx, col] of [[-1, 56, th.beamA], [1, W - 56, th.beamB]]) {
+      const sway = Math.sin(t * 2.4 + (side < 0 ? 0 : 1.7)) * 0.22;
+      const ang = (side < 0 ? 0.62 : Math.PI - 0.62) + sway;
+      const spread = 0.17 + 0.05 * beatPulse;
+      const len = H * 0.85;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(bx, 180);
+      ctx.lineTo(bx + Math.cos(ang - spread) * len, 180 + Math.sin(ang - spread) * len);
+      ctx.lineTo(bx + Math.cos(ang + spread) * len, 180 + Math.sin(ang + spread) * len);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // C) 按武器定制标志性动态舞台美术元素（全部避开主角脸部中轴，环绕成沉浸式庆典奇观！）
+    if (sk === 'scallion') {
+      // 【山东大葱 · 翡翠葱浪丰收祭】：漫天漂浮旋转的赛璐璐Q版大葱 + 翠玉丰收星叶！
+      const slots = [
+        [88, 360, 0.92, -0.35], [662, 345, 0.96, 0.42],
+        [68, 560, 1.05, 0.28],  [684, 548, 1.02, -0.32],
+        [118, 760, 0.88, -0.52],[636, 742, 0.90, 0.48],
+        [195, 315, 0.78, 0.22], [556, 310, 0.80, -0.25],
+      ];
+      for (let i = 0; i < slots.length; i++) {
+        const [bx, by, sc, baseRot] = slots[i];
+        const driftY = ((by - t * (52 + (i % 3) * 14)) % 560 + 560) % 560 + 250;
+        const driftX = bx + Math.sin(t * 2.1 + i * 1.3) * 16;
+        const rot = baseRot + Math.sin(t * 1.8 + i) * 0.28;
+        ctx.save();
+        ctx.translate(driftX, driftY);
+        ctx.rotate(rot);
+        ctx.scale(sc * (1 + 0.06 * beatPulse), sc * (1 + 0.06 * beatPulse));
+        // 葱须 + 莹白葱茎 + 赛璐璐翠绿分叉双葱叶
+        ctx.strokeStyle = '#D9C39E'; ctx.lineWidth = 1.8;
+        for (const rx of [-4, 0, 4]) { ctx.beginPath(); ctx.moveTo(rx, 24); ctx.lineTo(rx * 1.5, 32); ctx.stroke(); }
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#15381B'; ctx.lineWidth = 12;
+        ctx.beginPath(); ctx.moveTo(0, 23); ctx.lineTo(0, -4); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -2); ctx.quadraticCurveTo(-9, -18, -14, -32); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -2); ctx.quadraticCurveTo(9, -20, 13, -35); ctx.stroke();
+        ctx.strokeStyle = '#FFFDF5'; ctx.lineWidth = 7.6;
+        ctx.beginPath(); ctx.moveTo(0, 23); ctx.lineTo(0, 2); ctx.stroke();
+        ctx.strokeStyle = '#46D165'; ctx.lineWidth = 7.2;
+        ctx.beginPath(); ctx.moveTo(0, 3); ctx.quadraticCurveTo(-9, -18, -14, -32); ctx.stroke();
+        ctx.strokeStyle = '#8CE96A'; ctx.lineWidth = 6.8;
+        ctx.beginPath(); ctx.moveTo(0, 3); ctx.quadraticCurveTo(9, -20, 13, -35); ctx.stroke();
+        ctx.restore();
+      }
+    } else if (sk === 'ramen') {
+      // 【兰州拉面 · 深夜屋台热汤金浪祭】：天幕横挂 7 盏暖光摇曳红金屋台纸灯笼 + 升腾金汤热气 + 漂浮鸣门卷鱼板(🍥)！
+      // 1) 升腾金汤蒸汽飘带
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 224, 150, 0.24)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      for (const sx of [95, 205, 545, 655]) {
+        const phaseOff = t * 2.2 + sx * 0.02;
+        ctx.beginPath();
+        for (let step = 0; step <= 10; step++) {
+          const py = horizonY + 80 - step * 44;
+          const px = sx + Math.sin(phaseOff + step * 0.65) * 22;
+          if (step === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 2) 天幕弧形红金祭典灯笼串（悬于 y≈290..346，完美避开顶部计分板与角色头顶）
+      ctx.save();
+      const yL = 286, yMid = 344;
+      ctx.strokeStyle = '#3A1512'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(24, yL); ctx.quadraticCurveTo(W * 0.5, yMid + 26, W - 24, yL); ctx.stroke();
+      for (let i = 0; i < 7; i++) {
+        const u = (i + 0.5) / 7;
+        const lx = 24 + (W - 48) * u;
+        const cordY = (1 - u) * (1 - u) * yL + 2 * (1 - u) * u * (yMid + 26) + u * u * yL;
+        const swing = Math.sin(t * 3.2 + i * 0.8) * (0.09 + 0.04 * beatPulse);
+        ctx.save();
+        ctx.translate(lx, cordY);
+        ctx.rotate(swing);
+        // 灯笼暖光外晕
+        ctx.fillStyle = `rgba(255, 196, 77, ${(0.24 + 0.12 * beatPulse).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(0, 26, 36, 0, Math.PI * 2); ctx.fill();
+        // 灯体
+        ctx.fillStyle = i % 2 === 0 ? '#E63946' : '#FF7B00';
+        ctx.strokeStyle = '#2B100E'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(0, 26, 20, 24, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // 灯芯高光与金箍
+        ctx.fillStyle = '#FFE680';
+        ctx.beginPath(); ctx.ellipse(0, 26, 9, 14, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FFD166';
+        rr(ctx, -11, 0, 22, 6, 3); ctx.fill(); ctx.stroke();
+        rr(ctx, -10, 47, 20, 6, 3); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 3) 两侧漂浮可爱鸣门卷鱼板 (🍥 白底粉漩涡)
+      const narutoSlots = [[82, 470], [668, 455], [72, 690], [678, 675], [132, 850], [618, 835]];
+      for (let i = 0; i < narutoSlots.length; i++) {
+        const [nx0, ny0] = narutoSlots[i];
+        const ny = ((ny0 - t * (48 + i * 6)) % 520 + 520) % 520 + 380;
+        const nx = nx0 + Math.sin(t * 2.0 + i) * 14;
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.rotate(t * (i % 2 === 0 ? 1.4 : -1.4));
+        ctx.fillStyle = '#FFFDF9'; ctx.strokeStyle = '#4A1E1B'; ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let k = 0; k < 16; k++) {
+          const r = k % 2 === 0 ? 22 : 18.5;
+          const a = (k / 16) * Math.PI * 2;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // 粉色螺旋纹
+        ctx.strokeStyle = '#FF5CA8'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let s = 0; s <= 22; s++) {
+          const ang = s * 0.42;
+          const rad = 1.8 + s * 0.52;
+          if (s === 0) ctx.moveTo(rad, 0);
+          else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (sk === 'cable') {
+      // 【120W 闪充线 · 氮化镓超能电弧场】：踩拍扩散脉冲能量环 + 左右天幕霹雳锯齿闪电 + 漂浮快充电池舱！
+      const cyCore = groundY - 295;
+      for (let rIdx = 0; rIdx < 3; rIdx++) {
+        const prog = ((t * 1.15 + rIdx / 3) % 1);
+        const rad = 95 + prog * 285;
+        ctx.strokeStyle = `rgba(255, 92, 168, ${((1 - prog) * 0.36).toFixed(3)})`;
+        ctx.lineWidth = 3 + (1 - prog) * 4;
+        ctx.beginPath(); ctx.arc(W * 0.5, cyCore, rad, 0, Math.PI * 2); ctx.stroke();
+      }
+      // 左右天幕高能折线闪电
+      const bolts = [
+        [[92, 265], [126, 345], [88, 362], [134, 465], [96, 482], [142, 585]],
+        [[658, 255], [622, 338], [662, 356], [614, 458], [652, 476], [608, 578]],
+        [[64, 620], [104, 695], [74, 712], [116, 795]],
+        [[686, 615], [646, 690], [676, 708], [634, 792]],
+      ];
+      const boltGlow = 0.55 + 0.45 * beatPulse;
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (let b = 0; b < bolts.length; b++) {
+        const pts = bolts[b];
+        const jx = Math.sin(t * 18 + b * 2.1) * 4;
+        ctx.strokeStyle = `rgba(255, 62, 157, ${(0.52 * boltGlow).toFixed(2)})`;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        pts.forEach(([px, py], idx) => { if (idx === 0) ctx.moveTo(px + jx, py); else ctx.lineTo(px - jx * (idx % 2), py); });
+        ctx.stroke();
+        ctx.strokeStyle = '#FFE66D';
+        ctx.lineWidth = 3.6;
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (sk === 'laser') {
+      // 【赛博光剑 · 星际全息矩阵】：随 148 BPM 滚涌的 3D 透视霓虹激光网格地面 + 悬浮全息菱形晶核！
+      ctx.save();
+      const gridTop = horizonY + 38;
+      ctx.strokeStyle = 'rgba(0, 245, 212, 0.30)';
+      ctx.lineWidth = 2;
+      for (let k = -6; k <= 6; k++) {
+        ctx.beginPath();
+        ctx.moveTo(W * 0.5 + k * 28, gridTop);
+        ctx.lineTo(W * 0.5 + k * 155, H);
+        ctx.stroke();
+      }
+      const scroll = (t * 2.46) % 1; // 148 BPM 同步推进！
+      for (let row = 0; row < 7; row++) {
+        const u = (row + scroll) / 7;
+        const gy = gridTop + Math.pow(u, 1.85) * (H - gridTop);
+        ctx.strokeStyle = `rgba(0, 229, 255, ${(0.14 + 0.32 * u).toFixed(2)})`;
+        ctx.lineWidth = 1.5 + 2.2 * u;
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+      }
+      // 天幕全息能量菱形棱镜
+      for (const [dx, dy, sz] of [[86, 380, 24], [664, 370, 26], [74, 610, 20], [676, 595, 22], [156, 310, 17], [594, 306, 17]]) {
+        const bob = Math.sin(t * 2.6 + dx) * 12;
+        ctx.save();
+        ctx.translate(dx, dy + bob);
+        ctx.scale(0.75 + 0.25 * Math.sin(t * 3 + dy), 1);
+        ctx.fillStyle = 'rgba(0, 245, 212, 0.26)';
+        ctx.strokeStyle = '#80FFEA'; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -sz); ctx.lineTo(sz * 0.72, 0); ctx.lineTo(0, sz); ctx.lineTo(-sz * 0.72, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else {
+      // 【竞速跳绳 · 甲子园黄金烟花夏祭】：两侧升腾冠军金星光尘
+      for (let i = 0; i < 8; i++) {
+        const sx = i % 2 === 0 ? (68 + (i * 23) % 110) : (W - 68 - (i * 29) % 110);
+        const sy = ((760 - t * (55 + i * 7) - i * 85) % 520 + 520) % 520 + 270;
+        const r = (9 + (i % 3) * 3) * (1 + 0.15 * beatPulse);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(t * 1.5 + i);
+        ctx.fillStyle = i % 2 === 0 ? '#FFE66D' : '#80FFEA';
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const rad = k % 2 === 0 ? r : r * 0.36;
+          const a = (k * Math.PI) / 4;
+          if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
   }
 
   drawDualRingReticle(ctx) {
@@ -1881,7 +2251,7 @@ export class RhythmRopeEngine {
       ctx.translate(-heroX, -(groundY - heroDrawSize * 0.45));
     }
 
-    // 1) 近景舞台背景（随 104/120/136 BPM 踩拍轻微呼吸；Stage 3 / Fever 平滑切入璀璨烟花夜景）
+    // 1) 近景舞台背景（随 BPM 踩拍轻微呼吸；Stage 3 切入烟花夜景；Fever 暴走时刻按当前装备武器切换 5 套专属奇观主题舞台！）
     const bgDay = this.assets.images.bgDay;
     const bgNight = this.assets.images.bgNight;
     const nightAlpha = Math.max(this.feverBlend, this.stageNightBlend);
@@ -1897,6 +2267,9 @@ export class RhythmRopeEngine {
       ctx.globalAlpha = Math.min(1, nightAlpha);
       this.drawBgCover(ctx, bgNight, W, H);
       ctx.restore();
+    }
+    if (this.feverBlend > 0.01) {
+      this.drawFeverWeaponStage(ctx, W, H, nowMs, beatPulse, this.feverBlend);
     }
     ctx.restore();
 
