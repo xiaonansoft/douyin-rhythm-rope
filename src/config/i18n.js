@@ -25,10 +25,21 @@ export const DICT = {
       double: '极速双摇',
       hayabusa: '交叉双摇·隼',
     },
-    feedCta: '点一下 · 接管跳绳',
+    feedCta: '👆 轻触画面中央 · 接管 15 跳试炼',
+    feedEnterDetailBtn: (n = 0) => n > 0 ? `🎁 进完整版开盲盒 (${n}个) ▶` : '🔥 开启 50 跳完整版 · 换装开盲盒 ▶',
+    feedEnterDetailMini: (n = 0) => n > 0 ? `🎁 开盲盒 (${n}) · 进50跳完整版 ▶` : '⚡ 直入 50 跳完整版 · 换人换绳 ▶',
     feedClearTitle: '15 跳试炼通关！',
+    feedEpicClearTitle: (clears) => clears >= 50 ? `🏆 试炼封神 · 狂飙 ${clears} 跳！` : `🎉 15 跳试炼通关！（连闯 ${clears} 跳）`,
     feedFailTitle: '试炼未完成',
-    feedToDetailTip: '解锁 50 跳三段疾风试炼 · 换看板娘 · 开盲盒 → 点击下方「进入详情」',
+    feedToDetailTip: '解锁 50 跳三段疾风试炼 · 4 大角色 · 魔性盲盒武器\n点击下方按钮立即进入完整版！',
+    liveUnlockBanner: (name) => `🎁 新盲盒到手：【${name}】！结算即开箱`,
+    summarizeUnlocks: (list, inFeed) => {
+      const shown = list.slice(0, 2).join(' / ');
+      const tail = list.length > 2 ? `等 ${list.length} 款盲盒` : '';
+      return inFeed
+        ? `🎁 已解锁【${shown}】${tail}\n点下方按钮进完整版开箱！`
+        : `★ 本局新解锁：【${shown}】${tail}！`;
+    },
     bestPill: (n, cleared) => cleared ? `最高纪录：${n} 下 ★已通关` : `最高纪录：${n} / 50 下`,
     startBtn: '开 始 试 炼',
     lockedBtn: (n) => `★ 满 ${n} 下揭晓隐藏角色`,
@@ -52,16 +63,28 @@ export const DICT = {
     feintWarn: '∞ 花式【八字侧甩】：侧甩 1 拍别跳，回正再点 (+5)',
     hayabusaWarn: '🔥 终极花式【交叉双摇·隼】：滞空再点 1 下 (+6)',
     feverBanner: (taps, sec, skinKey = 'classic') => {
-      if (sec <= 2) return `⏳ 暴走倒计时 ${Math.ceil(sec)}s`;
+      if (sec <= 2) return `⏳ 音速冲刺倒计时 ${Math.ceil(sec)}s`;
       const tagMap = {
-        scallion: '🥬 大葱丰收祭暴走',
-        ramen: '🍜 深夜拉面祭暴走',
-        cable: '⚡ 120W超能电弧暴走',
-        laser: '⚔️ 赛博全息矩阵暴走',
-        classic: '🎆 甲子园金焰暴走',
+        scallion: '🥬 大葱音速狂飙',
+        ramen: '🍜 拉面热浪狂飙',
+        cable: '⚡ 120W超频狂飙',
+        laser: '⚔️ 赛博光刃狂飙',
+        classic: '🎆 甲子园金焰狂飙',
       };
-      return `${tagMap[skinKey] || tagMap.classic} ×2 · 狂点 +${taps}`;
+      return `${tagMap[skinKey] || tagMap.classic} · 踩拍一跳抵3跳！(已冲 +${taps * 3})`;
     },
+    starHint: '★ 头顶高空星：卡准 PERFECT 或空中再点 1 下跃起夺星！',
+    starGrabFloat: '+3 ★高空夺星!',
+    turboDashFloat: '+3 音速狂飙!',
+    spotlightBanner: (done, total) => `🎧 夜祭追光盲跳 (${done}/${total})：绳影隐去 · 听准鼓点起跳！`,
+    spotlightClearBanner: '🌟 听声盲跳 4 连封神！全场沸腾 (+8)！',
+    spotlightClearFloat: '+8 ★盲跳封神!',
+    foeShowcasePill: (clears, skinName) => `⚔️ 好友战书：TA 拿【${skinName}】倒在第 ${clears} 跳！敢当场超越吗？`,
+    foeTombLabel: (clears) => `${clears}跳 破防地`,
+    foeCrushedBanner: (clears) => `⚔️ 当场超越！已踏平好友第 ${clears} 跳破防墓碑 (+5)！`,
+    foeCrushedFloat: '+5 ⚔️超越好友!',
+    foeCrushedReport: (clears) => `⚔️ 已成功处刑好友 ${clears} 跳纪录！反手发新战书`,
+    foeFailedReport: (clears, diff) => `⚔️ 距好友 ${clears} 跳战书仅差 ${diff} 下！再来一把反杀`,
     bonk1: '💥 破防！配饰飞了 · 还剩 2 次机会！',
     bonk2: '😱 炸毛警报！仅剩最后 1 次机会！',
     koText: '💫 彻底破防坐地…',
@@ -123,12 +146,15 @@ export const DICT = {
       if (goal && goal.score - score <= 3 && goal.score > score) return `再跳 ${goal.score - score} 下就能开出【${goal.name}】！`;
       return '找准底鼓「咚」的一声起跳，节奏稳如老狗！';
     },
-    tweetText(score, combo, charName, skinName, tricks = 0) {
+    tweetText(score, combo, charName, skinName, tricks = 0, clears = score, crushedFoe = null) {
       const trickBit = tricks > 0 ? `｜花式 ${tricks} 次` : '';
-      if (score < 50) {
-        return `还差 ${50 - score} 下就能通关下班了…😭 战绩：${score}/50 下（最高连击 ${combo}${trickBit}｜${charName} × ${skinName}）\n你也来挑战花式跳绳 50 跳试炼！ #跳绳大试炼50 #花式跳绳 #RhythmRope`;
+      if (crushedFoe) {
+        return `当场处刑成功⚔️！刚把好友的第 ${crushedFoe} 跳墓碑踩在脚下，一路冲到 ${clears} 跳（得分 ${score}｜${charName} × ${skinName}）！\n新战书立在这了，谁敢点链接来破？ #跳绳大试炼50 #花式跳绳 #RhythmRope`;
       }
-      return `50 跳花式试炼通关达成！！🏆 最终战绩：${score} 下（最高连击 ${combo}${trickBit}｜${charName} × ${skinName}）\n交叉跳+双摇全开，谁敢来破纪录？ #跳绳大试炼50 #花式跳绳 #RhythmRope`;
+      if (clears < 50) {
+        return `我在第 ${clears} 跳破防了😭（差 ${50 - clears} 下通关下班｜得分 ${score} · 连击 ${combo}${trickBit}｜${charName} × ${skinName}）\n战书墓碑已立在第 ${clears} 跳，点链接当场超越我👇 #跳绳大试炼50 #花式跳绳 #RhythmRope`;
+      }
+      return `50 跳试炼封神通关！！🏆 一路狂飙到 ${clears} 跳 / ${score} 分（连击 ${combo}${trickBit}｜${charName} × ${skinName}）\n夜祭盲跳+音速冲刺全破，谁敢点链接破我的墓碑👇 #跳绳大试炼50 #花式跳绳 #RhythmRope`;
     },
   },
 
@@ -149,10 +175,21 @@ export const DICT = {
       double: '高速二重跳び',
       hayabusa: '奥義・はやぶさ',
     },
-    feedCta: 'タップして跳ぶ！',
+    feedCta: '👆 画面中央タップで即ジャンプ！',
+    feedEnterDetailBtn: (n = 0) => n > 0 ? `🎁 完全版でガチャ開封 (${n}個) ▶` : '🔥 50回完全版＆キャラ変更へ ▶',
+    feedEnterDetailMini: (n = 0) => n > 0 ? `🎁 ガチャ (${n}) · 完全版へ ▶` : '⚡ 50回完全版へ進む ▶',
     feedClearTitle: '15回ノルマ達成！',
+    feedEpicClearTitle: (clears) => clears >= 50 ? `🏆 伝説達成 · 連続 ${clears} 回突破！` : `🎉 15回試練クリア！（${clears} 回）`,
     feedFailTitle: '特訓失敗…！',
-    feedToDetailTip: '本番「50回 3段階スピード試練」＆キャラ変更は詳細へ',
+    feedToDetailTip: '本番「50回 3段階スピード試練」＆4大キャラ解放\n下のボタンから完全版へ進もう！',
+    liveUnlockBanner: (name) => `🎁 新ガチャ獲得：【${name}】！`,
+    summarizeUnlocks: (list, inFeed) => {
+      const shown = list.slice(0, 2).join(' / ');
+      const tail = list.length > 2 ? ` 他 全${list.length}種` : '';
+      return inFeed
+        ? `🎁【${shown}】${tail} 獲得！\n下のボタンから完全版で即開封！`
+        : `★ 新アンロック：【${shown}】${tail}！`;
+    },
     bestPill: (n, cleared) => cleared ? `自己ベスト：${n} 回 ★50回達成済` : `自己ベスト：${n} / 50 回`,
     startBtn: '特訓スタート',
     lockedBtn: (n) => `★ ${n} 回達成で隠しキャラ解放`,
@@ -176,16 +213,28 @@ export const DICT = {
     feintWarn: '∞ 花式【8の字スイング】：横振り1拍待ってタップ (+5)',
     hayabusaWarn: '🔥 奥義【はやぶさ】：空中で再タップ (+6)',
     feverBanner: (taps, sec, skinKey = 'classic') => {
-      if (sec <= 2) return `⏳ FEVER終了まで ${Math.ceil(sec)}秒`;
+      if (sec <= 2) return `⏳ 音速ダッシュ残り ${Math.ceil(sec)}秒`;
       const tagMap = {
-        scallion: '🥬 ネギ豊作祭FEVER',
-        ramen: '🍜 深夜屋台ラーメンFEVER',
-        cable: '⚡ 120W超電撃FEVER',
-        laser: '⚔️ サイバー空間FEVER',
-        classic: '🎆 ナイター花火FEVER',
+        scallion: '🥬 ネギ音速ダッシュ',
+        ramen: '🍜 屋台ラーメン爆走',
+        cable: '⚡ 120W超電撃ダッシュ',
+        laser: '⚔️ サイバー光刃ダッシュ',
+        classic: '🎆 ナイター黄金ダッシュ',
       };
-      return `${tagMap[skinKey] || tagMap.classic} ×2 · 連打 +${taps}`;
+      return `${tagMap[skinKey] || tagMap.classic} · 1ジャンプで3回分突破！(計 +${taps * 3})`;
     },
+    starHint: '★ 頭上スター出現：PERFECT か空中再タップでハイジャンプ獲得！',
+    starGrabFloat: '+3 ★スター獲得!',
+    turboDashFloat: '+3 音速ダッシュ!',
+    spotlightBanner: (done, total) => `🎧 暗転スポットライト試練 (${done}/${total})：耳でビートを聴いて跳べ！`,
+    spotlightClearBanner: '🌟 暗転ブラインド4連成功！！会場大熱狂 (+8)！',
+    spotlightClearFloat: '+8 ★神リズム!',
+    foeShowcasePill: (clears, skinName) => `⚔️ 挑戦状：【${skinName}】で ${clears} 回目に散った友人の墓標を超えろ！`,
+    foeTombLabel: (clears) => `${clears}回 散華の地`,
+    foeCrushedBanner: (clears) => `⚔️ 挑戦状撃破！！友人の ${clears} 回記録を抜き去った (+5)！`,
+    foeCrushedFloat: '+5 ⚔️記録撃破!',
+    foeCrushedReport: (clears) => `⚔️ 友人の ${clears} 回記録を完全撃破！新たな挑戦状を送ろう`,
+    foeFailedReport: (clears, diff) => `⚔️ 友人の ${clears} 回記録まであと ${diff} 回！リベンジなるか`,
     bonk1: '💥 あぶないっ！帽子が飛んだ（残り2ライフ）',
     bonk2: '😱 涙目ピンチ！あと1回ミスで終了！',
     koText: '💫 ぺたん…限界ダウン…',
@@ -246,12 +295,15 @@ export const DICT = {
       if (score >= 70) return '反射神経バケモノ級！！会場がざわついている！';
       return 'ドラムのビートに乗れば一気に50回いけるよ！';
     },
-    tweetText(score, combo, charName, skinName, tricks = 0) {
+    tweetText(score, combo, charName, skinName, tricks = 0, clears = score, crushedFoe = null) {
       const trickBit = tricks > 0 ? `｜スゴ技 ${tricks}回` : '';
-      if (score < 50) {
-        return `あと ${50 - score} 回で退勤だったのに…！😭 記録：${score}/50回（最大コンボ ${combo}${trickBit}｜${charName} × ${skinName}）\nあや跳び＆二重跳びで連続50回クリアできる？ #なわとび試練50 #フリースタイル縄跳び #RhythmRope`;
+      if (crushedFoe) {
+        return `挑戦状を返り討ち⚔️！友人の ${crushedFoe} 回の墓標を飛び越えて ${clears} 回到達（スコア ${score}｜${charName} × ${skinName}）！\n次は私の墓標を超えられる？👇 #なわとび試練50 #フリースタイル縄跳び #RhythmRope`;
       }
-      return `連続50回クリア達成！！🏆 最終記録：${score}回（最大コンボ ${combo}${trickBit}｜${charName} × ${skinName}）\nはやぶさ＆あや跳び制覇！この記録を超えられる？ #なわとび試練50 #フリースタイル縄跳び #RhythmRope`;
+      if (clears < 50) {
+        return `${clears} 回目で撃沈…あと ${50 - clears} 回で退勤だったのに😭（スコア ${score} · コンボ ${combo}${trickBit}｜${charName} × ${skinName}）\n${clears} 回目に墓標を立てたよ。リンクから私の記録を抜いてみて👇 #なわとび試練50 #RhythmRope`;
+      }
+      return `連続50回試練クリア達成！！🏆 ${clears} 回突破 / スコア ${score}（最大コンボ ${combo}${trickBit}｜${charName} × ${skinName}）\n暗転ブラインド＆音速ダッシュ制覇！この墓標を超えられる？👇 #なわとび試練50 #RhythmRope`;
     },
   },
 
@@ -272,10 +324,21 @@ export const DICT = {
       double: 'Double-Under',
       hayabusa: 'Hayabusa Cross-2x',
     },
-    feedCta: 'TAP TO JUMP!',
+    feedCta: '👆 TAP STAGE TO TAKE OVER!',
+    feedEnterDetailBtn: (n = 0) => n > 0 ? `🎁 UNBOX (${n}) IN FULL 50x MODE ▶` : '🔥 PLAY FULL 50-JUMP & HEROES ▶',
+    feedEnterDetailMini: (n = 0) => n > 0 ? `🎁 UNBOX (${n}) · FULL 50x ▶` : '⚡ ENTER FULL 50x GAUNTLET ▶',
     feedClearTitle: '15-JUMP TRIAL CLEARED!',
+    feedEpicClearTitle: (clears) => clears >= 50 ? `🏆 GODLIKE · ${clears} JUMPS CLEARED!` : `🎉 15-JUMP TRIAL CLEARED! (${clears}x)`,
     feedFailTitle: 'TRIAL TRIPPED!',
-    feedToDetailTip: 'Enter Full Version for 50-Jump 3-Stage Rush & Skins',
+    feedToDetailTip: 'Unlock 50-Jump 3-Stage Rush, 4 Heroes & Meme Weapons\nTap the button below to enter Full Mode!',
+    liveUnlockBanner: (name) => `🎁 NEW BLIND BOX: [${name}] UNLOCKED!`,
+    summarizeUnlocks: (list, inFeed) => {
+      const shown = list.slice(0, 2).join(' / ');
+      const tail = list.length > 2 ? ` +${list.length - 2} more` : '';
+      return inFeed
+        ? `🎁 Unlocked [${shown}]${tail}!\nTap below to unbox in Full Mode!`
+        : `★ NEW UNLOCK: [${shown}]${tail}!`;
+    },
     bestPill: (n, cleared) => cleared ? `BEST: ${n} JUMPS ★CLEARED` : `BEST: ${n} / 50 JUMPS`,
     startBtn: 'START TRIAL',
     lockedBtn: (n) => `★ REACH ${n} FOR SECRET HERO`,
@@ -299,16 +362,28 @@ export const DICT = {
     feintWarn: '∞ FIGURE-8 SWING: Hold 1 beat, then jump! (+5)',
     hayabusaWarn: '🔥 HAYABUSA CROSS-2X: Tap mid-air! (+6)',
     feverBanner: (taps, sec, skinKey = 'classic') => {
-      if (sec <= 2) return `⏳ FEVER ENDS IN ${Math.ceil(sec)}s`;
+      if (sec <= 2) return `⏳ TURBO DASH ENDS IN ${Math.ceil(sec)}s`;
       const tagMap = {
-        scallion: '🥬 SCALLION HARVEST FEVER',
-        ramen: '🍜 RAMEN MATSURI FEVER',
-        cable: '⚡ 120W HYPER-VOLT FEVER',
-        laser: '⚔️ CYBER MATRIX FEVER',
-        classic: '🎆 GOLDEN STADIUM FEVER',
+        scallion: '🥬 SCALLION TURBO DASH',
+        ramen: '🍜 RAMEN BLAZE DASH',
+        cable: '⚡ 120W OVERCLOCK DASH',
+        laser: '⚔️ CYBER BLADE DASH',
+        classic: '🎆 GOLDEN TURBO DASH',
       };
-      return `${tagMap[skinKey] || tagMap.classic} ×2 · MASH +${taps}`;
+      return `${tagMap[skinKey] || tagMap.classic} · 1 JUMP = 3x PROGRESS! (+${taps * 3})`;
     },
+    starHint: '★ SKY STAR OVERHEAD: Hit PERFECT or Double-Tap mid-air to snatch it!',
+    starGrabFloat: '+3 ★SKY STAR!',
+    turboDashFloat: '+3 TURBO ×3!',
+    spotlightBanner: (done, total) => `🎧 SPOTLIGHT BLIND TRIAL (${done}/${total}): Trust the drum beat!`,
+    spotlightClearBanner: '🌟 4x BLIND SPOTLIGHT CLEARED! CROWD GOES WILD (+8)!',
+    spotlightClearFloat: '+8 ★BLIND ACE!',
+    foeShowcasePill: (clears, skinName) => `⚔️ RIVAL DARE: They wiped out at Jump ${clears} with [${skinName}]! Beat them!`,
+    foeTombLabel: (clears) => `RIP @ ${clears}x`,
+    foeCrushedBanner: (clears) => `⚔️ RIVAL CRUSHED! Passed their Jump ${clears} tombstone (+5)!`,
+    foeCrushedFloat: '+5 ⚔️RIVAL BEAT!',
+    foeCrushedReport: (clears) => `⚔️ Crushed Rival's Jump ${clears} tombstone! Send a tougher dare`,
+    foeFailedReport: (clears, diff) => `⚔️ Only ${diff} jumps short of Rival's ${clears}x tombstone! Rematch!`,
     bonk1: '💥 BONK! Hat flew off! (2 Hearts left)',
     bonk2: '😱 LAST HEART! Hold it together!',
     koText: '💫 Total wipeout...',
@@ -369,12 +444,15 @@ export const DICT = {
       if (score >= 70) return 'Godlike rhythm! The whole stadium is cheering!';
       return 'Lock onto the kick drum thump and bounce!';
     },
-    tweetText(score, combo, charName, skinName, tricks = 0) {
+    tweetText(score, combo, charName, skinName, tricks = 0, clears = score, crushedFoe = null) {
       const trickBit = tricks > 0 ? ` | Tricks ${tricks}` : '';
-      if (score < 50) {
-        return `Only ${50 - score} jumps short of clearing 50...😭 Score: ${score}/50 (Max Combo ${combo}${trickBit} | ${charName} x ${skinName})\nCriss-Cross & Double-Unders unlocked! Can you clear 50? #RhythmRope50 #FreestyleJumpRope`;
+      if (crushedFoe) {
+        return `RIVAL TOMBSTONE CRUSHED⚔️! Leapt right past their Jump ${crushedFoe} grave and pushed to ${clears} jumps (Score ${score} | ${charName} x ${skinName})!\nMy new tombstone is waiting—dare to beat it?👇 #RhythmRope50 #JumpRope`;
       }
-      return `50-JUMP FREESTYLE TRIAL CLEARED!! 🏆 Final Score: ${score} (Max Combo ${combo}${trickBit} | ${charName} x ${skinName})\nTry beating my freestyle combo! #RhythmRope50 #FreestyleJumpRope`;
+      if (clears < 50) {
+        return `Wiped out at Jump ${clears}😭 (${50 - clears} short of clearing 50 | Score ${score} · Combo ${combo}${trickBit} | ${charName} x ${skinName})\nMy tombstone stands at Jump ${clears}—click to beat my ghost👇 #RhythmRope50 #JumpRope`;
+      }
+      return `50-JUMP GAUNTLET CLEARED!! 🏆 Reached ${clears} jumps / Score ${score} (Max Combo ${combo}${trickBit} | ${charName} x ${skinName})\nSpotlight blind-jumps & Turbo Dash conquered! Beat my tombstone👇 #RhythmRope50 #JumpRope`;
     },
   },
 };

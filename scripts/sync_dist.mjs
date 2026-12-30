@@ -31,9 +31,15 @@ function copyDirClean(srcDir, dstDir, filterFn = () => true) {
   }
 }
 
-// 1. 清理旧 dist（保留或重建干净目录）
+// 1. 清理旧 dist（务必保留 dist/.douyin-interact-bridge-cli/state.json 已绑定的抖音草稿 task_id，防静默丢失草稿关联！）
+const dyStatePath = path.join(DIST, '.douyin-interact-bridge-cli', 'state.json');
+const savedDyState = fs.existsSync(dyStatePath) ? fs.readFileSync(dyStatePath, 'utf8') : null;
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
+if (savedDyState) {
+  fs.mkdirSync(path.dirname(dyStatePath), { recursive: true });
+  fs.writeFileSync(dyStatePath, savedDyState, 'utf8');
+}
 
 // 2. 拷贝核心入口与 SDK、字体
 fs.copyFileSync(path.join(ROOT, 'openplay.json'), path.join(DIST, 'openplay.json'));

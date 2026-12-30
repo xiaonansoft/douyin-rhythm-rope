@@ -236,21 +236,23 @@ export class DouBridgeStore {
     return { best: this.archive.bestScore, newlyUnlocked, newlyUnlockedSkins, isNewRecord };
   }
 
-  vibrateShort() {
+  vibrateShort(type = 'medium') {
     if (hasDy() && typeof window.dy.vibrateShort === 'function') {
-      try { window.dy.vibrateShort(); } catch (_) {}
+      try { window.dy.vibrateShort({ type }); } catch (_) {
+        try { window.dy.vibrateShort({}); } catch (__) {}
+      }
     } else if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(12); } catch (_) {}
+      try { navigator.vibrate(type === 'light' ? 10 : 18); } catch (_) {}
     }
   }
 
   vibrateLong() {
     if (hasDy() && typeof window.dy.vibrateLong === 'function') {
-      try { window.dy.vibrateLong(); } catch (_) {}
+      try { window.dy.vibrateLong({}); } catch (_) {}
     } else if (hasDy() && typeof window.dy.vibrateShort === 'function') {
-      try { window.dy.vibrateShort(); } catch (_) {}
+      try { window.dy.vibrateShort({ type: 'heavy' }); } catch (_) {}
     } else if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(28); } catch (_) {}
+      try { navigator.vibrate(32); } catch (_) {}
     }
   }
 

@@ -75,9 +75,8 @@ export const BGM_FILES = {
   main: STAGE_TRACKS.stage1.src,
 };
 
-/** 根据当前累计过绳次数返回所属段落配置（Feed 固定走 stage1 保持单曲纯粹） */
-export function resolveStageForClears(clears = 0, feedMode = false) {
-  if (feedMode) return STAGE_TRACKS.stage1;
+/** 根据当前累计过绳次数返回所属段落配置（Feed 超过 15 跳继续挑战同样享受 120/136 BPM 递进高潮！） */
+export function resolveStageForClears(clears = 0) {
   if (clears >= 35) return STAGE_TRACKS.stage3;
   if (clears >= 15) return STAGE_TRACKS.stage2;
   return STAGE_TRACKS.stage1;

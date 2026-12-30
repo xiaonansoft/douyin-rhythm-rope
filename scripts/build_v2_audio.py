@@ -293,30 +293,33 @@ def master_unified_song_stage(ffmpeg, tmpdir, raw_main_pcm, half_a, half_b, targ
 # ────────────────────────── 与 BGM 同空间、同 D6/9 调性的柔和音乐化交互音效 ──────────────────────────
 def make_harmonic_sfx_jobs(tmpdir):
     """
-    用 Rhodes 电钢 (Prog 4) + 颤音琴 (Prog 11) + 竖琴泛音 (Prog 46) 搭配 34% 大厅混响，
-    渲染与 bgm_main_raw 音色气质 100% 一脉相承的 D6/9 柔和泛音水滴及和弦微光。
+    用清脆马林巴木琴 (Prog 12) + 钢片琴星光泛音 (Prog 8) + 颤音琴 (Prog 11) + Rhodes 电钢 (Prog 4) 搭配 24% 紧致录音室混响，
+    既保证与 bgm_main_raw 纯正 D6/9 调性 100% 融为一体，又赋予每一次点按 0ms 清脆打击感与手机外放高穿透度！
     """
     jobs = []
     for idx, nm in enumerate(D_MAJOR_HARMONIC_NOTES):
         m = note_to_midi(nm)
-        vibe_g = 0.42 + idx * 0.045
+        vibe_g = 0.56 + idx * 0.04
+        glock_g = 0.34 + idx * 0.035
         jobs.append({
             "outWav": os.path.join(tmpdir, f"raw_d_note_{idx + 1}.wav"),
             "totalSec": 0.34,
             "tracks": [
-                {"program": 4,  "bankMSB": 0x79, "pan": -0.10, "gain": 0.78, "reverb": 0.34},  # Warm Rhodes EP
-                {"program": 11, "bankMSB": 0x79, "pan":  0.10, "gain": vibe_g, "reverb": 0.36},  # Soft Vibraphone
-                {"program": 46, "bankMSB": 0x79, "pan":  0.00, "gain": 0.46, "reverb": 0.34},  # Soft Harp Pluck
+                {"program": 12, "bankMSB": 0x79, "pan": -0.06, "gain": 0.86,    "reverb": 0.22},  # Crisp Marimba Attack
+                {"program": 11, "bankMSB": 0x79, "pan":  0.10, "gain": vibe_g,  "reverb": 0.26},  # Bright Vibraphone Body
+                {"program": 4,  "bankMSB": 0x79, "pan": -0.10, "gain": 0.62,    "reverb": 0.24},  # Warm Rhodes Harmony
+                {"program": 8,  "bankMSB": 0x79, "pan":  0.04, "gain": glock_g, "reverb": 0.24},  # Celesta Sparkle Top
             ],
             "notes": [
-                {"track": 0, "start": 0.000, "dur": 0.14, "midi": m,      "vel": 88 + idx * 2},
-                {"track": 1, "start": 0.002, "dur": 0.15, "midi": m,      "vel": 82 + idx * 3},
-                {"track": 2, "start": 0.000, "dur": 0.13, "midi": m - 12, "vel": 76 + idx * 2},
+                {"track": 0, "start": 0.000, "dur": 0.13, "midi": m,      "vel": 106 + idx * 2},
+                {"track": 1, "start": 0.001, "dur": 0.16, "midi": m,      "vel": 98 + idx * 2},
+                {"track": 2, "start": 0.000, "dur": 0.14, "midi": m - 12, "vel": 88 + idx * 2},
+                {"track": 3, "start": 0.000, "dur": 0.12, "midi": m,      "vel": 92 + idx * 2},
             ],
         })
 
-    # 连击里程碑 / 升段柔光和弦微澜 (Dadd9: A5 -> D6 -> E6 -> F#6 -> A6 轻柔竖琴电钢泛音扫拂，绝不炸耳突兀！)
-    swell_notes = [("A5", 0.00), ("D6", 0.042), ("E6", 0.084), ("F#6", 0.126), ("A6", 0.170)]
+    # 连击里程碑 / 升段高光和弦扫拂 (Dadd9: A5 -> D6 -> E6 -> F#6 -> A6)
+    swell_notes = [("A5", 0.00), ("D6", 0.040), ("E6", 0.080), ("F#6", 0.120), ("A6", 0.162)]
     jobs.append({
         "outWav": os.path.join(tmpdir, "raw_d_swell.wav"),
         "totalSec": 0.62,
@@ -371,60 +374,61 @@ def make_harmonic_sfx_jobs(tmpdir):
 
 
 def sfx_feather_tap_flick():
-    """指尖起跳即时微触感 (sfx_slap)：仅 24ms 极轻柔丝滑细绳微弹，0ms 响应手指且绝不与底鼓抢拍撞击！"""
-    dur = 0.042
+    """清脆竞速跳绳擦地 + 球鞋踏拍瞬态 (sfx_slap)：38ms 紧致弹性抽地声，赋予真实跳绳物理打击感！"""
+    dur = 0.048
     t = t_arr(dur)
     rng = np.random.default_rng(312)
-    air = bp_filter(rng.standard_normal(len(t)), 1800, 5200, 2) * env_ad(t, 0.0004, 0.0055) * 0.55
-    soft_body = np.sin(2 * np.pi * (420 + 360 * np.exp(-t / 0.004)) * t) * env_ad(t, 0.0004, 0.006) * 0.35
-    mono = air + soft_body
-    return normalise(np.stack([mono, mono * 0.96], axis=1), 0.36)
+    whip_snap = bp_filter(rng.standard_normal(len(t)), 1400, 5600, 2) * env_ad(t, 0.0004, 0.0085) * 0.62
+    mound_tap = np.sin(2 * np.pi * (185 + 480 * np.exp(-t / 0.0055)) * t) * env_ad(t, 0.0004, 0.014) * 0.58
+    mono = soft_clip(whip_snap + mound_tap, 1.15)
+    return normalise(np.stack([mono, mono * 0.96], axis=1), 0.74)
 
 
 def sfx_soft_rope_swish():
-    """仅花式动作前轻柔掠过的丝滑绳风 (sfx_whoosh / sfx_cue_feint)"""
-    dur = 0.090
+    """清透立体声挥绳破风音 (sfx_whoosh / sfx_cue_feint)"""
+    dur = 0.088
     t = t_arr(dur)
     rng = np.random.default_rng(108)
     u = np.linspace(0, 1, len(t))
-    sw = bp_filter(rng.standard_normal(len(t)), 850, 2900, 2) * (np.sin(u * np.pi) ** 2.0)
-    pan = -0.22 + 0.44 * u
+    sw = bp_filter(rng.standard_normal(len(t)), 950, 3800, 2) * (np.sin(u * np.pi) ** 1.85)
+    pan = -0.28 + 0.56 * u
     ang = (pan + 1.0) * (np.pi / 4.0)
-    return normalise(np.stack([sw * np.cos(ang), sw * np.sin(ang)], axis=1), 0.34)
+    return normalise(np.stack([sw * np.cos(ang), sw * np.sin(ang)], axis=1), 0.60)
 
 
 def sfx_soft_double_whip():
-    """叠入双摇泛音前段的轻巧立体声二连破风"""
+    """叠入双摇泛音前段的清脆立体声二连破风"""
     dur = 0.36
     rng = np.random.default_rng(409)
     out = np.zeros((int(dur * SR), 2))
-    for st, pan in [(0.000, -0.30), (0.055, 0.30)]:
+    for st, pan in [(0.000, -0.34), (0.055, 0.34)]:
         t = t_arr(0.052)
         u = np.linspace(0, 1, len(t))
-        w = bp_filter(rng.standard_normal(len(t)), 1400, 4600, 2) * (np.sin(u * np.pi) ** 1.9) * 0.32
+        w = bp_filter(rng.standard_normal(len(t)), 1500, 5200, 2) * (np.sin(u * np.pi) ** 1.8) * 0.48
         mix_stereo(out, st, w, gain=1.0, pan=pan)
     return out
 
 
 def sfx_bonk_soft():
-    """温和不突兀的绊绳轻闷响"""
-    dur = 0.22
+    """鲜明喜剧破防绊绳反馈音 (sfx_bonk_ouch)：清脆勾绳 + Q弹下滑音，失误掉血反馈清晰直接！"""
+    dur = 0.25
     t = t_arr(dur)
     rng = np.random.default_rng(901)
-    snag = bp_filter(rng.standard_normal(len(t)), 600, 2600, 2) * env_ad(t, 0.001, 0.020) * 0.38
-    thud_fr = 86.0 + 115.0 * np.exp(-t / 0.022)
-    thud = np.sin(2 * np.pi * np.cumsum(thud_fr / SR)) * env_ad(t, 0.0015, 0.060) * 0.68
-    mono = soft_clip(snag + thud, 1.10)
-    return normalise(np.stack([mono, mono], axis=1), 0.44)
+    snag = bp_filter(rng.standard_normal(len(t)), 700, 3400, 2) * env_ad(t, 0.0008, 0.024) * 0.48
+    boing_fr = 320.0 - 195.0 * (1.0 - np.exp(-t / 0.085))
+    boing = np.sin(2 * np.pi * np.cumsum(boing_fr / SR)) * env_ad(t, 0.0012, 0.115) * 0.72
+    thud = np.sin(2 * np.pi * np.cumsum((95.0 + 130.0 * np.exp(-t / 0.020)) / SR)) * env_ad(t, 0.001, 0.055) * 0.54
+    mono = soft_clip(snag + boing + thud, 1.18)
+    return normalise(np.stack([mono, mono * 0.98], axis=1), 0.86)
 
 
 def sfx_trip_soft():
-    """柔和收尾落座音"""
-    dur = 0.32
+    """出局坐地喜剧收尾音"""
+    dur = 0.34
     t = t_arr(dur)
-    fr = 62.0 + 120.0 * np.exp(-t / 0.035)
-    thud = np.sin(2 * np.pi * np.cumsum(fr / SR)) * env_ad(t, 0.002, 0.10)
-    return normalise(np.stack([thud, thud], axis=1), 0.46)
+    fr = 240.0 * np.exp(-t / 0.11) + 58.0
+    thud = np.sin(2 * np.pi * np.cumsum(fr / SR)) * env_ad(t, 0.0015, 0.16)
+    return normalise(np.stack([thud, thud], axis=1), 0.82)
 
 
 def read_wav_stereo(path):
@@ -548,10 +552,13 @@ def main():
 
         for idx in range(1, 9):
             pcm = read_wav_stereo(os.path.join(tmpdir, f"raw_d_note_{idx}.wav"))
+            # 注入 7ms 木槌指尖瞬态微弹头 (0ms 触屏即响，不带任何白噪毛刺) + 保留至 9800Hz 的晶莹泛音穿透力！
+            t_pop = np.arange(len(pcm), dtype=np.float64) / SR
+            mallet_pop = np.sin(2 * np.pi * (380.0 + 640.0 * np.exp(-t_pop / 0.0032)) * t_pop) * env_ad(t_pop, 0.0003, 0.0075) * 0.22
             for ch in (0, 1):
-                pcm[:, ch] = hp_filter(pcm[:, ch], 380, 2)
-                pcm[:, ch] = lp_filter(pcm[:, ch], 4800, 2)
-            pcm = normalise(pcm, 0.44 + idx * 0.015)
+                pcm[:, ch] = hp_filter(pcm[:, ch], 300, 2)
+                pcm[:, ch] = lp_filter(pcm[:, ch], 9800, 2) + mallet_pop
+            pcm = normalise(soft_clip(pcm, 1.12), 0.80 + idx * 0.008)
             wp = os.path.join(tmpdir, f"sfx_note_{idx}.wav")
             mp = os.path.join(primary_out, f"sfx_note_{idx}.mp3")
             write_wav(wp, pcm)
@@ -560,14 +567,14 @@ def main():
 
         swell_pcm = read_wav_stereo(os.path.join(tmpdir, "raw_d_swell.wav"))
         for ch in (0, 1):
-            swell_pcm[:, ch] = lp_filter(hp_filter(swell_pcm[:, ch], 340, 2), 5200, 2)
-        swell_pcm = normalise(swell_pcm, 0.50)
+            swell_pcm[:, ch] = lp_filter(hp_filter(swell_pcm[:, ch], 300, 2), 9600, 2)
+        swell_pcm = normalise(swell_pcm, 0.85)
 
-        cue_dbl_pcm = normalise(read_wav_stereo(os.path.join(tmpdir, "raw_d_cue_double.wav")), 0.46)
+        cue_dbl_pcm = normalise(read_wav_stereo(os.path.join(tmpdir, "raw_d_cue_double.wav")), 0.82)
         dbl_burst_raw = read_wav_stereo(os.path.join(tmpdir, "raw_d_double_burst.wav"))
         whip = sfx_soft_double_whip()
         nm = min(len(dbl_burst_raw), len(whip))
-        dbl_burst_pcm = normalise(dbl_burst_raw[:nm] + whip[:nm], 0.54)
+        dbl_burst_pcm = normalise(dbl_burst_raw[:nm] + whip[:nm], 0.88)
 
         all_sfx = {
             'sfx_whoosh':      sfx_soft_rope_swish(),
@@ -578,7 +585,7 @@ def main():
             'sfx_overtake':    swell_pcm,
             'sfx_stage_up':    swell_pcm,
             'sfx_fever_start': swell_pcm,
-            'sfx_crown_50':    normalise(swell_pcm, 0.56),
+            'sfx_crown_50':    normalise(swell_pcm, 0.90),
             'sfx_bonk_ouch':   sfx_bonk_soft(),
             'sfx_trip':        sfx_trip_soft(),
         }

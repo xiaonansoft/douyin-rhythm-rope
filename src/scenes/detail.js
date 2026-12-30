@@ -109,6 +109,7 @@ export function createDetailScene(session) {
       clearTimeout(session.gameoverTimer);
       session.gameoverTimer = null;
     }
+    session.liveNotifiedUnlocks.clear();
     session.activeBox = null;
     session.banner = null;
 
@@ -204,21 +205,34 @@ export function createDetailScene(session) {
   }
 
   /* @WEB_ONLY_START */
-  /** X (Twitter) 病毒裂变一键发推（仅在非抖音宿主独立网页下启用，抖音产物打包时自动剥离外链） */
+  /** X (Twitter) 病毒裂变一键发推 + ?foe= 好友破防墓碑战书链接（仅非抖音宿主独立网页启用，抖音打包时自动剥离外链） */
   function shareToX() {
     if (session.isDyHost) return;
     const tr = T();
     const run = session.lastRun;
-    const charName = tr.chars[run.heroId] || run.heroId;
-    const skinName = tr.skins[run.skinKey] || run.skinKey;
-    const text = tr.tweetText(run.score || 0, run.maxCombo || 0, charName, skinName, run.freestyleCount || 0);
-    let pageUrl = '';
+    const score = run.score || 0;
+    const clears = run.clears || score;
+    const heroId = run.heroId || 'girl';
+    const skinKey = run.skinKey || 'classic';
+    const charName = tr.chars[heroId] || heroId;
+    const skinName = tr.skins[skinKey] || skinKey;
+    const crushedClears = (run.rivalCrushed && session.rivalFoe) ? session.rivalFoe.clears : null;
+    const text = tr.tweetText(score, run.maxCombo || 0, charName, skinName, run.freestyleCount || 0, clears, crushedClears);
+    let challengeUrl = '';
     try {
-      if (typeof location !== 'undefined' && /^https?:/i.test(location.href) && !/127\.0\.0\.1|localhost/i.test(location.hostname)) {
-        pageUrl = location.href.split('?')[0];
+      if (typeof location !== 'undefined' && /^https?:/i.test(location.href)) {
+        const base = location.href.split('?')[0].split('#')[0];
+        const foeSeed = `${Math.max(1, clears)}_${skinKey}_${heroId}_${Math.max(1, score)}`;
+        const fullChallenge = `${base}?foe=${encodeURIComponent(foeSeed)}`;
+        if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(fullChallenge).catch(() => {});
+        }
+        if (!/127\.0\.0\.1|localhost/i.test(location.hostname)) {
+          challengeUrl = fullChallenge;
+        }
       }
     } catch (_) {}
-    const intent = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + (pageUrl ? '&url=' + encodeURIComponent(pageUrl) : '');
+    const intent = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + (challengeUrl ? '&url=' + encodeURIComponent(challengeUrl) : '');
     try { window.open(intent, '_blank', 'noopener,noreferrer'); } catch (_) {}
   }
 
@@ -255,8 +269,8 @@ export function createDetailScene(session) {
       hit.langToggle = null;
       return;
     }
-    // 左上音量小圆钮
-    const ax = 58, ay = topY + 34, ar = 28;
+    // 左上音量小圆钮（局内自动下移至进度条与充能条下方左侧留白处，绝不与顶栏 50 跳胶囊重叠！）
+    const ax = 56, ay = view === 'playing' ? (topY + 136) : (topY + 34), ar = 26;
     ctx.save();
     ctx.fillStyle = 'rgba(16, 18, 34, 0.62)';
     ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.fill();
@@ -343,17 +357,32 @@ export function createDetailScene(session) {
     drawFitText(ctx, `${tr.subStakes}  ❤❤❤`, cx, hookY + 62, 20, hookW - 34, '800');
     ctx.restore();
 
-    // 3) 个人最高纪录胶囊
+    // 3) 个人最高纪录胶囊（若带 ?foe= 好友战书链接打开，优先展示红金好友战书挑衅条！）
     const bestY = hookY + hookH + 12;
-    const bestText = tr.bestPill(session.best || 0, (session.best || 0) >= 50);
-    ctx.save();
-    ctx.font = `800 21px ${session.uiFont}`;
-    const bpW = Math.min(band.width, Math.max(250, ctx.measureText(bestText).width + 44));
-    ctx.fillStyle = 'rgba(255, 252, 245, 0.90)';
-    rr(ctx, cx - bpW * 0.5, bestY, bpW, 40, 20); ctx.fill();
-    ctx.fillStyle = '#B84324';
-    drawFitText(ctx, bestText, cx, bestY + 20, 20, bpW - 24);
-    ctx.restore();
+    if (!session.isDyHost && session.rivalFoe && tr.foeShowcasePill) {
+      const foe = session.rivalFoe;
+      const foeText = tr.foeShowcasePill(foe.clears, tr.skins[foe.skinKey] || foe.skinKey);
+      ctx.save();
+      ctx.font = `900 20px ${session.uiFont}`;
+      const fpW = Math.min(band.width, Math.max(320, ctx.measureText(foeText).width + 44));
+      ctx.fillStyle = 'rgba(78, 12, 28, 0.94)';
+      rr(ctx, cx - fpW * 0.5, bestY, fpW, 42, 21); ctx.fill();
+      ctx.strokeStyle = '#FFD166'; ctx.lineWidth = 2.4;
+      rr(ctx, cx - fpW * 0.5, bestY, fpW, 42, 21); ctx.stroke();
+      ctx.fillStyle = '#FFE89E';
+      drawFitText(ctx, foeText, cx, bestY + 21, 19, fpW - 26);
+      ctx.restore();
+    } else {
+      const bestText = tr.bestPill(session.best || 0, (session.best || 0) >= 50);
+      ctx.save();
+      ctx.font = `800 21px ${session.uiFont}`;
+      const bpW = Math.min(band.width, Math.max(250, ctx.measureText(bestText).width + 44));
+      ctx.fillStyle = 'rgba(255, 252, 245, 0.90)';
+      rr(ctx, cx - bpW * 0.5, bestY, bpW, 40, 20); ctx.fill();
+      ctx.fillStyle = '#B84324';
+      drawFitText(ctx, bestText, cx, bestY + 20, 20, bpW - 24);
+      ctx.restore();
+    }
 
     // 3.5) 5 大热门花式跳绳实时预览胶囊（一键在主场圆台循环观看：钟摆鬼步 / 交叉跳 / 八字侧甩 / 极速双摇 / 交叉双摇·隼！）
     if (unlocked && tr.tricks) {
@@ -669,10 +698,16 @@ export function createDetailScene(session) {
     ctx.textAlign = 'left';
     ctx.fillText(tr.unitJump, cx - 12 + numW * 0.5 + 12, scoreBaseY - 4);
 
-    // 扎心/通关动态评语 + 历史统计
+    // 扎心/通关动态评语（战书模式下优先播报是否当场处刑好友破防墓碑！）+ 历史统计
     const goal = session.nextBlindGoal(score);
+    const clearsNow = run.clears || score;
+    const quipText = (!session.isDyHost && session.rivalFoe && tr.foeCrushedReport && tr.foeFailedReport)
+      ? (run.rivalCrushed || clearsNow > session.rivalFoe.clears
+          ? tr.foeCrushedReport(session.rivalFoe.clears)
+          : tr.foeFailedReport(session.rivalFoe.clears, Math.max(1, session.rivalFoe.clears + 1 - clearsNow)))
+      : tr.quip(score, goal);
     ctx.fillStyle = '#C83E1D';
-    drawFitText(ctx, tr.quip(score, goal), cx, scoreBaseY + 42, 23, cardW - 56);
+    drawFitText(ctx, quipText, cx, scoreBaseY + 42, 22, cardW - 56);
     ctx.fillStyle = '#6B5546';
     drawFitText(ctx, tr.statsLine(run.maxCombo || 0, session.best || 0, run.freestyleCount || 0), cx, scoreBaseY + 78, 20, cardW - 56, '700');
 
@@ -697,17 +732,18 @@ export function createDetailScene(session) {
     ctx.fillText(barText, cx, barY + barH * 0.5 + 1);
 
     if (hasNew) {
-      const names = [
+      const unlockList = [
         ...session.newlyUnlockedChars.map((id) => tr.chars[id] || id),
         ...session.newlyUnlockedSkins.map((id) => tr.skins[id] || id),
-      ].join(' / ');
+      ];
       const uy = barY + barH + 12;
       ctx.fillStyle = '#FFD166';
       rr(ctx, barX + 16, uy, barW - 32, 42, 21); ctx.fill();
       ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 2.5;
       rr(ctx, barX + 16, uy, barW - 32, 42, 21); ctx.stroke();
       ctx.fillStyle = '#4E3006';
-      drawFitText(ctx, tr.unlockedInline(names, false), cx, uy + 21, 20, barW - 56);
+      const summaryLine = tr.summarizeUnlocks ? tr.summarizeUnlocks(unlockList, false) : tr.unlockedInline(unlockList.slice(0, 2).join(' / '), false);
+      drawFitText(ctx, summaryLine, cx, uy + 21, 20, barW - 56);
     }
 
     // 底部操作按钮区

@@ -42,7 +42,10 @@ class CdpPipe {
     this.rx = proc.stdio[4];
     this.onEvent = onEvent;
     this.seq = 1;
+    this.closed = false;
     this.pending = new Map();
+    this.rx.on('error', () => {});
+    this.tx.on('error', () => {});
     this.buf = '';
     this.rx.setEncoding('utf8');
     this.rx.on('data', (chunk) => {
@@ -65,15 +68,17 @@ class CdpPipe {
     });
   }
   send(method, params = {}, sessionId = undefined) {
+    if (this.closed) return Promise.resolve({});
     const id = this.seq++;
     const payload = { id, method, params };
     if (sessionId) payload.sessionId = sessionId;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.tx.write(JSON.stringify(payload) + '\0');
+      try { this.tx.write(JSON.stringify(payload) + '\0'); } catch (_) { resolve({}); }
     });
   }
   close() {
+    this.closed = true;
     try { this.tx.end(); } catch (_) {}
     try { this.proc.kill('SIGKILL'); } catch (_) {}
   }
@@ -420,11 +425,11 @@ async function main() {
           throw new Error('Semitone clash D over A-major C# detected at bar ' + b);
         }
       }
-      // 验证 GREAT 判定保持连击音阶动量不断档，且双复音音符池与球场欢呼音效完整就绪
+      // 验证 GREAT 判定保持连击音阶动量不断档，且 iOS 精简 14 通道声部池与球场欢呼音效完整就绪
       audio.perfectStreak = 4;
       audio.playJudge({ tag: 'GREAT', combo: 5 });
       const audioSynergy = {
-        dualVoicePool: audio.notePool.length === 8 && audio.notePool.every((h) => Array.isArray(h.voices) && h.voices.length === 2),
+        iosSafePool: audio._bgmDecks.length === 2 && audio.notePool.length === 8 && audio.notePool.every((h) => Boolean(h && h.a)),
         hasStadiumCheer: Boolean(audio.sfx.overtake),
         greatPreservesMomentum: audio.perfectStreak === 5 && audio.comboLevel === 5,
       };
@@ -432,7 +437,7 @@ async function main() {
 
       return { kickSync, offbeatSync, warmupMult, warmupBpm, after15, after35, after50, afterMiss1, audioSynergy };
     })()`);
-    assert(mech.audioSynergy.dualVoicePool && mech.audioSynergy.hasStadiumCheer && mech.audioSynergy.greatPreservesMomentum,
+    assert(mech.audioSynergy.iosSafePool && mech.audioSynergy.hasStadiumCheer && mech.audioSynergy.greatPreservesMomentum,
       'Interactive audio synergy invariant failed: ' + JSON.stringify(mech.audioSynergy));
     assert(Math.abs(mech.kickSync.phaseAtKick - 0.50) <= 0.04 && mech.kickSync.airborneAtKick && mech.kickSync.yOffAtKick <= -65,
       'Character failed to peak airborne on the Kick Drum beat: ' + JSON.stringify(mech.kickSync));
@@ -688,7 +693,147 @@ async function main() {
     })()`);
     assert(feedTakeover.running && feedTakeover.feedSafe && feedTakeover.skinAfterTap === 'scallion' && feedTakeover.trialGoal === 15,
       'Feed WYSIWYP weapon inheritance failed: ' + JSON.stringify(feedTakeover));
-    report.feed = { feedInit, feedTakeover };
+
+    // 4.2 精确复现用户真机 100 跳连开 6 盲盒极端场景：验证 0px 文本溢出、通关后主角元气站立 (pose=0 而非跪地 ko=5)、且底部自绘进详情主按钮清晰可见！
+    await evalJs(`(() => {
+      const { engine, store } = window.__rr;
+      store.archive.bestScore = 0;
+      store.archive.unlockedIds = ['girl', 'boy'];
+      store.archive.unlockedSkins = ['classic'];
+      store.archive.openedBoxes = [];
+      for (let i = 0; i < 100; i++) {
+        engine.isFever = false;
+        engine.isAirborne = false;
+        engine.roundJudged = false;
+        engine.phase = 0.46;
+        engine.onTap(375, 500);
+      }
+      engine.score = 100;
+      engine.paceClears = 100;
+      engine.maxCombo = 76;
+      engine.freestyleCount = 49;
+      engine.trialCleared = true;
+      engine.isFever = false;
+      engine.hearts = 1;
+      engine.recoveryGraceRopes = 0;
+      engine.roundJudged = false;
+      engine.handleMiss();
+      engine.bonkFlashTimer = 0;
+      return true;
+    })()`);
+    await sleep(620);
+    const feed100Check = await evalJs(`(() => ({
+      pendingBoxes: window.__rr.session.pendingFeedBoxes.length,
+      heroPoseAfterClear100: window.__rr.engine.getActivePoseIndex(),
+      stageAt100: window.__rr.engine.stageKey,
+    }))()`);
+    assert(feed100Check.pendingBoxes === 6 && feed100Check.heroPoseAfterClear100 === 0 && feed100Check.stageAt100 === 'stage3',
+      'Feed 100-jump 6-unlock regression check failed: ' + JSON.stringify(feed100Check));
+    report.screenshots.push(await captureShot('18_fix_feed_100jump_6unlocks.png'));
+    report.feed = { feedInit, feedTakeover, feed100Check };
+
+    // ── 5. v3 三大爆款机制 + 全档位 GREAT! 打击徽章 & 实时连击火焰徽章实证 ──
+    await cdp.send('Page.navigate', { url: 'http://rr.local/index.html?foe=16_scallion_girl_22&lang=zh&debug=1' }, sessionId);
+    await sleep(750);
+    const v3StarAndTomb = await evalJs(`(() => {
+      const { engine, session } = window.__rr;
+      if (!session.rivalFoe || session.rivalFoe.clears !== 16) {
+        throw new Error('Rival ?foe= URL seed failed to parse: ' + JSON.stringify(session.rivalFoe));
+      }
+      // 先解锁并选择山东大葱，再通过真实点击「开始试炼」切入 playing 局内 HUD 视图！
+      window.__rr.store.archive.unlockedSkins = ['classic', 'scallion'];
+      session.skinIdx = 1;
+      const playHit = window.__rr.detailDebug.hit.play;
+      const r = document.getElementById('gameCanvas').getBoundingClientRect();
+      const cx = r.left + ((playHit.x + playHit.w * 0.5) / 750) * r.width;
+      const cy = r.top + ((playHit.y + playHit.h * 0.5) / session.H) * r.height;
+      document.getElementById('gameCanvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true }));
+      engine.warmupTimer = 0;
+      engine.recoveryGraceRopes = 0;
+      // 跳到第 13 跳 (13 % 5 === 3 -> 刷出头顶高空节拍星！且距 16 跳好友破防墓碑仅差 3 跳同屏可见！)
+      for (let i = 0; i < 12; i++) {
+        engine.isFever = false; engine.isAirborne = false; engine.roundJudged = false;
+        engine.phase = 0.46; engine.onTap(375, 700);
+      }
+      // 第 13 跳故意按出 GREAT (phase = 0.31 -> errMs ≈ 86.5ms ∈ (64, 132]) -> 验证局内 HUD + GREAT! 街机徽章 + ×13 连击火焰框 + 头顶高空星 + 投手丘右翼好友墓碑同时清晰呈现！
+      engine.isFever = false; engine.isAirborne = false; engine.roundJudged = false;
+      engine.ropeMode = 'normal';
+      engine.phase = 0.31;
+      engine.onTap(375, 700);
+      engine.comboPunchTimer = 0.16;
+      engine.whipFlashTimer = 0.16;
+      engine.ropePhase = 0.47;
+      return {
+        view: window.__rr.detailDebug.view,
+        clears: engine.paceClears,
+        badge: engine.judgeBadge ? engine.judgeBadge.label : null,
+        skyStarSpawned: Boolean(engine.skyStar && !engine.skyStar.grabbed),
+        combo: engine.combo,
+      };
+    })()`);
+    assert(v3StarAndTomb.view === 'playing' && v3StarAndTomb.clears === 13 && v3StarAndTomb.badge === 'GREAT!' && v3StarAndTomb.skyStarSpawned && v3StarAndTomb.combo === 13,
+      'v3 GREAT badge / Sky Star / Rival Tombstone setup failed: ' + JSON.stringify(v3StarAndTomb));
+    await sleep(60);
+    report.screenshots.push(await captureShot('19_v3_feedback_star_tomb.png'));
+
+    // 二段滞空点击顶碎高空节拍星 -> 继续跳到 17 跳踏平好友墓碑 -> 跳到 40 跳验证夜祭追光盲跳并截图 -> 43 跳盲跳封神 + Turbo ×3 狂飙！
+    const v3Climax = await evalJs(`(() => {
+      const { engine } = window.__rr;
+      // captureShot 耗时约 280ms 可能已落地，恢复滞空中段状态以确定性触发空中二段夺星
+      if (!engine.skyStar) {
+        engine.skyStar = { x: 401, y: engine.groundY - 620, spawnClears: engine.paceClears, age: 0, grabbed: false };
+      }
+      engine.isAirborne = true;
+      engine.doubleTappedInAir = false;
+      engine.jumpDuration = 0.31;
+      engine.jumpTimer = 0.10;
+      engine.onTap(375, 700); // 滞空二段跃起夺星！
+      const starsAfterGrab = engine.starsCollected;
+
+      while (engine.paceClears < 17) {
+        engine.isFever = false; engine.isAirborne = false; engine.roundJudged = false;
+        engine.phase = 0.46; engine.onTap(375, 700);
+      }
+      const rivalCrushedAt17 = engine.rivalCrushed;
+
+      while (engine.paceClears < 40) {
+        engine.isFever = false; engine.isAirborne = false; engine.roundJudged = false;
+        engine.phase = 0.46; engine.onTap(375, 700);
+      }
+      engine.isFever = false;
+      engine.stageNightBlend = 1.0;
+      engine.spotlightBlend = 1.0;
+      engine.clearTransientVisuals();
+      window.__rr.session.banner = null;
+      engine.ropePhase = 0.36;
+      return {
+        starsAfterGrab,
+        rivalCrushedAt17,
+        spotlightAt40: engine.isSpotlightActive(),
+      };
+    })()`);
+    assert(v3Climax.starsAfterGrab === 1 && v3Climax.rivalCrushedAt17 && v3Climax.spotlightAt40,
+      'v3 Star grab / Rival crush / Spotlight activation failed: ' + JSON.stringify(v3Climax));
+    await sleep(60);
+    report.screenshots.push(await captureShot('20_v3_spotlight_blind_climax.png'));
+
+    const v3Finish = await evalJs(`(() => {
+      const { engine } = window.__rr;
+      while (engine.paceClears < 43) {
+        engine.isFever = false; engine.isAirborne = false; engine.roundJudged = false;
+        engine.phase = 0.46; engine.onTap(375, 700);
+      }
+      const spotlightClearedAt43 = engine.spotlightCleared;
+      engine.enterFever();
+      const beforeTurbo = engine.paceClears;
+      engine._feverTapAt = 0;
+      engine.onTap(375, 700);
+      const turboDelta = engine.paceClears - beforeTurbo;
+      return { spotlightClearedAt43, turboDelta };
+    })()`);
+    assert(v3Finish.spotlightClearedAt43 && v3Finish.turboDelta === 2,
+      'v3 Spotlight clear or Turbo x3 delta failed: ' + JSON.stringify(v3Finish));
+    report.v3 = { v3StarAndTomb, v3Climax, v3Finish };
 
     assert(errors.length === 0, 'Runtime errors detected: ' + errors.join(' | '));
     assert(notFoundUrls.length === 0, 'HTTP 404 resources detected: ' + notFoundUrls.join(', '));
