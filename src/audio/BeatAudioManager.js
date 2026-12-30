@@ -35,25 +35,26 @@ const SFX_SRC = {
 };
 
 /**
- * bgm_main_raw (D Major) 实测 4 小节 (16 拍) 循环和弦内音矩阵
- * 对应 sfx_note_1..8 = ['A5', 'B5', 'D6', 'E6', 'F#6', 'A6', 'B6', 'D7'] (下标 0..7)
+ * 青春甲子园真乐队 BGM (D Major: Gmaj9 -> Dadd9/F# -> Bm9 -> A6/9) 4 小节 (16 拍) 循环和弦内音矩阵
+ * 对应温暖中音区 sfx_note_1..8 = ['A4', 'B4', 'D5', 'E5', 'F#5', 'A5', 'B5', 'D6'] (下标 0..7, 440~1174Hz)
  */
 export const BAR_CHORD_NOTE_POOLS = [
-  [0, 2, 3, 4, 5, 7],    // Bar 0 / Bar 4: A5, D6, E6, F#6, A6, D7
-  [0, 1, 2, 3, 4, 5, 6], // Bar 1 / Bar 5: A5, B5, D6, E6, F#6, A6, B6
-  [1, 2, 3, 4, 5, 6, 7], // Bar 2 / Bar 6: B5, D6, E6, F#6, A6, B6, D7
-  [0, 1, 3, 4, 5, 6],    // Bar 3 / Bar 7 (A和弦): 剔除 D6(2)/D7(7) 避开 C# 半音摩擦，100% 丝滑协和！
-  [0, 2, 3, 4, 5, 7],
+  [0, 1, 2, 3, 4, 5, 7], // Bar 0 / Bar 4 (Gmaj9):  A4, B4, D5, E5, F#5, A5, D6
+  [0, 1, 2, 3, 4, 5, 6], // Bar 1 / Bar 5 (Dadd9):  A4, B4, D5, E5, F#5, A5, B5
+  [1, 2, 3, 4, 5, 6, 7], // Bar 2 / Bar 6 (Bm9):    B4, D5, E5, F#5, A5, B5, D6
+  [0, 1, 3, 4, 5, 6],    // Bar 3 / Bar 7 (A6/9):   剔除 D5(2)/D6(7) 避开 C# 半音摩擦，100% 丝滑协和！
+  [0, 1, 2, 3, 4, 5, 7],
   [0, 1, 2, 3, 4, 5, 6],
   [1, 2, 3, 4, 5, 6, 7],
   [0, 1, 3, 4, 5, 6],
 ];
 
 const COMBO_CHEER_MILESTONES = new Set([5, 10, 15, 20, 30, 40, 50, 75, 100]);
+const HOOK_MOTIF_STEPS = [0, 1, 2, 1];
 
-// 黄金外放混音比：BGM 温暖托底 (0.48~0.60)，每跳 D6/9 木琴泛音清脆突出于上层 (0.84 增益)，零掩蔽、零刺耳！
-const BGM_VOL = { stage1: 0.48, stage2: 0.52, stage3: 0.56, fever: 0.60 };
-const SFX_MASTER_GAIN = 0.84;
+// 录音室合奏级黄金混音比：真乐队伴奏饱满驱动 (0.64~0.72)，玩家每跳主奏音符温润嵌入中央留白口袋 (0.56 母线增益 + 88ms 微侧链呼吸礼让)！
+const BGM_VOL = { stage1: 0.64, stage2: 0.66, stage3: 0.68, fever: 0.72 };
+const SFX_MASTER_GAIN = 0.56;
 const AUDIO_OUTPUT_LATENCY_SEC = 0.020;
 
 function safe(fn) { try { fn(); } catch (_) {} }
@@ -88,6 +89,7 @@ export class BeatAudioManager {
     this.perfectStreak = 0;
     this.comboLevel = 0;
     this._harmonyTimer = null;
+    this._duckTimer = null;
     this._xfadeTimer = null;
     this._lastJudgeSfxAt = 0;
     this._lastSlapAt = 0;
@@ -197,6 +199,10 @@ export class BeatAudioManager {
       clearInterval(this._xfadeTimer);
       this._xfadeTimer = null;
     }
+    if (this._duckTimer) {
+      clearTimeout(this._duckTimer);
+      this._duckTimer = null;
+    }
   }
 
   _fire(holder, vol = 0.55) {
@@ -231,9 +237,29 @@ export class BeatAudioManager {
   }
 
   _targetBgmVol(key, combo = this.comboLevel) {
-    const base = BGM_VOL[key] || 0.48;
-    const lift = 0.96 + 0.10 * Math.min(1, Math.max(0, combo) / 24);
-    return Math.min(0.68, base * lift);
+    const base = BGM_VOL[key] || 0.64;
+    const lift = 0.96 + 0.08 * Math.min(1, Math.max(0, combo) / 24);
+    return Math.min(0.76, base * lift);
+  }
+
+  /** 88ms 录音室微侧链口袋呼吸礼让：玩家起跳落音瞬间伴奏轻柔下潜 11%，让主奏和弦严丝合缝嵌进鼓点口袋，反拍自然回弹！ */
+  _duckBgmPocket(dipRatio = 0.89, holdMs = 88) {
+    if (this._xfadeTimer || this.muted || !this.bgmPlaying) return;
+    const deck = this._bgmDecks[this._activeDeckIdx];
+    const a = deck ? deck.a : null;
+    if (!a) return;
+    const fullVol = this._targetBgmVol(this.activeTrackKey, this.comboLevel);
+    safe(() => { if ('volume' in a) a.volume = Math.max(0.05, fullVol * dipRatio); });
+    if (this._duckTimer) clearTimeout(this._duckTimer);
+    this._duckTimer = setTimeout(() => {
+      this._duckTimer = null;
+      if (this._xfadeTimer || this.muted || !this.bgmPlaying) return;
+      const curDeck = this._bgmDecks[this._activeDeckIdx];
+      if (curDeck && curDeck.a) {
+        const restoreVol = this._targetBgmVol(this.activeTrackKey, this.comboLevel);
+        safe(() => { if ('volume' in curDeck.a) curDeck.a.volume = restoreVol; });
+      }
+    }, holdMs);
   }
 
   _syncBgmExcitementVolume(combo = 0) {
@@ -259,8 +285,8 @@ export class BeatAudioManager {
     const len = pool.length;
     const c = Math.max(1, Number(combo) || 1);
     const maxTier = Math.max(0, len - 3);
-    const tier = Math.min(maxTier, Math.floor((c - 1) / 3));
-    const arpStep = (c - 1) % 3;
+    const tier = Math.min(maxTier, Math.floor((c - 1) / 4));
+    const arpStep = HOOK_MOTIF_STEPS[(c - 1) % 4];
     const poolPos = Math.min(len - 1, tier + arpStep);
     const harmonyPos = Math.min(len - 1, poolPos + 2);
     return {
@@ -532,42 +558,32 @@ export class BeatAudioManager {
     return (STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1).bpm;
   }
 
-  // ────────────────────────── 0ms 即时打击反馈音效层（高穿透 D6/9 和弦木琴 + 真实绳风触地层次） ──────────────────────────
+  // ────────────────────────── 同源真乐队互补合奏音效层（反拍留白呼应 × 0ms 同瞬和弦落拍，零错拍叠音！） ──────────────────────────
   playBeatCue(info = {}) {
     if (info.ropeMode === 'double' || info.ropeMode === 'hayabusa') {
-      this._fire(this.sfx.cueDouble, 0.78);
+      this._fire(this.sfx.cueDouble, 0.74);
     } else if (info.ropeMode === 'feint') {
-      this._fire(this.sfx.cueFeint, 0.68);
+      this._fire(this.sfx.cueFeint, 0.70);
     } else if (info.isSpotlight) {
-      // 夜祭追光盲跳：反拍给出清透绳风 + 轻柔导引根音，让玩家闭眼也能稳稳踩准 4 连拍！
-      this._fire(this.sfx.whoosh, 0.44);
+      // 夜祭追光盲跳：反拍给出轻柔绳风 + 温暖根音导引，让玩家闭眼也能稳稳踩准 4 连拍！
+      this._fire(this.sfx.whoosh, 0.34);
       this._fire(this.notePool[0], 0.34);
     } else if (info.ropeMode === 'crisscross') {
-      this._fire(this.sfx.whoosh, 0.38);
-    } else {
-      this._fire(this.sfx.whoosh, 0.17);
+      this._fire(this.sfx.whoosh, 0.22);
     }
+    // 普通 1:1 跳跃不播白噪风声，交由 BGM 自身的反拍开镲与 Funk 电吉他切分扫弦纯净领拍！
   }
 
-  _scheduleHarmonyNote(noteIdx, vol, delayMs = 38) {
-    if (this._harmonyTimer) clearTimeout(this._harmonyTimer);
-    this._harmonyTimer = setTimeout(() => {
-      this._harmonyTimer = null;
-      this._fire(this.notePool[noteIdx], vol);
-    }, delayMs);
-  }
-
-  /** 绳子擦过投手丘瞬态 (phase=0.495)：赋予绳体真实物理重量感 */
-  playFloorSlap(vol = 0.24) {
+  /** 绳子擦过投手丘瞬态 (phase=0.495)：融入鼓组质感的轻柔球鞋+细绳微弹衬底 */
+  playFloorSlap(vol = 0.20) {
     const now = performance.now();
     if (now - this._lastSlapAt < 95) return;
     this._lastSlapAt = now;
-    // 若玩家刚刚触发过起跳主音，擦地音自动收轻做质感衬底，不喧宾夺主
-    const recentJump = (now - this._lastJudgeSfxAt) < 120;
-    this._fire(this.sfx.slap, recentJump ? 0.18 : Math.min(0.32, vol));
+    const recentJump = (now - this._lastJudgeSfxAt) < 130;
+    this._fire(this.sfx.slap, recentJump ? 0.12 : Math.min(0.24, vol));
   }
 
-  /** 0ms 瞬发点按判定反馈：每次有效起跳立刻敲响随 Combo 攀升的 D6/9 晶莹和弦音！ */
+  /** 0ms 同瞬乐队合奏反馈：玩家每跳即乐队主音电钢/钢琴+铃鼓声部，PERFECT 同瞬绽放三度/五度双音和弦（彻底根除 +38ms 错拍拖尾！） */
   playJudge(ev = {}) {
     const tag = ev.tag;
     const combo = Math.max(1, Number(ev.combo) || (this.comboLevel + 1));
@@ -577,9 +593,8 @@ export class BeatAudioManager {
     if (tag === 'DOUBLE' || tag === 'HAYABUSA') {
       this.perfectStreak += 1;
       this._syncBgmExcitementVolume(combo);
-      const pick = this._pickChordEscalatedNote(combo + 3);
-      this._fire(this.sfx.shield, tag === 'HAYABUSA' ? 0.92 : 0.84);
-      this._scheduleHarmonyNote(pick.topIdx, 0.72, 42);
+      this._duckBgmPocket(0.86, 105);
+      this._fire(this.sfx.shield, tag === 'HAYABUSA' ? 0.88 : 0.82);
       return;
     }
 
@@ -587,8 +602,11 @@ export class BeatAudioManager {
       if (now - this._lastFrenzyAt < 80) return;
       this._lastFrenzyAt = now;
       const pick = this._pickChordEscalatedNote(combo + 2);
-      this._fire(this.notePool[pick.noteIdx], 0.76);
-      if (pick.topIdx !== pick.noteIdx) this._scheduleHarmonyNote(pick.topIdx, 0.52, 34);
+      this._duckBgmPocket(0.91, 72);
+      this._fire(this.notePool[pick.noteIdx], 0.68);
+      if (pick.harmonyIdx !== pick.noteIdx) {
+        this._fire(this.notePool[pick.harmonyIdx], 0.26);
+      }
       return;
     }
 
@@ -596,9 +614,10 @@ export class BeatAudioManager {
       if (tag === 'CLOSE') {
         this.perfectStreak = 0;
         this._syncBgmExcitementVolume(combo);
-        this._fire(this.sfx.slap, 0.44);
+        this._duckBgmPocket(0.93, 70);
+        this._fire(this.sfx.slap, 0.34);
         const pick = this._pickChordEscalatedNote(Math.max(1, combo - 1));
-        this._fire(this.notePool[pick.noteIdx], 0.50);
+        this._fire(this.notePool[pick.noteIdx], 0.46);
         return;
       }
 
@@ -606,26 +625,30 @@ export class BeatAudioManager {
       this._syncBgmExcitementVolume(combo);
       const pick = this._pickChordEscalatedNote(combo);
       const isAce = tag === 'PERFECT' || tag === 'CROSS' || tag === 'FEINT';
-      const leadVol = isAce ? Math.min(0.95, 0.80 + 0.12 * pick.tierRatio) : Math.min(0.80, 0.66 + 0.08 * pick.tierRatio);
+      const leadVol = isAce ? Math.min(0.78, 0.68 + 0.10 * pick.tierRatio) : Math.min(0.66, 0.56 + 0.08 * pick.tierRatio);
 
-      // 0ms 即刻敲响主音！
+      this._duckBgmPocket(isAce ? 0.89 : 0.92, isAce ? 88 : 74);
+      // 0ms 紧致敲响同源乐队主奏音！
       this._fire(this.notePool[pick.noteIdx], leadVol);
 
-      // PERFECT / 花式跳额外绽放 38ms 五度/三度双音星光泛音，闭着眼也能听出 PERFECT 与 GREAT 的爽感差距！
+      // PERFECT / 花式跳在 0ms 同一瞬间叠奏温暖三度/五度协和双音，形成饱满紧凑的 Funk 电钢和弦重音，零错拍拖影！
       if (isAce && pick.harmonyIdx !== pick.noteIdx) {
-        this._scheduleHarmonyNote(pick.harmonyIdx, tag === 'FEINT' ? 0.66 : 0.56, 38);
+        this._fire(this.notePool[pick.harmonyIdx], tag === 'FEINT' ? 0.34 : 0.28);
       }
 
       if (!ev.isFever && COMBO_CHEER_MILESTONES.has(combo)) {
-        this._fire(this.sfx.overtake, 0.76);
+        this._fire(this.sfx.overtake, 0.68);
       }
     }
   }
 
   playStarGrab() {
     const pick = this._pickChordEscalatedNote(this.comboLevel + 6);
-    this._fire(this.notePool[pick.topIdx], 0.90);
-    this._scheduleHarmonyNote(pick.harmonyIdx, 0.68, 36);
+    this._duckBgmPocket(0.88, 90);
+    this._fire(this.notePool[pick.topIdx], 0.78);
+    if (pick.harmonyIdx !== pick.topIdx) {
+      this._fire(this.notePool[pick.harmonyIdx], 0.32);
+    }
   }
 
   playOvertake() { this._fire(this.sfx.overtake, 0.80); }
