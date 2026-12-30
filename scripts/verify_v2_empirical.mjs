@@ -425,7 +425,8 @@ async function main() {
           throw new Error('Semitone clash D over A-major C# detected at bar ' + b);
         }
       }
-      // 验证 GREAT 判定保持连击音阶动量不断档，且 iOS 精简 14 通道声部池与球场欢呼音效完整就绪
+      // 验证非 Fever 态 GREAT 判定保持连击音阶动量不断档，且 iOS 精简 16 通道声部池与球场欢呼音效完整就绪
+      audio.feverActive = false;
       audio.perfectStreak = 4;
       audio.playJudge({ tag: 'GREAT', combo: 5 });
       const audioSynergy = {
@@ -833,7 +834,93 @@ async function main() {
     })()`);
     assert(v3Finish.spotlightClearedAt43 && v3Finish.turboDelta === 2,
       'v3 Spotlight clear or Turbo x3 delta failed: ' + JSON.stringify(v3Finish));
+
+    // ── 6. v7 同速分层 Fever 音频 & 8 分音符拍手量化 & 4x3 动态表情恢复断言 ──
+    const v7Check = await evalJs(`(async () => {
+      const { engine, audio } = window.__rr;
+
+      // (a) Fever 同速断言：不切变速，activeTrackKey 变为同速 fever1/2/3 且 audio.getActiveBgmBpm() === engine.bpm
+      engine.stageKey = 'stage2';
+      engine.bpm = 120;
+      audio.stageTrackKey = 'stage2';
+      audio.activeTrackKey = 'stage2';
+      audio._simT = undefined;
+      audio.setFeverMode(true, 0.5);
+      for (let i = 0; i < 35 && audio.activeTrackKey !== 'fever2'; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      const feverSameTempo = {
+        engineEffectiveBpm: engine.getEffectiveRopeBpm(),
+        engineBpm: engine.bpm,
+        audioActiveKey: audio.activeTrackKey,
+        audioBpm: audio.getActiveBgmBpm(),
+      };
+
+      // (b) Fever 音效去噪与 8 分音符拍手量化断言
+      audio.unlocked = true;
+      audio.feverActive = true;
+      audio._lastClapSlot = -1;
+      audio.activeTrackKey = 'fever2';
+      audio.stats.clap = 0;
+      audio._simT = 1.02;
+      audio.playJudge({ tag: 'PERFECT', combo: 10 });
+      const clapAfterPerfect = audio.stats.clap;
+      audio.playJudge({ tag: 'FRENZY', combo: 11 });
+      const clapAfterFrenzy1 = audio.stats.clap;
+      audio.playJudge({ tag: 'FRENZY', combo: 12 }); // 同一 8 分音符格 -> 必须去重不重复发声！
+      const clapAfterFrenzyDup = audio.stats.clap;
+      audio._simT += (60 / 120) * 0.5; // 推进到下一 8 分音符格 -> 必须 +1！
+      audio.playJudge({ tag: 'FRENZY', combo: 13 });
+      const clapAfterFrenzyNext = audio.stats.clap;
+      audio.feverActive = false;
+      audio._simT = undefined;
+      audio.setFeverMode(false, 0.5);
+
+      // (c) 表情恢复断言：掉心瞬间落地帧 === 4 (frazzled)；情绪过期后重算落地帧不再永远哭脸！
+      engine.isFever = false;
+      engine.running = true;
+      engine.hearts = 3;
+      engine.recoveryGraceRopes = 0;
+      engine.roundJudged = false;
+      engine.handleMiss();
+      engine.isAirborne = false;
+      const poseRightAfterMiss = engine.getActivePoseIndex();
+      engine.mood = null;
+      engine.moodTimer = 0;
+      engine._groundFace = engine._pickGroundFace();
+      const poseAfterRecover = engine.getActivePoseIndex();
+
+      // (d) 确认全部 4 个角色均已加载 2048x1536 (4x3) 12 格图集
+      const sheetSizes = {};
+      for (const hid of ['girl', 'boy', 'panda', 'duck']) {
+        const im = engine.assets.heroes[hid];
+        sheetSizes[hid] = im ? [im.naturalWidth || im.width, im.naturalHeight || im.height] : null;
+      }
+
+      return {
+        feverSameTempo,
+        clapQuant: { clapAfterPerfect, clapAfterFrenzy1, clapAfterFrenzyDup, clapAfterFrenzyNext },
+        exprRecover: { poseRightAfterMiss, poseAfterRecover },
+        sheetSizes,
+      };
+    })()`);
+    assert(v7Check.feverSameTempo.engineEffectiveBpm === v7Check.feverSameTempo.engineBpm
+      && v7Check.feverSameTempo.audioBpm === v7Check.feverSameTempo.engineBpm
+      && /^fever[123]$/.test(v7Check.feverSameTempo.audioActiveKey),
+      'v7 Fever same-tempo invariant failed: ' + JSON.stringify(v7Check.feverSameTempo));
+    assert(v7Check.clapQuant.clapAfterPerfect === 0
+      && v7Check.clapQuant.clapAfterFrenzy1 === 1
+      && v7Check.clapQuant.clapAfterFrenzyDup === 1
+      && v7Check.clapQuant.clapAfterFrenzyNext === 2,
+      'v7 Fever 8th-note clap quantization failed: ' + JSON.stringify(v7Check.clapQuant));
+    assert(v7Check.exprRecover.poseRightAfterMiss === 4 && v7Check.exprRecover.poseAfterRecover !== 4,
+      'v7 Expression recovery from frazzled failed: ' + JSON.stringify(v7Check.exprRecover));
+    for (const [hid, sz] of Object.entries(v7Check.sheetSizes)) {
+      assert(sz && sz[0] === 2048 && sz[1] === 1536, `Expected 2048x1536 4x3 sheet for ${hid}, got ${JSON.stringify(sz)}`);
+    }
+
     report.v3 = { v3StarAndTomb, v3Climax, v3Finish };
+    report.v7 = v7Check;
 
     assert(errors.length === 0, 'Runtime errors detected: ' + errors.join(' | '));
     assert(notFoundUrls.length === 0, 'HTTP 404 resources detected: ' + notFoundUrls.join(', '));

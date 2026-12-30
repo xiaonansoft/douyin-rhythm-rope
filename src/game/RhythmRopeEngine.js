@@ -119,10 +119,10 @@ export const CHARACTER_ROSTER = [
   { id: 'duck',  name: '剑道部黑长直·凛',   unlockScore: 50, secret: true,  theme: '#4F46E5', propKind: 'red_ribbon' },
 ];
 
-// 4 大完全独立角色 × 8 格舒展花式姿态图集 (2048x1024, 4列x2行) 逐姿态手掌拳心锚点 (0.00px 脱手)
+// 4 大完全独立角色 × 12 格舒展花式姿态+动态表情图集 (2048x1536, 4列x3行) 逐姿态手掌拳心锚点 (0.00px 脱手)
 export const HERO_ANCHOR_META = {
   girl: {
-    cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
+    cellSize: 512, cols: 4, rows: 3, footRatio: 0.94,
     poses: [
       { pxHandL: [177, 271], pxHandR: [332, 271] }, // 0 ready (:3 cat-smile + supple plié)
       { pxHandL: [175, 278], pxHandR: [339, 276] }, // 1 shuffle (;P wink + tongue-blep)
@@ -132,10 +132,14 @@ export const HERO_ANCHOR_META = {
       { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
       { pxHandL: [173, 269], pxHandR: [334, 269] }, // 6 airy tuck-leap (starry amber eyes!)
       { pxHandL: [175, 266], pxHandR: [333, 266] }, // 7 high-knee dance (rosy beaming smile)
+      { pxHandL: [177, 271], pxHandR: [332, 271] }, // 8 faceJoy (^ ^ joyful blink)
+      { pxHandL: [177, 271], pxHandR: [332, 271] }, // 9 faceFocus (determined 'fu!')
+      { pxHandL: [177, 271], pxHandR: [332, 271] }, // 10 faceLaugh (big excited laugh)
+      { pxHandL: [177, 271], pxHandR: [332, 271] }, // 11 faceNervous (brave nervous smile)
     ],
   },
   boy: {
-    cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
+    cellSize: 512, cols: 4, rows: 3, footRatio: 0.94,
     poses: [
       { pxHandL: [162, 261], pxHandR: [338, 260] }, // 0 ready (warm smile + supple plié)
       { pxHandL: [171, 272], pxHandR: [340, 267] }, // 1 shuffle (energetic kick smile)
@@ -145,10 +149,14 @@ export const HERO_ANCHOR_META = {
       { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
       { pxHandL: [158, 254], pxHandR: [340, 253] }, // 6 airy tuck-leap (starry sky-blue eyes!)
       { pxHandL: [160, 269], pxHandR: [340, 270] }, // 7 high-knee dance (:3 smug smirk!)
+      { pxHandL: [162, 261], pxHandR: [338, 260] }, // 8 faceJoy
+      { pxHandL: [162, 261], pxHandR: [338, 260] }, // 9 faceFocus
+      { pxHandL: [162, 261], pxHandR: [338, 260] }, // 10 faceLaugh
+      { pxHandL: [162, 261], pxHandR: [338, 260] }, // 11 faceNervous
     ],
   },
   panda: {
-    cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
+    cellSize: 512, cols: 4, rows: 3, footRatio: 0.94,
     poses: [
       { pxHandL: [176, 238], pxHandR: [336, 238] }, // 0 ready (:3 cat-smile + supple plié)
       { pxHandL: [183, 270], pxHandR: [329, 274] }, // 1 shuffle (cheerful heel-toe tap)
@@ -158,10 +166,14 @@ export const HERO_ANCHOR_META = {
       { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
       { pxHandL: [173, 234], pxHandR: [339, 233] }, // 6 airy tuck-leap (starry ruby-brown eyes!)
       { pxHandL: [172, 235], pxHandR: [340, 235] }, // 7 high-knee dance (:P tongue-blep!)
+      { pxHandL: [176, 238], pxHandR: [336, 238] }, // 8 faceJoy
+      { pxHandL: [176, 238], pxHandR: [336, 238] }, // 9 faceFocus
+      { pxHandL: [176, 238], pxHandR: [336, 238] }, // 10 faceLaugh
+      { pxHandL: [176, 238], pxHandR: [336, 238] }, // 11 faceNervous
     ],
   },
   duck: {
-    cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
+    cellSize: 512, cols: 4, rows: 3, footRatio: 0.94,
     poses: [
       { pxHandL: [186, 270], pxHandR: [325, 270] }, // 0 ready (cool composed senpai smile)
       { pxHandL: [188, 275], pxHandR: [334, 266] }, // 1 shuffle (graceful side-step)
@@ -171,6 +183,10 @@ export const HERO_ANCHOR_META = {
       { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
       { pxHandL: [174, 248], pxHandR: [337, 248] }, // 6 airy tuck-leap (starry violet eyes + warm smile!)
       { pxHandL: [178, 260], pxHandR: [334, 261] }, // 7 high-knee dance (joyful open smile!)
+      { pxHandL: [186, 270], pxHandR: [325, 270] }, // 8 faceJoy
+      { pxHandL: [186, 270], pxHandR: [325, 270] }, // 9 faceFocus
+      { pxHandL: [186, 270], pxHandR: [325, 270] }, // 10 faceLaugh
+      { pxHandL: [186, 270], pxHandR: [325, 270] }, // 11 faceNervous
     ],
   },
 };
@@ -185,7 +201,14 @@ export const POSE_INDEX = {
   ko: 5,
   leap: 6,
   knee: 7,
+  faceJoy: 8,
+  faceFocus: 9,
+  faceLaugh: 10,
+  faceNervous: 11,
 };
+
+// 仅在 4x3 站立表情图集通过 IoU>=0.90 验收后开启橱窗待机眨眼
+const ENABLE_IDLE_BLINK = true;
 
 // X / TikTok / 抖音 5 大高人气花式跳绳动作列表（供首屏实时演示、Feed 吸睛连舞与局内花式连招共用）
 export const FREESTYLE_DEMO_LIST = ['boxer', 'crisscross', 'sideswing', 'double', 'hayabusa'];
@@ -224,18 +247,34 @@ export const ASSET_MANIFEST = {
   },
 };
 
-/** 通用角色单姿态绘制（自适应 2048x1024 [4x2 8态]、1536x1024 [3x2 6态] 与单格剪影，支持左右镜像交替踏拍 flipX） */
+/** 通用角色单姿态绘制（自适应 2048x1536 [4x3 12态]、2048x1024 [4x2 8态]、1536x1024 [3x2 6态] 与单格/双列剪影，支持左右镜像交替踏拍 flipX） */
 export function drawHeroPose(ctx, sheetImg, poseIdx, x, y, drawSize, opts = {}) {
   if (!sheetImg) return;
   const imgW = sheetImg.width || sheetImg.naturalWidth || 2048;
   const imgH = sheetImg.height || sheetImg.naturalHeight || 1024;
-  const isSingle = opts.cols === 1;
-  const cols = isSingle ? 1 : ((imgW >= 1900 && imgH >= 900) ? 4 : ((imgW >= 1500 && imgH >= 900) ? 3 : (opts.cols || 4)));
-  const rows = isSingle ? 1 : ((imgH >= 900) ? 2 : (opts.rows || 1));
+  let cols, rows;
+  if (opts.cols && opts.rows) {
+    cols = opts.cols;
+    rows = opts.rows;
+  } else if (opts.cols === 1) {
+    cols = 1;
+    rows = 1;
+  } else if (imgW >= 1900) {
+    cols = 4;
+    rows = Math.max(1, Math.round(imgH / (imgW / 4)));
+  } else if (imgW >= 1500 && imgH >= 900) {
+    cols = 3;
+    rows = 2;
+  } else {
+    cols = opts.cols || 4;
+    rows = imgH >= 900 ? 2 : (opts.rows || 1);
+  }
   const sw = imgW / cols;
   const sh = imgH / rows;
   const maxIdx = cols * rows - 1;
-  const idx = Math.max(0, Math.min(maxIdx, poseIdx | 0));
+  // 安全开关：旧版图集高度 < 1500 时将站立表情帧 (8..11) 安全回落到 ready(0)
+  const safePose = (poseIdx >= 8 && imgH < 1500) ? 0 : (poseIdx | 0);
+  const idx = Math.max(0, Math.min(maxIdx, safePose));
   const col = idx % cols;
   const row = (idx / cols) | 0;
   const footRatio = opts.footRatio != null ? opts.footRatio : 0.94;
@@ -394,6 +433,13 @@ export class RhythmRopeEngine {
     this.maxHearts = GAME_CONFIG.maxHearts;
     this.bonkFlashTimer = 0;
     this.recoveryGraceRopes = 0;
+    this.mood = null;
+    this.moodTimer = 0;
+    this._groundFace = POSE_INDEX.ready;
+    this._landCount = 0;
+    this._wasAirborne = false;
+    this._idleBlinkUntil = 0;
+    this._nextIdleBlinkAt = 0;
 
     this.phase = 0.0;
     this.prevPhase = 0.0;
@@ -501,6 +547,7 @@ export class RhythmRopeEngine {
       this.recoveryGraceRopes = 1;
     }
     this.lastTs = performance.now();
+    this._groundFace = this._pickGroundFace();
     this.callbacks.onStateChange?.(this.getSnapshot());
   }
 
@@ -533,6 +580,7 @@ export class RhythmRopeEngine {
       this.prevPhase = 0.50;
       this.ropePhase = 0.50;
       this.bpm = STAGE_TRACKS.stage1.bpm;
+      this._groundFace = this._pickGroundFace();
       this.lastTs = performance.now();
     } else if (this.attractMode) {
       this.attractMode = false;
@@ -614,7 +662,7 @@ export class RhythmRopeEngine {
     return Boolean(this.running && !this.feedSafe && !this.isFever && !this.spotlightCleared && this.paceClears >= 39 && this.paceClears <= 42);
   }
 
-  /** 1:1 鼓点协调铁律：常规跳 / 交叉跳 / 双摇 100% 一拍一跳踩准每一记底鼓 (104->120->136->148 BPM)；仅双拍八字侧甩占整 2 拍（第1拍侧甩踩鼓、第2拍起跳踩鼓） */
+  /** 1:1 鼓点协调铁律：常规跳 / 交叉跳 / 双摇 / Fever 100% 一拍一跳踩准当前段落底鼓 (104->120->136 BPM 零变速！)；仅双拍八字侧甩占整 2 拍 */
   getCycleBeatMultiplier() {
     if (this.isFever) return 1.0;
     if (this.ropeMode === 'feint' && !this.feedSafe) return 0.5;
@@ -622,7 +670,7 @@ export class RhythmRopeEngine {
   }
 
   getEffectiveRopeBpm() {
-    if (this.isFever) return STAGE_TRACKS.fever.bpm;
+    if (this.isFever) return this.bpm;
     return Math.round(this.bpm);
   }
 
@@ -652,7 +700,7 @@ export class RhythmRopeEngine {
   onTap(tapX, tapY) {
     if (!this.running) return;
 
-    // 1. v3「音速狂飙冲刺 (Turbo Dash Overdrive)」：详情页踩着 148 BPM 狂飙“一跳抵 3 跳”残影冲刺；Feed 保持合规单点节奏不强制连点！
+    // 1. v3「音速狂飙冲刺 (Turbo Dash Overdrive)」：详情页踩着当前段落同速 Fever 狂飙“一跳抵 3 跳”残影冲刺；Feed 保持合规单点节奏不强制连点！
     if (this.isFever) {
       if (this.feedSafe) return;
       const now = performance.now();
@@ -801,6 +849,7 @@ export class RhythmRopeEngine {
     this._checkProgressMilestones();
 
     if (tag === 'PERFECT') {
+      this._setMood('joy', 0.55);
       this._triggerJudgeBadge('PERFECT!', '#FFFDF5', '#80FFEA', '#00E5FF', true, 0.54);
       this.triggerJuice({ shake: 8, zoom: 1.028, flashColor: wCol, flashAlpha: 0.13 });
       this.spawnShockwave(wCol, 200, 5.8);
@@ -808,6 +857,7 @@ export class RhythmRopeEngine {
       this.spawnParticles(375 + this.heroSlideX, this.groundY - 12, '#FFE66D', 8, true);
       if (!this.isFever) this.feverEnergy = Math.min(GAME_CONFIG.feverTargetEnergy, this.feverEnergy + 1.65);
     } else if (tag === 'CROSS') {
+      this._setMood('joy', 0.55);
       this._triggerJudgeBadge('CROSS! +2', '#FFFDF5', '#FF9CE0', '#FF4FA3', true, 0.56);
       this.triggerJuice({ shake: 10, zoom: 1.032, flashColor: '#FF66C4', flashAlpha: 0.16 });
       this.spawnShockwave('#FF66C4', 214, 6.2);
@@ -815,6 +865,7 @@ export class RhythmRopeEngine {
       this.spawnFloat(`+${pts} 交叉跳!`, 588, this.groundY - GAME_CONFIG.anchors.heroDrawSize * 0.56, '#FF9CE0', 1.12);
       if (!this.isFever) this.feverEnergy = Math.min(GAME_CONFIG.feverTargetEnergy, this.feverEnergy + 1.9);
     } else if (tag === 'FEINT') {
+      this._setMood('joy', 0.55);
       this._triggerJudgeBadge('FIGURE-8! +5', '#FFFDF5', '#E9C6FF', '#B558FF', true, 0.58);
       this.triggerJuice({ shake: 12, zoom: 1.036, flashColor: '#C77DFF', flashAlpha: 0.20 });
       this.spawnShockwave('#C77DFF', 225, 6.5);
@@ -822,6 +873,7 @@ export class RhythmRopeEngine {
       this.spawnFloat(`+${pts} 八字侧甩!`, 584, this.groundY - GAME_CONFIG.anchors.heroDrawSize * 0.56, '#E9C6FF', 1.14);
       if (!this.isFever) this.feverEnergy = Math.min(GAME_CONFIG.feverTargetEnergy, this.feverEnergy + 2.1);
     } else if (tag === 'GREAT') {
+      this._setMood('good', 0.45);
       this._triggerJudgeBadge('GREAT!', '#FFFDF5', '#FFE66D', '#FF8E53', false, 0.46);
       this.triggerJuice({ shake: 5.5, zoom: 1.019, flashColor: wCol, flashAlpha: 0.08 });
       this.spawnShockwave(wCol, 178, 4.8);
@@ -829,6 +881,7 @@ export class RhythmRopeEngine {
       this.spawnParticles(375 + this.heroSlideX, this.groundY - 10, '#FFE66D', 5, false);
       if (!this.isFever) this.feverEnergy = Math.min(GAME_CONFIG.feverTargetEnergy, this.feverEnergy + 0.95);
     } else {
+      this._setMood('nervous', 0.60);
       this._triggerJudgeBadge('SAFE!', '#FFFDF5', '#FFD166', '#F59E0B', false, 0.42);
       this.triggerJuice({ shake: 3.5, zoom: 1.012, flashColor: '#FFD166', flashAlpha: 0.05 });
       this.spawnParticles(375 + this.heroSlideX, this.groundY - 24, '#FFD166', 6, false);
@@ -845,13 +898,15 @@ export class RhythmRopeEngine {
 
   /** 统一检查：升段 / 4连听声盲跳封神 / 当场踏平好友破防墓碑 / 50跳通关 + 刷新高空风险星 */
   _checkProgressMilestones() {
-    const nextStage = resolveStageForClears(this.paceClears, this.feedSafe);
-    if (nextStage.id !== this.stageKey) {
-      this.stageKey = nextStage.id;
-      this.bpm = nextStage.bpm;
-      this.recoveryGraceRopes = Math.max(this.recoveryGraceRopes, 1);
-      this.spawnConfetti(28);
-      this.callbacks.onStageChange?.({ stageKey: this.stageKey, bpm: this.bpm, phase: this.phase, clears: this.paceClears });
+    if (!this.isFever) {
+      const nextStage = resolveStageForClears(this.paceClears, this.feedSafe);
+      if (nextStage.id !== this.stageKey) {
+        this.stageKey = nextStage.id;
+        this.bpm = nextStage.bpm;
+        this.recoveryGraceRopes = Math.max(this.recoveryGraceRopes, 1);
+        this.spawnConfetti(28);
+        this.callbacks.onStageChange?.({ stageKey: this.stageKey, bpm: this.bpm, phase: this.phase, clears: this.paceClears });
+      }
     }
 
     // 1) 完成第 39..42 跳 4 连夜祭追光盲跳！
@@ -952,6 +1007,8 @@ export class RhythmRopeEngine {
     this.comboPunchTimer = 0;
     this.hearts = Math.max(0, this.hearts - 1);
     this.bonkFlashTimer = 0.48;
+    this._setMood('panic', 1.1);
+    this._groundFace = POSE_INDEX.frazzled;
     this.perfectBurstTimer = 0;
     this.floatingScores.length = 0;
     this._triggerJudgeBadge('BONK!!', '#FFF5F7', '#FF6B8B', '#E11D48', false, 0.52);
@@ -1160,6 +1217,14 @@ export class RhythmRopeEngine {
     if (this.comboPunchTimer > 0) this.comboPunchTimer = Math.max(0, this.comboPunchTimer - dt);
     if (this.whipFlashTimer > 0) this.whipFlashTimer = Math.max(0, this.whipFlashTimer - dt);
     if (this.bonkFlashTimer > 0) this.bonkFlashTimer = Math.max(0, this.bonkFlashTimer - dt);
+    if (this.moodTimer > 0) {
+      this.moodTimer = Math.max(0, this.moodTimer - dt);
+      if (this.moodTimer <= 0) this.mood = null;
+    }
+    if (this.isFever) {
+      this.mood = 'laugh';
+      this.moodTimer = 0.25;
+    }
 
     const nightTarget = (this.stageKey === 'stage3' || this.trialCleared) ? 1 : 0;
     this.stageNightBlend += (nightTarget - this.stageNightBlend) * Math.min(1, dt * 2.8);
@@ -1179,6 +1244,13 @@ export class RhythmRopeEngine {
       if (this.showcaseTrick) {
         this._updateShowcaseDemo(dt);
       } else {
+        if (ENABLE_IDLE_BLINK) {
+          if (!this._nextIdleBlinkAt) this._nextIdleBlinkAt = ts + 2600 + Math.random() * 1600;
+          if (ts >= this._nextIdleBlinkAt) {
+            this._idleBlinkUntil = ts + 140;
+            this._nextIdleBlinkAt = ts + 2600 + Math.random() * 1600;
+          }
+        }
         // 首屏橱窗待机：当 104 BPM 乐队曲播放时，看板娘膝盖微弹与手中跳绳微摆 100% 踩在音乐拍点上！
         const bgmT = this._readBgmTime();
         if (bgmT != null) {
@@ -1238,8 +1310,30 @@ export class RhythmRopeEngine {
     return { airborne: false, t: 0, yOff: 0, bobY: Math.max(0, bob) };
   }
 
+  _setMood(mood, durSec = 0.5) {
+    this.mood = mood;
+    this.moodTimer = durSec;
+  }
+
+  _pickGroundFace() {
+    if (this.mood === 'panic') return POSE_INDEX.frazzled;
+    if (this.isFever || this.mood === 'laugh') return POSE_INDEX.faceLaugh;
+    if (this.mood === 'nervous') return POSE_INDEX.faceNervous;
+    if (this.running && this.hearts === 1) return POSE_INDEX.faceNervous;
+    if (this.mood === 'joy') return POSE_INDEX.faceJoy;
+    const cycle = [POSE_INDEX.faceFocus, POSE_INDEX.ready, POSE_INDEX.faceFocus, POSE_INDEX.faceJoy];
+    const picked = cycle[this._landCount % 4];
+    if (picked === POSE_INDEX.ready && this.combo >= 10 && !this.isFever) return POSE_INDEX.faceLaugh;
+    return picked;
+  }
+
   /** 连续 60FPS 手腕弹簧插值与姿态柔化推进（彻底消除跨姿态切换时 1 帧瞬移跳变，同时保持握柄与绳尖 0.00px 严丝合缝！） */
   _advanceSmoothRig(dt) {
+    if (this._wasAirborne && !this.isAirborne) {
+      this._landCount += 1;
+      this._groundFace = this._pickGroundFace();
+    }
+    this._wasAirborne = Boolean(this.isAirborne);
     const visPhase = ((this.ropePhase + (this.visualExtraSpin || 0)) % 1 + 1) % 1;
     const meta = HERO_ANCHOR_META[this.heroId] || HERO_ANCHOR_META.girl;
     const cell = meta.cellSize || 512;
@@ -1439,11 +1533,7 @@ export class RhythmRopeEngine {
       if (this.feverLeftSec <= 0) {
         this.isFever = false;
         this.feverEnergy = 0;
-        this.phase = 0.04;
-        this.prevPhase = 0.04;
-        this.roundJudged = false;
-        this.whooshPlayed = false;
-        this.slapPlayed = false;
+        this.recoveryGraceRopes = Math.max(this.recoveryGraceRopes, 1);
         this.postFeverGraceRopes = 1;
         this.callbacks.onFeverChange?.(false, this.phase);
       }
@@ -1454,7 +1544,7 @@ export class RhythmRopeEngine {
       if (this.warmupTimer > 0) return;
     }
 
-    const activeTrackBpm = this.isFever ? STAGE_TRACKS.fever.bpm : this.bpm;
+    const activeTrackBpm = this.bpm;
     const mult = this.getCycleBeatMultiplier();
     const roundSec = (60 / activeTrackBpm) / mult;
 
@@ -1498,7 +1588,7 @@ export class RhythmRopeEngine {
       this.handleClear('CLOSE');
     }
 
-    // Fever 自动踩拍舒展高跳（100% 解析锁拍在 148 BPM 底鼓瞬态上！）
+    // Fever 自动踩拍舒展高跳（100% 解析锁拍在当前段落同速底鼓瞬态上！）
     if (this.isFever) {
       const fJmp = this._evalBeatLockedJump(uRun, false, false);
       this.isAirborne = fJmp.airborne;
@@ -1682,9 +1772,13 @@ export class RhythmRopeEngine {
       return { poseIdx: POSE_INDEX.ko, flipX: false };
     }
     if (!this.running && !this.attractMode && this.showcasePreview && !this.showcaseTrick) {
+      if (ENABLE_IDLE_BLINK && this._idleBlinkUntil && performance.now() < this._idleBlinkUntil) {
+        return { poseIdx: POSE_INDEX.faceJoy, flipX: false };
+      }
       return { poseIdx: POSE_INDEX.ready, flipX: false };
     }
 
+    const isDynamic = Boolean(this.running || this.attractMode || this.showcaseTrick);
     const rawU = ((this.phase % 1) + 1) % 1;
     // 1) 真人八字侧甩 (Side-Swing)：第 1 拍前半拍双手并拢在右侧胯旁，后半拍双手扫到左侧胯旁，真实画出左右交替 ∞ 字！
     const isSideSwingBeat = this.ropeMode === 'feint'
@@ -1703,13 +1797,19 @@ export class RhythmRopeEngine {
       return { poseIdx: POSE_INDEX.cross, flipX: false };
     }
 
-    // 3) 三段式优美腾空舞步编排：起跳初段 (t<0.12) 与落地收腿段 (t>0.86) 自然并腿延伸，滞空黄金段 [0.12..0.86] 优雅绽放张臂轻跃 / 鬼步点地 / 活力提膝！
+    // 3) 三段式优美腾空舞步编排：起跳初段 (t<0.12) 与落地收腿段 (t>0.86) 使用当前落地情绪脸，滞空黄金段 [0.12..0.86] 随判定情绪绽放！
     if (this.isAirborne) {
       const hasJumpClock = this.jumpDuration > 0.01 && (fromLiveStep || this.jumpTimer > 0.0001);
       const jumpT = hasJumpClock ? (this.jumpTimer / this.jumpDuration) : 0.50;
       if (hasJumpClock && (jumpT < 0.11 || jumpT > 0.87)) {
-        const baseGround = (this.running && this.hearts < this.maxHearts) ? POSE_INDEX.frazzled : POSE_INDEX.ready;
+        const baseGround = isDynamic ? this._groundFace : ((this.running && this.hearts < this.maxHearts) ? POSE_INDEX.frazzled : POSE_INDEX.ready);
         return { poseIdx: baseGround, flipX: false };
+      }
+      if (this.mood === 'panic' || this.mood === 'nervous') {
+        return { poseIdx: POSE_INDEX.frazzled, flipX: false };
+      }
+      if (this.mood === 'joy' && this.ropeMode !== 'double' && this.ropeMode !== 'hayabusa') {
+        return { poseIdx: POSE_INDEX.leap, flipX: false };
       }
       if (this.ropeMode === 'double' || this.ropeMode === 'hayabusa') {
         return { poseIdx: POSE_INDEX.leap, flipX: false };
@@ -1735,6 +1835,9 @@ export class RhythmRopeEngine {
       };
     }
 
+    if (isDynamic) {
+      return { poseIdx: this._groundFace, flipX: false };
+    }
     if (this.running && this.hearts < this.maxHearts) {
       return { poseIdx: POSE_INDEX.frazzled, flipX: false };
     }
@@ -2344,7 +2447,7 @@ export class RhythmRopeEngine {
       }
       ctx.restore();
     } else if (sk === 'laser') {
-      // 【赛博光剑 · 星际全息矩阵】：随 148 BPM 滚涌的 3D 透视霓虹激光网格地面 + 悬浮全息菱形晶核！
+      // 【赛博光剑 · 星际全息矩阵】：随当前段落 BPM 滚涌的 3D 透视霓虹激光网格地面 + 悬浮全息菱形晶核！
       ctx.save();
       const gridTop = horizonY + 38;
       ctx.strokeStyle = 'rgba(0, 245, 212, 0.30)';
@@ -2355,7 +2458,7 @@ export class RhythmRopeEngine {
         ctx.lineTo(W * 0.5 + k * 155, H);
         ctx.stroke();
       }
-      const scroll = (t * 2.46) % 1; // 148 BPM 同步推进！
+      const scroll = (t * (this.bpm / 60)) % 1; // 与当前段落 BPM 同步推进！
       for (let row = 0; row < 7; row++) {
         const u = (row + scroll) / 7;
         const gy = gridTop + Math.pow(u, 1.85) * (H - gridTop);

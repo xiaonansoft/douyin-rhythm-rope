@@ -5,7 +5,7 @@
 ===========================================================================================
 设计核心（彻底解决 BGM 与动作音效割裂、抢戏或电子单薄感）：
   1. 彻底替换旧版满编抢戏的电子长笛/锯齿波背景曲，采用 AVAudioEngine 真实采样乐队 + 44.1kHz 录音棚母带处理，
-     原生零变速录制四档速度 (104 / 120 / 136 / 148 BPM) 的日系青春球场 City-Pop / Shibuya-kei 律动伴奏：
+     原生零变速录制三档速度 (104 / 120 / 136 BPM) + 同速分层 Fever 狂欢轨的日系青春球场 City-Pop / Shibuya-kei 律动伴奏：
      - 配器：原声三角钢琴 (Grand Piano) + 温暖 Rhodes 电钢 + 清音 Funk 电吉他反拍切分扫弦 + 真实指弹/击勾电贝斯
        + 录音棚分层真鼓组 + Stage 2/3/Fever 递进弦乐铺底与甲子园铜管乐队喝彩！
      - 留白互补编曲 (Call & Response Pocket Arrangement)：
@@ -208,9 +208,9 @@ def write_wav(path, x):
 
 
 # ────────────────────────── 青春甲子园真乐队 4 档递进编曲 (留白反拍切分 × 玩家正拍主奏) ──────────────────────────
-def make_bgm_band_job(out_wav, bpm, tier):
+def make_bgm_band_job(out_wav, bpm, tier, fever=False, n_bars=8):
     """
-    8 小节 (32 拍) 无缝循环真乐队编配（额外多渲 2 拍供无缝循环尾音叠化！）：
+    8 小节 (32 拍，Fever 同速分层为 4 小节 16 拍) 无缝循环真乐队编配（额外多渲 2 拍供无缝循环尾音叠化！）：
       Track 0: Acoustic Grand Piano (Prog 0, pan -0.28) — 轻快反拍切分和弦跳跃
       Track 1: Fender Rhodes EP     (Prog 4, pan +0.26) — 温暖中低频和声衬垫
       Track 2: Clean Funk Guitar    (Prog 27, pan +0.38)— 反拍清脆扫弦切分 ("恰、恰")
@@ -218,20 +218,27 @@ def make_bgm_band_job(out_wav, bpm, tier):
       Track 4: Warm Strings Pad     (Prog 48, pan 0)    — Stage 2+ 青春开阔呼吸弦乐
       Track 5: Koshien Brass Section(Prog 61, pan -0.18)— 乐句末尾转身喝彩与 Fever 庆典铜管
       Track 6: Live Studio Drum Kit (Bank 0x78, Prog 0) — 真鼓底鼓/边击/军鼓/手拍/反拍开镲/铃鼓
+      Track 7 (仅 fever=True): Trumpet Lead (Prog 56, pan +0.12) — 同速热血小号主旋律叠加层
     """
     b_sec = 60.0 / float(bpm)
-    total_sec = 34.0 * b_sec
+    total_sec = (n_bars * 4 + 2) * b_sec
     sw = 0.022 if tier <= 2 else 0.012  # 轻快日系 City-Pop 16分微摇摆
+
+    strings_gain = 0.0 if tier == 1 else (0.28 + 0.08 * tier)
+    if fever:
+        strings_gain = max(0.52, strings_gain)
 
     tracks = [
         {"program": 0,  "bankMSB": 0x79, "pan": -0.28, "gain": 0.72, "reverb": 0.25},
         {"program": 4,  "bankMSB": 0x79, "pan":  0.26, "gain": 0.68, "reverb": 0.28},
         {"program": 27, "bankMSB": 0x79, "pan":  0.38, "gain": 0.58 if tier >= 2 else 0.44, "reverb": 0.20},
         {"program": 36 if tier >= 2 else 33, "bankMSB": 0x79, "pan": 0.0, "gain": 0.90, "reverb": 0.0},
-        {"program": 48, "bankMSB": 0x79, "pan":  0.00, "gain": (0.0 if tier == 1 else (0.28 + 0.08 * tier)), "reverb": 0.35},
+        {"program": 48, "bankMSB": 0x79, "pan":  0.00, "gain": strings_gain, "reverb": 0.35},
         {"program": 61, "bankMSB": 0x79, "pan": -0.16, "gain": (0.38 if tier == 1 else (0.50 + 0.08 * tier)), "reverb": 0.30},
         {"program": 0,  "bankMSB": 0x78, "pan":  0.00, "gain": 0.88, "reverb": 0.16},
     ]
+    if fever:
+        tracks.append({"program": 56, "bankMSB": 0x79, "pan": 0.12, "gain": 0.62, "reverb": 0.28})
 
     # 四小节王道青春和声进行：Bar 0: Gmaj9 | Bar 1: Dadd9/F# | Bar 2: Em9 -> Bm7 | Bar 3: A13sus4 -> A6
     # 注意所有伴奏和弦最高音严格封顶在 A4 (440Hz)，将 A4..D6 中央高光频段留给玩家的起跳音符！
@@ -281,27 +288,45 @@ def make_bgm_band_job(out_wav, bpm, tier):
             "vel": int(max(1, min(127, round(vel)))),
         })
 
-    # 渲染 9 小节 (36 拍，截取 0..32 拍并将第 32..34 拍尾音或者第 4..36 拍循环对齐，使首拍也自带上一小节自然余韵！)
-    # 更妙技巧：渲染 9 小节 (bars 0..8)，然后直接切取第 4..36 拍 (即第 2 轮循环起点 Bar 1..8? 不，4小节一循环，切取 Beat 0..32 并把 Beat 32..34 的自然残响叠回 Beat 0..2)！
-    for bar_i in range(8):
+    # 渲染 n_bars 小节（额外 2 拍混响尾音在母带阶段叠回首拍实现 0.0ms 无缝循环）
+    fever_brass_chords = [
+        ("G4", "B4", "D5"),
+        ("F#4", "A4", "D5"),
+        ("F#4", "B4", "D5"),
+        ("E4", "A4", "C#5"),
+    ]
+    fever_trumpet_melody = [
+        [("B4", 0.0, 1.0, 88), ("D5", 1.0, 1.0, 92), ("F#5", 2.0, 0.5, 94), ("E5", 2.5, 0.5, 88), ("D5", 3.0, 1.0, 90)],
+        [("A4", 0.0, 1.0, 86), ("D5", 1.0, 1.0, 90), ("F#5", 2.0, 1.0, 94), ("A5", 3.0, 1.0, 96)],
+        [("B4", 0.0, 1.0, 88), ("D5", 1.0, 1.0, 92), ("F#5", 2.0, 0.5, 94), ("A5", 2.5, 0.5, 94), ("B5", 3.0, 1.0, 96)],
+        [("E5", 0.0, 1.0, 90), ("F#5", 1.0, 1.0, 92), ("A5", 2.0, 2.0, 94)],
+    ]
+
+    for bar_i in range(n_bars):
         b0 = bar_i * 4.0
         cfg = bars_cfg[bar_i % 4]
         b_low, b_fifth, b_oct = cfg["bass"]
 
         # ── A. 真鼓组 (Track 6) ──
-        if tier >= 3 and bar_i in (0, 4):
+        if fever and bar_i == 0:
+            add(6, b0, 1.5, 49, 80)  # Fever 开局吊镲
+        elif tier >= 3 and bar_i in (0, 4):
             add(6, b0, 1.4, 49, 74 if tier == 3 else 84)  # 柔和开句吊镲
 
         for sub_b in range(4):
             bt = b0 + sub_b
-            # 1) 四四拍整拍清晰真底鼓 (MIDI 36)
+            # 1) 四四拍整拍清晰真底鼓 (MIDI 36) —— Fever 与常规轨位置完全一致，保障 PLL 锁拍零抖动！
             add(6, bt, 0.25, 36, 108 + tier * 3)
             if tier >= 2 and sub_b == 2 and bar_i % 2 == 1:
                 add(6, bt + 0.75 + sw, 0.20, 36, 74)
 
             # 2) 2 & 4 拍背拍：Stage 1 清爽木边击+轻军鼓，Stage 2+ 活力真军鼓+拍手+铃鼓
             if sub_b in (1, 3):
-                if tier == 1:
+                if fever:
+                    add(6, bt, 0.24, 38, 96 + tier * 4)
+                    add(6, bt, 0.22, 39, 108)  # Fever 强劲拍手
+                    add(6, bt, 0.20, 54, 72)
+                elif tier == 1:
                     add(6, bt, 0.22, 37, 94)  # Side Stick
                     add(6, bt, 0.22, 38, 72)  # Light Snare
                 else:
@@ -313,6 +338,9 @@ def make_bgm_band_job(out_wav, bpm, tier):
             # 3) 反拍 (+0.5 beat) 鲜明开镲 = 跳绳挥过头顶的天然节拍器！
             add(6, bt + 0.00, 0.14, 42, 68)
             add(6, bt + 0.50, 0.24, 46, 84 + tier * 3)   # Open Hi-Hat on every "&"!
+            if fever:
+                for sixteenth in (0.00, 0.25, 0.50, 0.75):
+                    add(6, bt + sixteenth, 0.10, 54, 60 if sixteenth in (0.00, 0.50) else 52)
             if tier >= 2:
                 add(6, bt + 0.25 + sw, 0.12, 42, 54)
                 add(6, bt + 0.75 + sw, 0.12, 42, 60)
@@ -372,21 +400,23 @@ def make_bgm_band_job(out_wav, bpm, tier):
                 # 8ms 真实吉他拨片扫弦微琶音
                 add(2, b0 + g_off + i_g * 0.012, g_dur, gn, g_vel + tier * 3)
 
-        # ── F. Stage 2+ 青春开阔弦乐长音呼吸垫 (Track 4) ──
-        if tier >= 2:
+        # ── F. 青春开阔弦乐长音呼吸垫 (Track 4) ──
+        if fever or tier >= 2:
             for sn in cfg["str"]:
-                add(4, b0 + 0.05, 3.80, sn, 58 + tier * 5)
+                add(4, b0 + 0.05, 3.80, sn, 68 if fever else (58 + tier * 5))
 
-        # ── G. 乐句末尾甲子园铜管 + 钢琴呼应短句 (Call & Response Turnaround @ Bar 3 & Bar 7) (Track 5 & 0) ──
-        if bar_i in (3, 7):
+        # ── G. 乐句末尾甲子园铜管 + 钢琴呼应短句 / Fever 满编铜管齐奏 + 小号主旋律 ──
+        if fever:
+            for br_off in (0.0, 1.5, 3.5):
+                for bn_c in fever_brass_chords[bar_i % 4]:
+                    add(5, b0 + br_off, 0.35, bn_c, 88)
+            for nm, t_off, t_dur, t_vel in fever_trumpet_melody[bar_i % 4]:
+                add(7, b0 + t_off, t_dur, nm, t_vel)
+        elif bar_i in (3, 7):
             phrase = [("E5", 2.50, 0.42), ("F#5", 3.00, 0.42), ("A5", 3.50, 0.45)] if bar_i == 3 else [("F#5", 2.50, 0.42), ("A5", 3.00, 0.42), ("B5", 3.50, 0.45)]
             for nm, t_off, t_dur in phrase:
                 add(0, b0 + t_off, t_dur, nm, 84)
                 add(5, b0 + t_off, t_dur, nm, 72 + tier * 5)
-        elif tier == 4 and bar_i % 2 == 0:
-            # Fever 狂欢段每两小节首拍柔和铜管和弦喝彩
-            for bn_c in ("D4", "F#4", "A4"):
-                add(5, b0, 0.42, bn_c, 74)
 
     return {
         "outWav": out_wav,
@@ -397,15 +427,15 @@ def make_bgm_band_job(out_wav, bpm, tier):
     }
 
 
-def post_master_bgm(raw_wav_path, bpm, tier):
+def post_master_bgm(raw_wav_path, bpm, tier, loop_beats=32):
     """
     44.1kHz 录音棚母带精修：
-      1) 将第 32..34 拍的自然混响/乐器尾音无缝叠回第 0..2 拍，实现 0.0ms 绝对无痕无限循环！
+      1) 将末尾 2 拍的自然混响/乐器尾音无缝叠回第 0..2 拍，实现 0.0ms 绝对无痕无限循环！
       2) 叠加紧致录音棚 52Hz 柔性底鼓下潜锚点 + 轻柔整拍侧链律动呼吸，确保手机小喇叭也能清晰感受每一拍起跳点！
     """
     pcm = read_wav_stereo(raw_wav_path)
     b_sec = 60.0 / float(bpm)
-    loop_n = int(round(32.0 * b_sec * SR))
+    loop_n = int(round(float(loop_beats) * b_sec * SR))
     out = np.zeros((loop_n, 2), dtype=np.float64)
     take = min(loop_n, len(pcm))
     out[:take] = pcm[:take]
@@ -421,7 +451,7 @@ def post_master_bgm(raw_wav_path, bpm, tier):
     tk = t_arr(0.14)
     fk = 52.0 + 95.0 * np.exp(-tk / 0.016)
     sub_kick = np.sin(2.0 * np.pi * np.cumsum(fk / SR)) * env_ad(tk, 0.0008, 0.062)
-    for b in range(32):
+    for b in range(loop_beats):
         mix_stereo(out, b * b_sec, sub_kick, gain=0.22 + 0.02 * tier, pan=0.0, wrap_loop=True)
 
     # 中央主奏窗口 (850~2600Hz) 轻柔留出 -1.4dB 声学口袋，让玩家的钢琴+颤音琴跳跃音符丝滑嵌入乐队 C 位！
@@ -570,7 +600,7 @@ def make_band_sfx_jobs(tmpdir):
         ],
     })
 
-    # 3) 148 BPM Fever 暴走舞台开启 (sfx_fever_start)：甲子园铜管齐奏 + Funk 吉他扫弦 + 击掌欢呼爆发
+    # 3) 同速 Fever 暴走舞台开启 (sfx_fever_start)：甲子园铜管齐奏 + Funk 吉他扫弦 + 击掌欢呼爆发
     jobs.append({
         "outWav": os.path.join(tmpdir, "band_fever_start.wav"),
         "totalSec": 0.62,
@@ -619,6 +649,21 @@ def make_band_sfx_jobs(tmpdir):
             {"track": 1, "start": 0.145, "dur": 0.40, "midi": m_id("D6"),  "vel": 98},
             {"track": 3, "start": 0.145, "dur": 0.36, "midi": 49,          "vel": 78},
             {"track": 3, "start": 0.145, "dur": 0.20, "midi": 39,          "vel": 94},
+        ],
+    })
+
+    # 5) Fever 狂点纯打击乐拍手 (sfx_fever_clap)：无音高，和任何和弦零冲突，对齐 8 分音符格！
+    jobs.append({
+        "outWav": os.path.join(tmpdir, "band_fever_clap.wav"),
+        "totalSec": 0.20,
+        "wetMix": 22.0,
+        "tracks": [
+            {"program": 0, "bankMSB": 0x78, "pan": 0.00, "gain": 0.85, "reverb": 0.22},
+        ],
+        "notes": [
+            {"track": 0, "start": 0.000, "dur": 0.16, "midi": 39, "vel": 100},
+            {"track": 0, "start": 0.000, "dur": 0.14, "midi": 54, "vel": 80},
+            {"track": 0, "start": 0.000, "dur": 0.10, "midi": 42, "vel": 60},
         ],
     })
     return jobs
@@ -727,20 +772,28 @@ def main():
     primary_out = out_dirs[0]
 
     bgm_specs = [
-        ('bgm_stage1_104', 104, 1, '128k', -14.2),
-        ('bgm_stage2_120', 120, 2, '128k', -13.8),
-        ('bgm_stage3_136', 136, 3, '128k', -13.4),
-        ('bgm_fever_148',  148, 4, '128k', -13.0),
+        ('bgm_stage1_104', 104, 1, '128k', -14.2, False, 8),
+        ('bgm_stage2_120', 120, 2, '128k', -13.8, False, 8),
+        ('bgm_stage3_136', 136, 3, '128k', -13.4, False, 8),
+        ('bgm_fever_104',  104, 1, '128k', -13.6, True,  4),
+        ('bgm_fever_120',  120, 2, '128k', -13.2, True,  4),
+        ('bgm_fever_136',  136, 3, '128k', -12.8, True,  4),
     ]
 
-    tmpdir = tempfile.mkdtemp(prefix='rr_v5_live_band_')
+    # 清理废弃的 148 BPM 异速 Fever 轨
+    for d in out_dirs:
+        old_p = os.path.join(d, 'bgm_fever_148.mp3')
+        if os.path.exists(old_p):
+            os.remove(old_p)
+
+    tmpdir = tempfile.mkdtemp(prefix='rr_v7_same_tempo_')
     report = {'bgm': {}, 'total_bytes': 0}
 
     try:
-        # 一次性批量通过 AVAudioEngine 离线渲染全部 4 档原生真乐队 BGM + 同乐队动作音效！
+        # 一次性批量通过 AVAudioEngine 离线渲染全部 6 档原生真乐队同速分层 BGM + 同乐队动作音效！
         all_jobs = []
-        for name, bpm, tier, _, _ in bgm_specs:
-            all_jobs.append(make_bgm_band_job(os.path.join(tmpdir, f"raw_{name}.wav"), bpm, tier))
+        for name, bpm, tier, _, _, is_fever, n_bars in bgm_specs:
+            all_jobs.append(make_bgm_band_job(os.path.join(tmpdir, f"raw_{name}.wav"), bpm, tier, fever=is_fever, n_bars=n_bars))
         all_jobs.extend(make_band_sfx_jobs(tmpdir))
 
         swift_src = os.path.join(tmpdir, 'render_band.swift')
@@ -752,17 +805,18 @@ def main():
         subprocess.run(['/usr/bin/swift', swift_src, jobs_json], check=True)
 
         rendered_bgms = {}
-        for name, bpm, tier, br, lufs in bgm_specs:
-            master_pcm = post_master_bgm(os.path.join(tmpdir, f"raw_{name}.wav"), bpm, tier)
+        for name, bpm, tier, br, lufs, is_fever, n_bars in bgm_specs:
+            master_pcm = post_master_bgm(os.path.join(tmpdir, f"raw_{name}.wav"), bpm, tier, loop_beats=n_bars * 4)
             rendered_bgms[name] = master_pcm
             wav_p = os.path.join(tmpdir, name + '.wav')
             mp3_p = os.path.join(primary_out, name + '.mp3')
             write_wav(wav_p, master_pcm)
             encode_mp3(ffmpeg, wav_p, mp3_p, bitrate=br, lufs=lufs)
             shutil.copy2(mp3_p, os.path.join(out_dirs[1], name + '.mp3'))
-            v = verify_bgm_mp3(ffmpeg, mp3_p, bpm=bpm, bars=8)
+            v = verify_bgm_mp3(ffmpeg, mp3_p, bpm=bpm, bars=n_bars)
             report['bgm'][name] = v
-            print(f"[BGM] {name}.mp3 | {bpm} BPM (Live Band Pocket D-Major) | {v['actual_sec']}s (Δ={v['dur_diff_ms']}ms) | kickRatio={v['kick_on_vs_off_ratio']}x | {v['size_kb']} KB | pass={v['pass']}")
+            tag = 'FEVER-LAYER' if is_fever else 'STAGE'
+            print(f"[BGM] {name}.mp3 | {bpm} BPM ({tag} {n_bars}bars) | {v['actual_sec']}s (Δ={v['dur_diff_ms']}ms) | kickRatio={v['kick_on_vs_off_ratio']}x | {v['size_kb']} KB | pass={v['pass']}")
             if args.verify and not v['pass']:
                 raise RuntimeError(f"BGM verification failed for {name}: {v}")
 
@@ -781,6 +835,7 @@ def main():
         all_sfx['sfx_stage_up']    = normalise(read_wav_stereo(os.path.join(tmpdir, "band_stage_up.wav")), 0.85)
         all_sfx['sfx_fever_start'] = normalise(read_wav_stereo(os.path.join(tmpdir, "band_fever_start.wav")), 0.88)
         all_sfx['sfx_crown_50']    = normalise(read_wav_stereo(os.path.join(tmpdir, "band_crown_50.wav")), 0.90)
+        all_sfx['sfx_fever_clap']  = normalise(read_wav_stereo(os.path.join(tmpdir, "band_fever_clap.wav")), 0.70)
         all_sfx['sfx_slap']        = sfx_velvet_rope_tick()
         all_sfx['sfx_whoosh']      = sfx_silky_swish()
         all_sfx['sfx_bonk_ouch']   = sfx_bonk_comedy()
@@ -794,18 +849,20 @@ def main():
             shutil.copy2(mp, os.path.join(out_dirs[1], f"{s_name}.mp3"))
 
         if args.audit_out:
-            b104 = 60.0 / 104.0
+            # 试听序列：stage2 8 小节 (含玩家音符) -> 同速交叉淡化入 fever_120 4 小节 (纯打击乐 8 分音符拍手) -> 同速回 stage2 4 小节！
             b120 = 60.0 / 120.0
-            audit_sec = 23.0
-            audit_buf = np.zeros((int(audit_sec * SR), 2), dtype=np.float64)
-            s1 = rendered_bgms['bgm_stage1_104']
             s2 = rendered_bgms['bgm_stage2_120']
+            f2 = rendered_bgms['bgm_fever_120']
+            loop16_n = int(round(16 * b120 * SR))  # 4 小节 16 拍 = 8.0s
+            seg1_n = len(s2)                       # 8 小节 32 拍 = 16.0s
+            seg2_n = len(f2)                       # 4 小节 16 拍 = 8.0s
+            seg3_n = loop16_n                      # 4 小节 16 拍 = 8.0s
+            xf_n = int(round(0.208 * SR))          # 8 steps * 26ms 同速等功率交叉淡化
+            total_n = seg1_n + seg2_n + seg3_n
+            audit_buf = np.zeros((total_n, 2), dtype=np.float64)
 
-            s1_len = int(round(24 * b104 * SR))
-            for pos in range(0, s1_len, len(s1)):
-                take = min(len(s1), s1_len - pos)
-                audit_buf[pos:pos + take] += s1[:take] * 0.65
-
+            # 1) stage2 8 小节
+            audit_buf[:seg1_n] = s2 * 0.66
             rng_h = np.random.default_rng(77)
             bar_pools = [
                 [0, 1, 2, 3, 4, 5, 7],
@@ -815,74 +872,77 @@ def main():
             ]
             motif = [0, 1, 2, 1]
             combo = 0
-            for beat_i in range(8, 24):
+            for beat_i in range(4, 32):
                 combo += 1
                 bar_idx = (beat_i // 4) % 4
                 pool = bar_pools[bar_idx]
                 tier_c = min(max(0, len(pool) - 3), (combo - 1) // 4)
                 n_idx = pool[min(len(pool) - 1, tier_c + motif[(combo - 1) % 4])]
                 h_idx = pool[min(len(pool) - 1, tier_c + motif[(combo - 1) % 4] + 2)]
-                hit_t = beat_i * b104 + float(rng_h.uniform(-0.014, 0.014))
-
+                hit_t = beat_i * b120 + float(rng_h.uniform(-0.012, 0.012))
                 hs = max(0, int(hit_t * SR))
-                he = min(len(audit_buf), hs + int(0.090 * SR))
+                he = min(seg1_n, hs + int(0.088 * SR))
                 if he > hs:
                     audit_buf[hs:he] *= (1.0 - 0.11 * np.sin(np.linspace(0, np.pi, he - hs))[:, None])
-
                 is_perfect = (combo % 3 != 2)
                 mix_stereo(audit_buf, hit_t, all_sfx[f"sfx_note_{n_idx + 1}"], gain=(0.39 if is_perfect else 0.33))
                 if is_perfect and h_idx != n_idx:
                     mix_stereo(audit_buf, hit_t, all_sfx[f"sfx_note_{h_idx + 1}"], gain=0.16)
-                mix_stereo(audit_buf, beat_i * b104, all_sfx['sfx_slap'], gain=0.08)
+                mix_stereo(audit_buf, beat_i * b120, all_sfx['sfx_slap'], gain=0.08)
 
-            t_xf = 24 * b104
-            s2_start = int(round(t_xf * SR))
-            xf_n = int(0.42 * SR)
-            rem_n = len(audit_buf) - s2_start
-            for pos in range(0, rem_n, len(s2)):
-                take = min(len(s2), rem_n - pos)
-                seg = s2[:take].copy() * 0.67
-                if pos == 0 and take > xf_n:
-                    u_xf = np.linspace(0, np.pi * 0.5, xf_n)[:, None]
-                    audit_buf[s2_start:s2_start + xf_n] *= np.cos(u_xf)
-                    seg[:xf_n] *= np.sin(u_xf)
-                audit_buf[s2_start + pos:s2_start + pos + take] += seg
+            # 2) 同速无缝切入 fever_120 4 小节（起点 = stageT mod 16 拍 = 0）+ 卡拍开场号角 + 每 8 分音符格至多 1 次拍手
+            p2 = seg1_n
+            f2_start = (p2 % loop16_n)
+            f2_rolled = np.roll(f2, -f2_start, axis=0) * 0.70
+            u_xf = np.linspace(0, np.pi * 0.5, xf_n)[:, None]
+            audit_buf[p2:p2 + xf_n] = audit_buf[p2 - xf_n:p2] * np.cos(u_xf) + f2_rolled[:xf_n] * np.sin(u_xf)
+            audit_buf[p2 + xf_n:p2 + seg2_n] = f2_rolled[xf_n:]
+            mix_stereo(audit_buf, p2 / SR, all_sfx['sfx_fever_start'], gain=0.35)
+            for slot in range(32):  # 4 小节 = 32 个 8 分音符格
+                if rng_h.random() < 0.65:
+                    mix_stereo(audit_buf, (p2 / SR) + slot * (b120 * 0.5), all_sfx['sfx_fever_clap'], gain=0.28)
 
-            for k2 in range(1, 18):
+            # 3) 同速无缝退回 stage2 4 小节（起点 = stageT mod 16 拍 = 0），继续演奏玩家音符
+            p3 = p2 + seg2_n
+            s2_back = s2[:seg3_n] * 0.66
+            audit_buf[p3:p3 + xf_n] = audit_buf[p3 - xf_n:p3] * np.cos(u_xf) + s2_back[:xf_n] * np.sin(u_xf)
+            audit_buf[p3 + xf_n:p3 + seg3_n] = s2_back[xf_n:]
+            for beat_i in range(1, 15):
                 combo += 1
-                hit_t = t_xf + k2 * b120 + float(rng_h.uniform(-0.011, 0.011))
-                if hit_t >= audit_sec - 0.35:
-                    break
-                hs = max(0, int(hit_t * SR))
-                he = min(len(audit_buf), hs + int(0.085 * SR))
-                if he > hs:
-                    audit_buf[hs:he] *= (1.0 - 0.11 * np.sin(np.linspace(0, np.pi, he - hs))[:, None])
-                if k2 == 8:
-                    mix_stereo(audit_buf, hit_t - 0.5 * b120, all_sfx['sfx_cue_double'], gain=0.40)
-                    mix_stereo(audit_buf, hit_t, all_sfx['sfx_shield'], gain=0.46)
-                else:
-                    bar_idx = (k2 // 4) % 4
-                    pool = bar_pools[bar_idx]
-                    tier_c = min(max(0, len(pool) - 3), (combo - 1) // 4)
-                    n_idx = pool[min(len(pool) - 1, tier_c + motif[(combo - 1) % 4])]
-                    h_idx = pool[min(len(pool) - 1, tier_c + motif[(combo - 1) % 4] + 2)]
-                    mix_stereo(audit_buf, hit_t, all_sfx[f"sfx_note_{n_idx + 1}"], gain=0.39)
-                    mix_stereo(audit_buf, hit_t, all_sfx[f"sfx_note_{h_idx + 1}"], gain=0.16)
-                mix_stereo(audit_buf, t_xf + k2 * b120, all_sfx['sfx_slap'], gain=0.08)
+                bar_idx = (beat_i // 4) % 4
+                pool = bar_pools[bar_idx]
+                tier_c = min(max(0, len(pool) - 3), (combo - 1) // 4)
+                n_idx = pool[min(len(pool) - 1, tier_c + motif[(combo - 1) % 4])]
+                h_idx = pool[min(len(pool) - 1, tier_c + motif[(combo - 1) % 4] + 2)]
+                hit_t = (p3 / SR) + beat_i * b120 + float(rng_h.uniform(-0.010, 0.010))
+                mix_stereo(audit_buf, hit_t, all_sfx[f"sfx_note_{n_idx + 1}"], gain=0.38)
+                if h_idx != n_idx:
+                    mix_stereo(audit_buf, hit_t, all_sfx[f"sfx_note_{h_idx + 1}"], gain=0.15)
+                mix_stereo(audit_buf, (p3 / SR) + beat_i * b120, all_sfx['sfx_slap'], gain=0.08)
 
             audit_wav = os.path.join(tmpdir, 'audit_mix.wav')
             write_wav(audit_wav, normalise(soft_clip(audit_buf, 1.12), 0.90))
             encode_mp3(ffmpeg, audit_wav, args.audit_out, bitrate='160k')
-            print(f"[AUDIT] Wrote realistic live-band gameplay mix: {args.audit_out}")
+            print(f"[AUDIT] Wrote same-tempo layered Fever mix: {args.audit_out}")
 
         total_bytes = sum(
             os.path.getsize(os.path.join(primary_out, fn))
             for fn in os.listdir(primary_out)
             if fn.endswith('.mp3')
         )
+        hashes = {}
+        for fn in sorted(os.listdir(primary_out)):
+            if fn.endswith('.mp3'):
+                import hashlib
+                h = hashlib.sha256(open(os.path.join(primary_out, fn), 'rb').read()).hexdigest()
+                hashes.setdefault(h, []).append(fn)
+        dups = [v for v in hashes.values() if len(v) > 1]
+        if dups:
+            raise RuntimeError(f"Duplicate audio hashes detected: {dups}")
+        report['duplicate_groups'] = len(dups)
         report['total_bytes'] = total_bytes
         report['total_mib'] = round(total_bytes / 1048576, 3)
-        print(f"[TOTAL] {len(os.listdir(primary_out))} MP3 files = {total_bytes / 1024:.1f} KB ({report['total_mib']} MiB / limit 1.75 MiB)")
+        print(f"[TOTAL] {len([f for f in os.listdir(primary_out) if f.endswith('.mp3')])} MP3 files = {total_bytes / 1024:.1f} KB ({report['total_mib']} MiB / limit 1.75 MiB) | dups=0")
         if total_bytes > MAX_AUDIO_BYTES:
             raise RuntimeError(f"Audio budget exceeded: {report['total_mib']} MiB > 1.75 MiB")
     finally:

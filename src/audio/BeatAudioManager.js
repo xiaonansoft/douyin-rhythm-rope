@@ -5,18 +5,19 @@
  *   1. 统一走标准 `new Audio(src)`（严禁裸调 `dy.createInnerAudioContext()` 绕过容器 `AudioShim`）：
  *      确保抖音真机自动激活 `setInnerAudioOption({ obeyMuteSwitch: false })`（iPhone 静音拨片下照常出声！）、
  *      包内相对路径 `localPath()` 解析与 `onCanplay` 状态机；
- *   2. 严格将常驻 Audio 实例总数控制在 14 个以内（2 轨 BGM 双碟交叉淡化器 + 8 音阶独立预载声部 + 4 专用动作声部），
+ *   2. 严格将常驻 Audio 实例总数控制在 16 个以内（2 轨 BGM 双碟交叉淡化器 + 8 音阶独立预载声部 + 3 专用动作声部 + 3 预留事件声部），
  *      彻底根治旧版一次性建 30 个原生播放器触顶 iOS InnerAudioContext 硬件池上限导致的音效静默吞音；
- *   3. 0ms 指尖因果律即时和弦打击反馈：
- *      玩家点击起跳的同一毫秒立即敲响清脆透亮的 D6/9 马林巴/颤音琴和弦主音（PERFECT 额外绽放五度双音星光泛音），
- *      既与纯正 D 大调同曲 BGM 100% 和谐共鸣，又在手机外放中清晰穿透、越连跳音阶越往上飙升！
+ *   3. 0ms 指尖因果律即时和弦打击反馈 + Fever 同速分层纯打击乐拍手 + 卡拍提示音：
+ *      常规态每跳即刻敲响温暖 D6/9 电钢/钢琴音符；进入 Fever 时保持当前 BPM 零变速切入铜管小号分层轨，
+ *      静默干扰音符与音量抽动，狂点改为对齐 8 分音符格的纯打击乐拍手，提示音提前占槽卡在下一拍响起！
  */
 
-import { STAGE_TRACKS } from '../config/bgmMeta.js';
+import { STAGE_TRACKS, FEVER_FOR_STAGE, isFeverKey } from '../config/bgmMeta.js';
 
 const SFX_SRC = {
   whoosh: 'assets/audio/sfx_whoosh.mp3',
   slap: 'assets/audio/sfx_slap.mp3',
+  feverClap: 'assets/audio/sfx_fever_clap.mp3',
   cueDouble: 'assets/audio/sfx_cue_double.mp3',
   cueFeint: 'assets/audio/sfx_cue_feint.mp3',
   bonkOuch: 'assets/audio/sfx_bonk_ouch.mp3',
@@ -53,7 +54,10 @@ const COMBO_CHEER_MILESTONES = new Set([5, 10, 15, 20, 30, 40, 50, 75, 100]);
 const HOOK_MOTIF_STEPS = [0, 1, 2, 1];
 
 // 录音室合奏级黄金混音比：真乐队伴奏饱满驱动 (0.64~0.72)，玩家每跳主奏音符温润嵌入中央留白口袋 (0.56 母线增益 + 88ms 微侧链呼吸礼让)！
-const BGM_VOL = { stage1: 0.64, stage2: 0.66, stage3: 0.68, fever: 0.72 };
+const BGM_VOL = {
+  stage1: 0.64, stage2: 0.66, stage3: 0.68,
+  fever1: 0.68, fever2: 0.70, fever3: 0.72,
+};
 const SFX_MASTER_GAIN = 0.56;
 const AUDIO_OUTPUT_LATENCY_SEC = 0.020;
 
@@ -85,9 +89,14 @@ export class BeatAudioManager {
     this._poolReady = false;
     this._pageVisible = true;
     this._interruptionBound = false;
-    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever: 0 };
+    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever1: 0, fever2: 0, fever3: 0 };
     this.perfectStreak = 0;
     this.comboLevel = 0;
+    this.feverActive = false;
+    this._lastClapSlot = -1;
+    this._pendingStinger = null;
+    this._feverSwitchTimer = null;
+    this.stats = { clap: 0, stinger: 0 };
     this._harmonyTimer = null;
     this._duckTimer = null;
     this._xfadeTimer = null;
@@ -95,7 +104,7 @@ export class BeatAudioManager {
     this._lastSlapAt = 0;
     this._lastFrenzyAt = 0;
 
-    // iOS 安全 14 实例精简池：2 个 BGM 双碟交叉混音槽 + 8 个音阶专属声部 + 2 个绳体专属声部 + 2 个事件轮转声部
+    // iOS 安全 16 实例精简池：2 个 BGM 双碟交叉混音槽 + 8 个音阶专属声部 + 3 个动作专属声部 (slap/whoosh/feverClap) + 3 个事件预留轮转声部
     this._bgmDecks = [];
     this._activeDeckIdx = 0;
     this.bgmTracks = {}; // 保持兼容只读映射指向当前装载该曲目的 deck
@@ -127,14 +136,16 @@ export class BeatAudioManager {
     // 2) 8 级 D6/9 音阶独立预载声部（连续连跳每拍轮换不同音高，天然异声部零抢占、0ms 瞬发！）
     this.notePool = SFX_SRC.notes.map((src) => ({ a: createAudioInst(src) }));
 
-    // 3) 高频物理绳感专属预载声部 (slap & whoosh)
+    // 3) 高频物理绳感与 Fever 拍手专属预载声部 (slap & whoosh & feverClap)
     this.sfx.slap = { a: createAudioInst(SFX_SRC.slap) };
     this.sfx.whoosh = { a: createAudioInst(SFX_SRC.whoosh) };
+    this.sfx.feverClap = { a: createAudioInst(SFX_SRC.feverClap) };
 
-    // 4) 低频关键事件双通道轮转声部（预热 shield 与 bonkOuch，切换事件零堆积！）
+    // 4) 低频关键事件三通道轮转声部（预热 shield / bonkOuch / feverStart，支持提前占槽卡拍发声！）
     this._eventVoices = [
-      { a: createAudioInst(SFX_SRC.shield), src: SFX_SRC.shield },
-      { a: createAudioInst(SFX_SRC.bonkOuch), src: SFX_SRC.bonkOuch },
+      { a: createAudioInst(SFX_SRC.shield), src: SFX_SRC.shield, reserved: false },
+      { a: createAudioInst(SFX_SRC.bonkOuch), src: SFX_SRC.bonkOuch, reserved: false },
+      { a: createAudioInst(SFX_SRC.feverStart), src: SFX_SRC.feverStart, reserved: false },
     ];
     for (const k of ['cueDouble', 'cueFeint', 'bonkOuch', 'stageUp', 'feverStart', 'overtake', 'crown50', 'shield', 'trip']) {
       this.sfx[k] = { src: SFX_SRC[k] };
@@ -181,8 +192,13 @@ export class BeatAudioManager {
   }
 
   _preloadUpcomingStageInIdleDeck(curKey) {
-    const nextMap = { stage1: 'stage2', stage2: 'stage3', stage3: 'fever' };
-    const upcoming = nextMap[curKey];
+    // 同速分层预载：当前是 stage 轨 -> 空闲碟预载同速 fever 轨；当前是 fever 轨 -> 空闲碟预载对应 stage 轨！
+    let upcoming = null;
+    if (isFeverKey(curKey)) {
+      upcoming = Object.keys(FEVER_FOR_STAGE).find((sk) => FEVER_FOR_STAGE[sk] === curKey) || 'stage1';
+    } else {
+      upcoming = FEVER_FOR_STAGE[curKey] || null;
+    }
     if (!upcoming || !STAGE_TRACKS[upcoming]) return;
     const idleIdx = 1 - this._activeDeckIdx;
     const idleDeck = this._bgmDecks[idleIdx];
@@ -192,6 +208,78 @@ export class BeatAudioManager {
       idleDeck.key = upcoming;
       this._syncLegacyBgmMap();
     }
+  }
+
+  _clearPendingStinger() {
+    if (this._pendingStinger) {
+      if (this._pendingStinger.timer) clearTimeout(this._pendingStinger.timer);
+      if (this._pendingStinger.slot) this._pendingStinger.slot.reserved = false;
+      this._pendingStinger = null;
+    }
+  }
+
+  _msToNextBeat(minLeadMs = 60) {
+    const t = this.getBgmCurrentTime();
+    const cfg = STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1;
+    if (t == null || !cfg || !cfg.beatSec) return 0;
+    const beatMs = cfg.beatSec * 1000;
+    const frac = (t / cfg.beatSec) - Math.floor(t / cfg.beatSec);
+    let waitMs = (1 - frac) * beatMs;
+    if (waitMs < minLeadMs) waitMs += beatMs;
+    return Math.round(waitMs);
+  }
+
+  _acquireEventSlot(src, allowReserved = false) {
+    let slot = this._eventVoices.find((v) => v && v.src === src && (allowReserved || !v.reserved));
+    if (!slot) {
+      const free = this._eventVoices.filter((v) => v && (allowReserved || !v.reserved));
+      const pool = free.length ? free : this._eventVoices;
+      slot = pool[this._eventCursor % pool.length];
+      this._eventCursor = (this._eventCursor + 1) % this._eventVoices.length;
+    }
+    if (slot && slot.a && src && slot.src !== src) {
+      safe(() => { slot.a.pause && slot.a.pause(); });
+      safe(() => { slot.a.src = src; });
+      slot.src = src;
+    }
+    return slot;
+  }
+
+  /** 卡拍提示音调度：立即抢占事件声道并预加载 src，在下一拍精确发声；同一目标拍按优先级去重（crown50=4 > feverStart=3 > stageUp=2 > overtake=1）！ */
+  _fireOnBeat(holder, vol = 0.72, priority = 1) {
+    if (!this.unlocked || this.muted || !holder) return;
+    if (!this._poolReady) this.initPool();
+    if (this._pendingStinger && this._pendingStinger.priority > priority) return;
+    this._clearPendingStinger();
+
+    const waitMs = this._msToNextBeat(60);
+    const slot = holder.src ? this._acquireEventSlot(holder.src, false) : null;
+    if (slot) slot.reserved = true;
+
+    const fireNow = () => {
+      if (slot) slot.reserved = false;
+      this._pendingStinger = null;
+      if (!this.unlocked || this.muted) return;
+      this.stats.stinger += 1;
+      if (slot && slot.a) {
+        const effVol = Math.max(0, Math.min(1, vol * SFX_MASTER_GAIN));
+        safe(() => { if ('volume' in slot.a) slot.a.volume = effVol; });
+        safe(() => { if (slot.a.currentTime > 0) seekTo(slot.a, 0); });
+        safe(() => {
+          const p = slot.a.play && slot.a.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        });
+      } else {
+        this._fire(holder, vol);
+      }
+    };
+
+    if (waitMs <= 0) {
+      fireNow();
+      return;
+    }
+    const timer = setTimeout(fireNow, waitMs);
+    this._pendingStinger = { timer, priority, slot };
   }
 
   _clearCrossfade() {
@@ -212,17 +300,8 @@ export class BeatAudioManager {
 
     let a = holder.a || null;
     if (!a && holder.src) {
-      // 优先命中已装载同 src 的事件声部，否则取轮转槽装载并即刻播放
-      let slot = this._eventVoices.find((v) => v && v.src === holder.src);
-      if (!slot) {
-        slot = this._eventVoices[this._eventCursor % this._eventVoices.length];
-        this._eventCursor = (this._eventCursor + 1) % this._eventVoices.length;
-        if (slot && slot.a) {
-          safe(() => { slot.a.pause && slot.a.pause(); });
-          safe(() => { slot.a.src = holder.src; });
-          slot.src = holder.src;
-        }
-      }
+      // 优先命中已装载同 src 且未被卡拍提示音预留的事件声部，否则取空闲轮转槽装载并即刻播放
+      const slot = this._acquireEventSlot(holder.src, false);
       a = slot ? slot.a : null;
     }
     if (!a) return;
@@ -244,7 +323,7 @@ export class BeatAudioManager {
 
   /** 88ms 录音室微侧链口袋呼吸礼让：玩家起跳落音瞬间伴奏轻柔下潜 11%，让主奏和弦严丝合缝嵌进鼓点口袋，反拍自然回弹！ */
   _duckBgmPocket(dipRatio = 0.89, holdMs = 88) {
-    if (this._xfadeTimer || this.muted || !this.bgmPlaying) return;
+    if (this.feverActive || this._xfadeTimer || this.muted || !this.bgmPlaying) return;
     const deck = this._bgmDecks[this._activeDeckIdx];
     const a = deck ? deck.a : null;
     if (!a) return;
@@ -264,7 +343,7 @@ export class BeatAudioManager {
 
   _syncBgmExcitementVolume(combo = 0) {
     this.comboLevel = Math.max(0, Number(combo) || 0);
-    if (this._xfadeTimer) return;
+    if (this.feverActive || this._xfadeTimer) return;
     const deck = this._bgmDecks[this._activeDeckIdx];
     const a = deck ? deck.a : null;
     if (!a || !this.bgmPlaying || this.muted) return;
@@ -276,7 +355,7 @@ export class BeatAudioManager {
     const t = this.getBgmCurrentTime();
     const cfg = STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1;
     if (t == null || !cfg || !cfg.beatSec) return 0;
-    return Math.floor(t / (cfg.beatSec * 4)) % 8;
+    return Math.floor(t / (cfg.beatSec * 4)) % (cfg.bars || 8);
   }
 
   _pickChordEscalatedNote(combo = 1) {
@@ -410,20 +489,32 @@ export class BeatAudioManager {
     const nextCfg = STAGE_TRACKS[nextKey];
     const prevAudio = this._bgmDecks[prevIdx]?.a;
 
-    const wantFrac = (((enginePhase - 0.5) % 1) + 1) % 1;
-    let alignedBeats = wantFrac;
-    if (prevAudio && this.bgmPlaying) {
-      let curT = 0;
-      safe(() => { if (typeof prevAudio.currentTime === 'number' && prevAudio.currentTime >= 0) curT = prevAudio.currentTime; });
-      const rawBeats = curT / prevCfg.beatSec;
-      const curFrac = rawBeats - Math.floor(rawBeats);
-      let d = wantFrac - curFrac;
-      if (d > 0.5) d -= 1;
-      if (d < -0.5) d += 1;
-      alignedBeats = (((rawBeats + d) % 16) + 16) % 16;
+    const sameTempo = prevCfg.bpm === nextCfg.bpm;
+    const nextBeats = nextCfg.beats || 32;
+    let startSec = 0;
+
+    if (sameTempo && prevAudio && this.bgmPlaying) {
+      // 同速分层切换：直接按上一轨播放时刻取模对齐，零相位跳变、零变速！
+      let prevT = 0;
+      safe(() => { if (typeof prevAudio.currentTime === 'number' && prevAudio.currentTime >= 0) prevT = prevAudio.currentTime; });
+      const nextLoopDur = nextBeats * nextCfg.beatSec;
+      startSec = nextLoopDur > 0 ? (((prevT % nextLoopDur) + nextLoopDur) % nextLoopDur) : 0;
+    } else {
+      const wantFrac = (((enginePhase - 0.5) % 1) + 1) % 1;
+      let alignedBeats = wantFrac;
+      if (prevAudio && this.bgmPlaying) {
+        let curT = 0;
+        safe(() => { if (typeof prevAudio.currentTime === 'number' && prevAudio.currentTime >= 0) curT = prevAudio.currentTime; });
+        const rawBeats = curT / prevCfg.beatSec;
+        const curFrac = rawBeats - Math.floor(rawBeats);
+        let d = wantFrac - curFrac;
+        if (d > 0.5) d -= 1;
+        if (d < -0.5) d += 1;
+        alignedBeats = (((rawBeats + d) % 16) + 16) % 16;
+      }
+      const halfOffsetBeats = preferSecondHalf ? 16 : 0;
+      startSec = ((halfOffsetBeats + alignedBeats) % nextBeats) * nextCfg.beatSec;
     }
-    const halfOffsetBeats = preferSecondHalf ? 16 : 0;
-    const startSec = ((halfOffsetBeats + alignedBeats) % 32) * nextCfg.beatSec;
     this._resumeAt[nextKey] = startSec;
 
     if (!this.bgmWanted || !this.unlocked || this.muted || !this._pageVisible) {
@@ -461,7 +552,7 @@ export class BeatAudioManager {
       }
     });
 
-    const steps = 16;
+    const steps = sameTempo ? 8 : 16;
     let step = 0;
     this._xfadeTimer = setInterval(() => {
       step += 1;
@@ -481,6 +572,10 @@ export class BeatAudioManager {
 
   startBgm(initialStage = 'stage1') {
     this.bgmWanted = true;
+    this.feverActive = false;
+    this._lastClapSlot = -1;
+    if (this._feverSwitchTimer) { clearTimeout(this._feverSwitchTimer); this._feverSwitchTimer = null; }
+    this._clearPendingStinger();
     this.perfectStreak = 0;
     this.comboLevel = 0;
     const nextKey = STAGE_TRACKS[initialStage] ? initialStage : 'stage1';
@@ -491,35 +586,55 @@ export class BeatAudioManager {
       return;
     }
     this.activeTrackKey = nextKey;
-    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever: 0 };
+    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever1: 0, fever2: 0, fever3: 0 };
     if (this.unlocked && !this.muted) {
       this._playTrackImmediate(this.activeTrackKey, 0);
     }
   }
 
   setStageTrack(stageKey, enginePhase = 0.5) {
-    if (!STAGE_TRACKS[stageKey] || stageKey === 'fever') return;
+    if (!STAGE_TRACKS[stageKey] || isFeverKey(stageKey)) return;
     if (this.stageTrackKey === stageKey && this.activeTrackKey === stageKey && this.bgmPlaying) return;
     this.stageTrackKey = stageKey;
-    if (this.activeTrackKey === 'fever') return;
+    if (this.feverActive || isFeverKey(this.activeTrackKey)) return;
     this._transitionToTrack(stageKey, enginePhase, stageKey === 'stage2');
   }
 
   setFeverMode(active, enginePhase = 0.5) {
-    if (active) {
-      this.bgmWanted = true;
-      this._transitionToTrack('fever', enginePhase, false);
-      this._fire(this.sfx.feverStart, 0.72);
+    this.feverActive = Boolean(active);
+    this._lastClapSlot = -1;
+    if (this._feverSwitchTimer) {
+      clearTimeout(this._feverSwitchTimer);
+      this._feverSwitchTimer = null;
+    }
+    const delayMs = this._msToNextBeat(60);
+    const runSwitch = () => {
+      this._feverSwitchTimer = null;
+      if (this.feverActive) {
+        this.bgmWanted = true;
+        const feverKey = FEVER_FOR_STAGE[this.stageTrackKey] || 'fever1';
+        this._transitionToTrack(feverKey, enginePhase, false);
+        this._fireOnBeat(this.sfx.feverStart, 0.62, 3);
+      } else {
+        const backKey = this.stageTrackKey || 'stage1';
+        this._transitionToTrack(backKey, enginePhase, false);
+      }
+    };
+    if (delayMs <= 0) {
+      runSwitch();
     } else {
-      const backKey = this.stageTrackKey || 'stage1';
-      this._transitionToTrack(backKey, enginePhase, backKey === 'stage2');
+      this._feverSwitchTimer = setTimeout(runSwitch, delayMs);
     }
   }
 
   stopBgm() {
     this.bgmWanted = false;
+    this.feverActive = false;
+    this._lastClapSlot = -1;
+    if (this._feverSwitchTimer) { clearTimeout(this._feverSwitchTimer); this._feverSwitchTimer = null; }
+    this._clearPendingStinger();
     this._pauseAllBgm();
-    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever: 0 };
+    this._resumeAt = { stage1: 0, stage2: 0, stage3: 0, fever1: 0, fever2: 0, fever3: 0 };
   }
 
   setMuted(m) {
@@ -549,7 +664,7 @@ export class BeatAudioManager {
       const t = Number(a.currentTime);
       if (!Number.isFinite(t) || t < 0) return null;
       const cfg = STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1;
-      const loopDur = cfg.beatSec * 32;
+      const loopDur = cfg.beatSec * (cfg.beats || 32);
       return loopDur > 0 ? (((t - AUDIO_OUTPUT_LATENCY_SEC) % loopDur) + loopDur) % loopDur : Math.max(0, t - AUDIO_OUTPUT_LATENCY_SEC);
     } catch (_) { return null; }
   }
@@ -560,6 +675,7 @@ export class BeatAudioManager {
 
   // ────────────────────────── 同源真乐队互补合奏音效层（反拍留白呼应 × 0ms 同瞬和弦落拍，零错拍叠音！） ──────────────────────────
   playBeatCue(info = {}) {
+    if (this.feverActive) return;
     if (info.ropeMode === 'double' || info.ropeMode === 'hayabusa') {
       this._fire(this.sfx.cueDouble, 0.74);
     } else if (info.ropeMode === 'feint') {
@@ -576,6 +692,7 @@ export class BeatAudioManager {
 
   /** 绳子擦过投手丘瞬态 (phase=0.495)：融入鼓组质感的轻柔球鞋+细绳微弹衬底 */
   playFloorSlap(vol = 0.20) {
+    if (this.feverActive) return;
     const now = performance.now();
     if (now - this._lastSlapAt < 95) return;
     this._lastSlapAt = now;
@@ -590,23 +707,26 @@ export class BeatAudioManager {
     const now = performance.now();
     this._lastJudgeSfxAt = now;
 
+    if (tag === 'FRENZY') {
+      // Fever 狂点：仅允许对齐 8 分音符格的纯打击乐拍手，零音高冲突、零音量抽动！
+      const bgmT = this.getBgmCurrentTime();
+      const cfg = STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1;
+      const halfBeat = (cfg.beatSec || (60 / 104)) * 0.5;
+      const slot = bgmT != null ? Math.floor(bgmT / halfBeat) : Math.floor(now / Math.max(120, halfBeat * 1000));
+      if (slot === this._lastClapSlot) return;
+      this._lastClapSlot = slot;
+      this.stats.clap += 1;
+      this._fire(this.sfx.feverClap, 0.50);
+      return;
+    }
+
+    if (this.feverActive) return;
+
     if (tag === 'DOUBLE' || tag === 'HAYABUSA') {
       this.perfectStreak += 1;
       this._syncBgmExcitementVolume(combo);
       this._duckBgmPocket(0.86, 105);
       this._fire(this.sfx.shield, tag === 'HAYABUSA' ? 0.88 : 0.82);
-      return;
-    }
-
-    if (tag === 'FRENZY') {
-      if (now - this._lastFrenzyAt < 80) return;
-      this._lastFrenzyAt = now;
-      const pick = this._pickChordEscalatedNote(combo + 2);
-      this._duckBgmPocket(0.91, 72);
-      this._fire(this.notePool[pick.noteIdx], 0.68);
-      if (pick.harmonyIdx !== pick.noteIdx) {
-        this._fire(this.notePool[pick.harmonyIdx], 0.26);
-      }
       return;
     }
 
@@ -637,7 +757,7 @@ export class BeatAudioManager {
       }
 
       if (!ev.isFever && COMBO_CHEER_MILESTONES.has(combo)) {
-        this._fire(this.sfx.overtake, 0.68);
+        this._fireOnBeat(this.sfx.overtake, 0.68, 1);
       }
     }
   }
@@ -651,15 +771,21 @@ export class BeatAudioManager {
     }
   }
 
-  playOvertake() { this._fire(this.sfx.overtake, 0.80); }
+  playOvertake() {
+    if (this.feverActive) return;
+    this._fireOnBeat(this.sfx.overtake, 0.78, 1);
+  }
 
   playBonkOuch() {
     this.perfectStreak = 0;
     this._syncBgmExcitementVolume(0);
     this._fire(this.sfx.bonkOuch, 0.88);
   }
-  playStageUp() { this._fire(this.sfx.stageUp, 0.76); }
-  playCrown50() { this._fire(this.sfx.crown50, 0.92); }
+  playStageUp() {
+    if (this.feverActive) return;
+    this._fireOnBeat(this.sfx.stageUp, 0.76, 2);
+  }
+  playCrown50() { this._fireOnBeat(this.sfx.crown50, 0.90, 4); }
   playShield() { this._fire(this.sfx.shield, 0.82); }
   playTrip() {
     this.perfectStreak = 0;

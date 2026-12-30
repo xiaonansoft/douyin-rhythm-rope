@@ -9,7 +9,7 @@
  *   - Stage 1 · 热身试炼（第 4~15 跳）：104 BPM（1 拍 1 摇 = 0.5769s/圈）
  *   - Stage 2 · 疾风进阶（第 16~35 跳）：120 BPM（1 拍 1 摇 = 0.5000s/圈，解锁金绳双摇 & 急停假动作绳）
  *   - Stage 3 · 封神冲刺（第 36~50 跳 & 50+ 无尽）：136 BPM（1 拍 1 摇 = 0.4412s/圈，霓虹夜祭全开）
- *   - Fever 暴走（能量蓄满 8 秒）：148 BPM（自动炫技高跳 + 单指狂点解压烟花）
+ *   - Fever 暴走（能量蓄满 6 秒）：与当前段落**同速分层混音**（104 / 120 / 136 BPM 零变速，叠满铜管小号+16分铃鼓！），卡拍纯打击乐拍手解压狂欢
  */
 
 export const STAGE_TRACKS = {
@@ -49,17 +49,47 @@ export const STAGE_TRACKS = {
     targetClears: 50,
     accent: '#FF5E7E',
   },
-  fever: {
-    id: 'fever',
-    title: 'FEVER · 超频狂欢',
-    bpm: 148,
-    beatSec: 60 / 148,
-    bars: 8,
-    beats: 32,
-    src: 'assets/audio/bgm_fever_148.mp3',
+  fever1: {
+    id: 'fever1',
+    title: 'FEVER · 同速狂欢 (104)',
+    bpm: 104,
+    beatSec: 60 / 104,
+    bars: 4,
+    beats: 16,
+    src: 'assets/audio/bgm_fever_104.mp3',
+    accent: '#38BDF8',
+  },
+  fever2: {
+    id: 'fever2',
+    title: 'FEVER · 同速狂欢 (120)',
+    bpm: 120,
+    beatSec: 60 / 120,
+    bars: 4,
+    beats: 16,
+    src: 'assets/audio/bgm_fever_120.mp3',
+    accent: '#38BDF8',
+  },
+  fever3: {
+    id: 'fever3',
+    title: 'FEVER · 同速狂欢 (136)',
+    bpm: 136,
+    beatSec: 60 / 136,
+    bars: 4,
+    beats: 16,
+    src: 'assets/audio/bgm_fever_136.mp3',
     accent: '#38BDF8',
   },
 };
+
+export const FEVER_FOR_STAGE = {
+  stage1: 'fever1',
+  stage2: 'fever2',
+  stage3: 'fever3',
+};
+
+export function isFeverKey(k) {
+  return k === 'fever1' || k === 'fever2' || k === 'fever3';
+}
 
 export const BGM_BPM = STAGE_TRACKS.stage1.bpm;
 export const BGM_BEAT_SEC = STAGE_TRACKS.stage1.beatSec;
@@ -70,7 +100,9 @@ export const BGM_FILES = {
   stage1: STAGE_TRACKS.stage1.src,
   stage2: STAGE_TRACKS.stage2.src,
   stage3: STAGE_TRACKS.stage3.src,
-  fever: STAGE_TRACKS.fever.src,
+  fever1: STAGE_TRACKS.fever1.src,
+  fever2: STAGE_TRACKS.fever2.src,
+  fever3: STAGE_TRACKS.fever3.src,
   // 兼容旧字段别名
   main: STAGE_TRACKS.stage1.src,
 };

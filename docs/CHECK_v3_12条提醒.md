@@ -27,4 +27,12 @@
 
 1. **独立 Web / X 跨机型实证门禁（`scripts/verify_v2_empirical.mjs`）**：`ALL_V2_EMPIRICAL_GATES_PASSED`（5 款机型视口、480 组握柄零脱手拓扑、4 款武器独立 Fever 主题舞台像素断言、100 跳 6 盲盒零溢出全部通过）。
 2. **抖音小站双 DPR 真实触控无头自检（`--dpr both --actions`）**：DPR 1 与 DPR 2 下 `startup: passed`、`round_trip: passed`、`actions: passed`（覆盖 Feed 点击接管 → 底部自绘主入口进详情 → 详情起跳判定 → 返回 Feed 二次进详情）。
-3. **独立详情冷启动无头自检（`--scene detail --dpr 2`）**：`startup: passed`、`stability: passed`、`scene_7001_mode: explicit`（41 ms）。
+3. **独立详情冷启动无头自检（`--scene detail --dpr 2`）**：`startup: passed`、`stability: passed`、`scene_7001_mode: explicit`（34 ms）。
+
+## v7 升级追加：同速分层 Fever 音频与 4×3 动态表情状态机（2026-12-30）
+
+- **最新包体**：ZIP `4.93 MiB`（`5,173,785 bytes`，50 个文件），SHA-256 `d5bc699414e4e98e0419d120a9a42fcdb536452b2da94d016d28e53b502f428d`；`warnings` 仍仅 2 条 `dy.vibrate*` 说明提醒，Canvas 2D 0 错误 0 提醒，重复资源 0 组，离屏分配 0。
+- **Fever 同速分层混音**：废除旧版 `148 BPM` 异速曲（`bgm_fever_148.mp3`），改为与当前段落严格同速的 `bgm_fever_104/120/136.mp3`（各 4 小节叠加铜管齐奏、小号主旋律、16 分铃鼓与强劲拍手，底鼓位置完全一致），退出 Fever 不再硬重置相位，升段推迟至 Fever 结束后的下一跳。
+- **Fever 去噪与卡拍提示音**：Fever 期间静音常规跳音符、绳擦声、闪避抽动与次要提示音，狂点 `FRENZY` 改为对齐 8 分音符格的纯打击乐拍手（`sfx_fever_clap.mp3`）；`BeatAudioManager` 扩容至 16 个精简声部槽，3 个事件声部提前占槽预载并按优先级（`crown50 > feverStart > stageUp > overtake`）在下一拍精准发声。
+- **4×3 动态表情图集（16 张新站立表情）**：`assets/sprites/{girl,boy,panda,duck}_v2.png` 扩充至 `2048×1536`（新增 `joy / focus / laugh / nervous` 四种站立表情，全部 16 格 `IoU=0.9635~0.9746`）；新增 `mood` 状态机（掉心瞬间破防、情绪过期后自动恢复，不再永久哭脸；落地期间不中途换脸防抖动；橱窗开启自然待机眨眼）。
+
