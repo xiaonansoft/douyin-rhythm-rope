@@ -119,53 +119,53 @@ export const HERO_ANCHOR_META = {
   girl: {
     cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
     poses: [
-      { pxHandL: [175, 263], pxHandR: [334, 263] }, // 0 ready
-      { pxHandL: [171, 268], pxHandR: [342, 266] }, // 1 shuffle heel-toe
-      { pxHandL: [224, 248], pxHandR: [285, 246] }, // 2 cross arms
-      { pxHandL: [307, 239], pxHandR: [340, 243] }, // 3 sideswing paired hands
-      { pxHandL: [173, 271], pxHandR: [340, 270] }, // 4 frazzled
+      { pxHandL: [177, 271], pxHandR: [332, 271] }, // 0 ready (:3 cat-smile + supple plié)
+      { pxHandL: [175, 278], pxHandR: [339, 276] }, // 1 shuffle (;P wink + tongue-blep)
+      { pxHandL: [225, 258], pxHandR: [283, 257] }, // 2 cross (;) sweet wink)
+      { pxHandL: [304, 249], pxHandR: [335, 253] }, // 3 sideswing (:) confident smile)
+      { pxHandL: [175, 278], pxHandR: [338, 276] }, // 4 frazzled (blushing panic)
       { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
-      { pxHandL: [171, 241], pxHandR: [337, 241] }, // 6 open-arm airy leap
-      { pxHandL: [170, 262], pxHandR: [339, 263] }, // 7 open-arm knee dance
+      { pxHandL: [173, 269], pxHandR: [334, 269] }, // 6 airy tuck-leap (starry amber eyes!)
+      { pxHandL: [175, 266], pxHandR: [333, 266] }, // 7 high-knee dance (rosy beaming smile)
     ],
   },
   boy: {
     cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
     poses: [
-      { pxHandL: [173, 274], pxHandR: [328, 273] },
-      { pxHandL: [172, 272], pxHandR: [340, 267] },
-      { pxHandL: [211, 255], pxHandR: [285, 251] },
-      { pxHandL: [304, 242], pxHandR: [330, 245] },
-      { pxHandL: [159, 265], pxHandR: [342, 265] },
-      { pxHandL: [180, 268], pxHandR: [332, 268] },
-      { pxHandL: [172, 272], pxHandR: [340, 267] },
-      { pxHandL: [171, 267], pxHandR: [339, 272] },
+      { pxHandL: [162, 261], pxHandR: [338, 260] }, // 0 ready (warm smile + supple plié)
+      { pxHandL: [171, 272], pxHandR: [340, 267] }, // 1 shuffle (energetic kick smile)
+      { pxHandL: [212, 252], pxHandR: [286, 249] }, // 2 cross (playful wink + grin!)
+      { pxHandL: [304, 242], pxHandR: [330, 244] }, // 3 sideswing (confident sideways smile)
+      { pxHandL: [158, 265], pxHandR: [342, 265] }, // 4 frazzled (blushing off-balance hop)
+      { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
+      { pxHandL: [158, 254], pxHandR: [340, 253] }, // 6 airy tuck-leap (starry sky-blue eyes!)
+      { pxHandL: [160, 269], pxHandR: [340, 270] }, // 7 high-knee dance (:3 smug smirk!)
     ],
   },
   panda: {
     cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
     poses: [
-      { pxHandL: [186, 274], pxHandR: [325, 274] },
-      { pxHandL: [183, 266], pxHandR: [330, 271] },
-      { pxHandL: [222, 246], pxHandR: [289, 246] },
-      { pxHandL: [290, 240], pxHandR: [322, 238] },
-      { pxHandL: [186, 274], pxHandR: [325, 274] },
-      { pxHandL: [180, 268], pxHandR: [332, 268] },
-      { pxHandL: [183, 266], pxHandR: [330, 271] },
-      { pxHandL: [183, 266], pxHandR: [330, 271] },
+      { pxHandL: [176, 238], pxHandR: [336, 238] }, // 0 ready (:3 cat-smile + supple plié)
+      { pxHandL: [183, 270], pxHandR: [329, 274] }, // 1 shuffle (cheerful heel-toe tap)
+      { pxHandL: [222, 249], pxHandR: [288, 248] }, // 2 cross (playful wink!)
+      { pxHandL: [290, 242], pxHandR: [322, 240] }, // 3 sideswing (bright smile)
+      { pxHandL: [183, 270], pxHandR: [329, 274] }, // 4 frazzled (teary blushing wavy panic!)
+      { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
+      { pxHandL: [173, 234], pxHandR: [339, 233] }, // 6 airy tuck-leap (starry ruby-brown eyes!)
+      { pxHandL: [172, 235], pxHandR: [340, 235] }, // 7 high-knee dance (:P tongue-blep!)
     ],
   },
   duck: {
     cellSize: 512, cols: 4, rows: 2, footRatio: 0.94,
     poses: [
-      { pxHandL: [186, 271], pxHandR: [325, 270] },
-      { pxHandL: [188, 273], pxHandR: [334, 265] },
-      { pxHandL: [226, 235], pxHandR: [286, 235] },
-      { pxHandL: [311, 241], pxHandR: [327, 244] },
-      { pxHandL: [183, 267], pxHandR: [329, 267] },
-      { pxHandL: [180, 268], pxHandR: [332, 268] },
-      { pxHandL: [188, 273], pxHandR: [334, 265] },
-      { pxHandL: [188, 273], pxHandR: [334, 265] },
+      { pxHandL: [186, 270], pxHandR: [325, 270] }, // 0 ready (cool composed senpai smile)
+      { pxHandL: [188, 275], pxHandR: [334, 266] }, // 1 shuffle (graceful side-step)
+      { pxHandL: [225, 242], pxHandR: [286, 243] }, // 2 cross (gap-moe wink + shy blush!)
+      { pxHandL: [309, 240], pxHandR: [329, 243] }, // 3 sideswing (cool sideways glance)
+      { pxHandL: [183, 267], pxHandR: [329, 267] }, // 4 frazzled (deep blush shy panic!)
+      { pxHandL: [180, 268], pxHandR: [332, 268] }, // 5 sitting ko
+      { pxHandL: [174, 248], pxHandR: [337, 248] }, // 6 airy tuck-leap (starry violet eyes + warm smile!)
+      { pxHandL: [178, 260], pxHandR: [334, 261] }, // 7 high-knee dance (joyful open smile!)
     ],
   },
 };
@@ -400,6 +400,12 @@ export class RhythmRopeEngine {
 
   setHero(heroId, unlocked = true) {
     if (!heroId) return;
+    if (this.heroId !== heroId) {
+      this._smoothCellHand = null;
+      this._steppedPhase = null;
+      this._prevPoseState = null;
+      this._poseCrossTimer = 0;
+    }
     this.heroId = heroId;
     this.heroUnlocked = Boolean(unlocked);
     if (!this.assets.heroes[heroId] && ASSET_MANIFEST.heroes[heroId]) {
@@ -460,7 +466,16 @@ export class RhythmRopeEngine {
     this.doubleTappedInAir = false;
     this.doubleSpinTimer = 0;
     this.landingSquashTimer = 0;
+    this.landingCushionDur = 0.14;
     this.jumpBufferTimer = 0;
+    this._smoothCellHand = null;
+    this._smoothCrossK = 0;
+    this._smoothSideK = 0;
+    this._steppedPhase = null;
+    this._steppedHero = null;
+    this._prevPoseState = null;
+    this._poseCrossTimer = 0;
+    this._poseCrossDur = 0.048;
 
     // v3 三大爆款进化状态：高空风险星 + 音速狂飙残影 + 夜祭追光盲跳 + 好友墓碑处刑
     this.skyStar = null;            // { x, y, spawnClears, pulse, grabbed }
@@ -591,6 +606,10 @@ export class RhythmRopeEngine {
     this.isAirborne = false;
     this.visualExtraSpin = 0;
     this.slapPlayed = false;
+    this._smoothCellHand = null;
+    this._steppedPhase = null;
+    this._prevPoseState = null;
+    this._poseCrossTimer = 0;
     this.ropeMode = (trickKey && trickKey !== 'boxer') ? (trickKey === 'sideswing' ? 'feint' : trickKey) : 'normal';
     if (!trickKey) this.ropePhase = 0.468;
   }
@@ -765,12 +784,12 @@ export class RhythmRopeEngine {
     if (deltaP > 0.5) deltaP -= 1;
     const errMs = Math.abs(deltaP * roundSec * 1000);
 
-    // 起跳物理：舒展滞空时长随当前 BPM 自适应 (54% 节拍周期)，让起跳->最高点踩底鼓->反拍轻盈落地与音乐呼吸严丝合缝！
+    // 起跳物理：舒展滞空时长随当前 BPM 自适应 (61% 节拍周期)，配合无折角柔和抛物悬停曲线与落地踝关节缓冲！
     this.isAirborne = true;
     this.doubleTappedInAir = false;
     this.perfectHighJump = false;
     this.landingSquashTimer = 0;
-    this.jumpDuration = Math.min(0.34, Math.max(0.23, (60 / this.bpm) * 0.55));
+    this.jumpDuration = Math.min(0.38, Math.max(0.26, (60 / this.bpm) * 0.61));
     this.jumpTimer = 0;
 
     const { perfectMs, greatMs, forgivenessMs } = GAME_CONFIG.judge;
@@ -1238,25 +1257,62 @@ export class RhythmRopeEngine {
     return next;
   }
 
-  /** 解析式节拍跳跃曲线：u=0.31 迎拍起跳 -> u=0.50 底鼓瞬态恰好悬停在最高点舒展过绳 -> u=0.73 反拍开镲轻巧前脚掌落地！ */
+  /** 解析式节拍跳跃曲线：C1 速度连续抛物-正弦混合悬停弧线，u=0.29 柔顺蹬地 -> u=0.50 底鼓瞬态轻盈悬停过绳 -> u=0.75 反拍开镲前脚掌柔顺缓冲落地！ */
   _evalBeatLockedJump(u, isSide, isDbl) {
-    const airStart = isSide ? 0.37 : (isDbl ? 0.28 : 0.31);
-    const airEnd = isSide ? 0.71 : (isDbl ? 0.77 : 0.73);
+    const airStart = isSide ? 0.35 : (isDbl ? 0.26 : 0.29);
+    const airEnd = isSide ? 0.73 : (isDbl ? 0.79 : 0.75);
     if (u >= airStart && u <= airEnd) {
       const t = (u - airStart) / (airEnd - airStart);
-      const maxH = isDbl ? 132 : 80;
-      const yOff = -Math.pow(Math.sin(t * Math.PI), 0.72) * maxH;
+      const maxH = isDbl ? 132 : 82;
+      const airyArch = 0.58 * (4 * t * (1 - t)) + 0.42 * Math.sin(t * Math.PI);
+      const yOff = -airyArch * maxH;
       return { airborne: true, t, yOff, bobY: 0 };
     }
-    // 地面节拍律动弹性微蹲：八字侧甩第 1 拍 (u≈0.02..0.28) 随底鼓轻巧踏步，起跳前蓄力微弹
+    // 地面连续弹性律动微蹲：落地瞬间自然衔接膝踝缓冲，起跳前柔顺微屈蓄力，全程无死板急停
     let bob = 0;
-    if (isSide && u < 0.34) {
-      bob = 4.5 * Math.sin((u / 0.34) * Math.PI * 2);
+    if (isSide && u < airStart) {
+      bob = 5.6 * Math.sin((u / airStart) * Math.PI * 2);
     } else if (u > airEnd) {
       const k = (u - airEnd) / Math.max(0.05, 1 - airEnd);
-      bob = 3.2 * Math.sin(Math.min(1, k) * Math.PI);
+      bob = 6.2 * Math.sin(Math.min(1, k) * Math.PI);
+    } else {
+      const k = u / Math.max(0.05, airStart);
+      bob = 5.4 * Math.sin(Math.min(1, k) * Math.PI);
     }
     return { airborne: false, t: 0, yOff: 0, bobY: Math.max(0, bob) };
+  }
+
+  /** 连续 60FPS 手腕弹簧插值与姿态柔化推进（彻底消除跨姿态切换时 1 帧瞬移跳变，同时保持握柄与绳尖 0.00px 严丝合缝！） */
+  _advanceSmoothRig(dt) {
+    const visPhase = ((this.ropePhase + (this.visualExtraSpin || 0)) % 1 + 1) % 1;
+    const meta = HERO_ANCHOR_META[this.heroId] || HERO_ANCHOR_META.girl;
+    const cell = meta.cellSize || 512;
+    const nextState = this.resolveActivePoseState(visPhase, true);
+    const pAnchor = meta.poses[Math.min(meta.poses.length - 1, Math.max(0, nextState.poseIdx))] || meta.poses[0];
+    const targetL = nextState.flipX ? [cell - pAnchor.pxHandR[0], pAnchor.pxHandR[1]] : pAnchor.pxHandL;
+    const targetR = nextState.flipX ? [cell - pAnchor.pxHandL[0], pAnchor.pxHandL[1]] : pAnchor.pxHandR;
+
+    const targetCross = nextState.poseIdx === POSE_INDEX.cross ? 1 : 0;
+    const targetSide = nextState.poseIdx === POSE_INDEX.sideswing ? 1 : 0;
+
+    if (!this._smoothCellHand || this._steppedHero !== this.heroId || !(dt > 0)) {
+      this._smoothCellHand = [targetL[0], targetL[1], targetR[0], targetR[1]];
+      this._smoothCrossK = targetCross;
+      this._smoothSideK = targetSide;
+    } else {
+      const kArm = 1 - Math.exp(-dt * 26);
+      const kTopo = 1 - Math.exp(-dt * 22);
+      this._smoothCellHand[0] += (targetL[0] - this._smoothCellHand[0]) * kArm;
+      this._smoothCellHand[1] += (targetL[1] - this._smoothCellHand[1]) * kArm;
+      this._smoothCellHand[2] += (targetR[0] - this._smoothCellHand[2]) * kArm;
+      this._smoothCellHand[3] += (targetR[1] - this._smoothCellHand[3]) * kArm;
+      this._smoothCrossK += (targetCross - this._smoothCrossK) * kTopo;
+      this._smoothSideK += (targetSide - this._smoothSideK) * kTopo;
+    }
+
+    this._prevPoseState = nextState;
+    this._steppedPhase = visPhase;
+    this._steppedHero = this.heroId;
   }
 
   /** 首屏橱窗 5 大花式跳绳实时循环演示引擎（100% 锁定 104 BPM 真实乐队底鼓与反拍镲！） */
@@ -1278,19 +1334,19 @@ export class RhythmRopeEngine {
 
     const u = ((this.showcasePhase % 1) + 1) % 1;
 
-    // 舒展舞台滑步律动（钟摆鬼步 ±36px 宽幅轻盈横滑；八字侧甩配合左右交替甩绳自然侧移重心）
+    // 舒展舞台滑步律动（钟摆鬼步 ±36px 宽幅轻盈横滑；八字侧甩用连续正弦 S 曲线代替阶跃跳变，柔顺侧移重心！）
     let slideTarget = 0;
     if (trk === 'boxer' || trk === 'crisscross') {
       slideTarget = this.shuffleDir * (trk === 'boxer' ? 36 : 20) * Math.sin(u * Math.PI);
     } else if (isSide && u < 0.37) {
-      slideTarget = u < 0.20 ? -26 : 22;
+      slideTarget = -25 * Math.sin((u / 0.37) * Math.PI * 2);
     }
-    this.heroSlideX += (slideTarget - this.heroSlideX) * Math.min(1, dt * 13);
+    this.heroSlideX += (slideTarget - this.heroSlideX) * Math.min(1, dt * 11);
 
     // 解析式锁拍腾空弧线：最高点 100% 落在 u=0.50 底鼓瞬态！
     const jmp = this._evalBeatLockedJump(u, isSide, isDbl);
     this.isAirborne = jmp.airborne;
-    this.jumpDuration = isDbl ? 0.34 : 0.29;
+    this.jumpDuration = isDbl ? 0.36 : 0.31;
     this.jumpTimer = jmp.t * this.jumpDuration;
     this.heroYOffset = jmp.yOff;
     this.beatBobY = jmp.bobY;
@@ -1310,6 +1366,7 @@ export class RhythmRopeEngine {
     }
 
     this.visualExtraSpin = this.doubleSpinTimer > 0 ? (1 - this.doubleSpinTimer / 0.23) : 0;
+    this._advanceSmoothRig(dt);
     this._recordRopeHistory();
 
     if (this.showcasePhase >= 1.0) {
@@ -1372,13 +1429,13 @@ export class RhythmRopeEngine {
     if (trk === 'boxer' || trk === 'crisscross') {
       slideTarget = this.shuffleDir * (trk === 'boxer' ? 34 : 18) * Math.sin(u * Math.PI);
     } else if (isSide && u < 0.37) {
-      slideTarget = u < 0.20 ? -24 : 20;
+      slideTarget = -24 * Math.sin((u / 0.37) * Math.PI * 2);
     }
-    this.heroSlideX += (slideTarget - this.heroSlideX) * Math.min(1, dt * 12);
+    this.heroSlideX += (slideTarget - this.heroSlideX) * Math.min(1, dt * 11);
 
     const jmp = this._evalBeatLockedJump(u, isSide, isDbl);
     this.isAirborne = jmp.airborne;
-    this.jumpDuration = isDbl ? 0.34 : 0.29;
+    this.jumpDuration = isDbl ? 0.36 : 0.31;
     this.jumpTimer = jmp.t * this.jumpDuration;
     this.heroYOffset = jmp.yOff;
     this.beatBobY = jmp.bobY;
@@ -1390,6 +1447,7 @@ export class RhythmRopeEngine {
     if (!this.isAirborne) this.doubleTappedInAir = false;
 
     this.visualExtraSpin = this.doubleSpinTimer > 0 ? (1 - this.doubleSpinTimer / 0.23) : 0;
+    this._advanceSmoothRig(dt);
     this._recordRopeHistory();
 
     if (this.phase >= 1.0) {
@@ -1449,16 +1507,15 @@ export class RhythmRopeEngine {
     this.ropePhase = this._mapRopePhase(this.phase);
     this.visualExtraSpin = this.doubleSpinTimer > 0 ? (1 - this.doubleSpinTimer / 0.28) : 0;
 
-    // 舒展钟摆鬼步滑跳 (±34px) 与八字侧甩左右重心舞步
+    // 舒展钟摆鬼步滑跳 (±34px) 与八字侧甩连续正弦 S 曲线重心律动（零阶跃抖动！）
     const uRun = ((this.phase % 1) + 1) % 1;
     let slideTarget = 0;
     if (this.ropeMode === 'feint' && uRun < 0.37) {
-      slideTarget = uRun < 0.20 ? -26 : 22;
+      slideTarget = -25 * Math.sin((uRun / 0.37) * Math.PI * 2);
     } else if (this.combo >= 2 || this.isFever) {
       slideTarget = this.shuffleDir * 34 * Math.sin(Math.min(1, uRun) * Math.PI);
     }
-    this.heroSlideX += (slideTarget - this.heroSlideX) * Math.min(1, dt * 12);
-    this._recordRopeHistory();
+    this.heroSlideX += (slideTarget - this.heroSlideX) * Math.min(1, dt * 10.5);
 
     // 0.25 破风音效预告（盲跳追光态下额外传递 isSpotlight=true，给出清透听觉拍点导引！）
     if (!this.whooshPlayed && this.phase >= 0.25) {
@@ -1559,31 +1616,39 @@ export class RhythmRopeEngine {
       this.callbacks.onModePreview?.(this.ropeMode);
     }
 
-    // 玩家跳跃抛物线推进（PERFECT 完美跳拔高至 104px 可直接顶碎头顶高空风险星；双摇/二段拔高至 136px！）
+    // 玩家跳跃抛物线推进（C1 连续柔顺起跳与滞空悬停弧线 + 0.14s 前脚掌膝踝弹性落地缓冲；PERFECT 拔高至 104px 可直接顶碎高空星！）
     if (!this.isFever) {
       if (this.isAirborne) {
         this.beatBobY = 0;
         this.jumpTimer += dt;
         const t = Math.min(1, this.jumpTimer / this.jumpDuration);
         const isHighBound = this.doubleTappedInAir || this.ropeMode === 'double' || this.ropeMode === 'hayabusa';
-        const maxH = this.doubleTappedInAir ? 136 : (isHighBound ? 114 : (this.perfectHighJump ? 104 : 76));
-        this.heroYOffset = -Math.pow(Math.sin(t * Math.PI), 0.72) * maxH;
+        const maxH = this.doubleTappedInAir ? 136 : (isHighBound ? 114 : (this.perfectHighJump ? 104 : 78));
+        const airyArch = 0.58 * (4 * t * (1 - t)) + 0.42 * Math.sin(t * Math.PI);
+        this.heroYOffset = -airyArch * maxH;
         if (t >= 1) {
           this.isAirborne = false;
           this.perfectHighJump = false;
           this.heroYOffset = 0;
-          this.landingSquashTimer = 0.09;
+          this.landingSquashTimer = this.landingCushionDur;
           if (this.jumpBufferTimer > 0 && !this.roundJudged && this.phase >= 0.16 && this.phase <= 0.64) {
             this.jumpBufferTimer = 0;
             this.onTap();
           }
         }
       } else {
-        // 地面随音乐拍点轻巧脚踝律动蓄力（起跳窗口前 u∈[0.14..0.44] 自然微屈膝迎拍！）
-        const prep = (uRun >= 0.12 && uRun <= 0.45) ? Math.sin(((uRun - 0.12) / 0.33) * Math.PI) : 0;
-        this.beatBobY = 3.8 * prep;
+        // 落地前脚掌膝踝缓冲 + 连续节拍弹性律动（全程保持鲜活呼吸与脚踝弹性，绝不在两跳之间僵直定格！）
+        const landK = this.landingSquashTimer > 0
+          ? Math.sin((1 - this.landingSquashTimer / this.landingCushionDur) * Math.PI)
+          : 0;
+        const prep = (uRun >= 0.10 && uRun <= 0.46) ? Math.sin(((uRun - 0.10) / 0.36) * Math.PI) : 0;
+        const groove = 0.5 - 0.5 * Math.cos(uRun * Math.PI * 2);
+        this.beatBobY = Math.max(7.2 * landK, 1.8 * groove + 4.8 * prep);
       }
     }
+
+    this._advanceSmoothRig(dt);
+    this._recordRopeHistory();
 
     // 最后 1 颗心悬崖态：主角头顶间歇冒紧张小汗珠气泡
     if (this.hearts === 1 && Math.random() < dt * 3.5) {
@@ -1615,43 +1680,46 @@ export class RhythmRopeEngine {
 
   computeHeroDeform() {
     let sx = 1.0, sy = 1.0, tilt = 0, jitterX = 0;
+    const uBeat = ((this.phase % 1) + 1) % 1;
+    const danceWave = Math.sin(uBeat * Math.PI * 2);
     if (this.isAirborne) {
-      // 告别卡通矮胖压扁形变：腾空期间展现修长挺拔的舞者空中舒展延伸感 (+2.5% 纵向舒展)！
+      // 腾空期间展现修长轻盈的舞者空中舒展延伸感 (+2.4% 柔顺纵向延伸 + 自然重心微倾平衡)！
       const t = Math.min(1, this.jumpTimer / Math.max(0.01, this.jumpDuration));
       const arch = Math.sin(t * Math.PI);
-      sx = 1 - 0.012 * arch;
-      sy = 1 + 0.026 * arch;
+      sx = 1 - 0.011 * arch;
+      sy = 1 + 0.024 * arch;
       if (this.doubleSpinTimer > 0) {
         const k = this.doubleSpinTimer / 0.28;
-        tilt = Math.sin(k * Math.PI * 2) * 0.075;
-      } else if (Math.abs(this.heroSlideX) > 2) {
-        tilt = -this.heroSlideX * 0.0014;
+        tilt = Math.sin(k * Math.PI * 2) * 0.065;
+      } else {
+        tilt = -this.heroSlideX * 0.0012 + 0.010 * danceWave;
       }
     } else if (this.landingSquashTimer > 0) {
-      // 轻巧前脚掌弹性落地缓冲（仅 1.6% 微缓冲，绝不把角色压矮压胖！）
-      const k = Math.sin((this.landingSquashTimer / 0.09) * Math.PI);
-      sx = 1 + 0.011 * k;
-      sy = 1 - 0.016 * k;
+      // 0.14s 前脚掌膝踝柔顺缓冲回弹（轻巧富有弹性，绝不压矮压胖！）
+      const k = Math.sin((1 - this.landingSquashTimer / Math.max(0.05, this.landingCushionDur)) * Math.PI);
+      sx = 1 + 0.010 * k;
+      sy = 1 - 0.015 * k;
+      tilt = this.heroSlideX * 0.0008 + 0.011 * danceWave;
     } else if (this.running || this.attractMode || this.showcaseTrick) {
-      const beat = Math.pow(0.5 + 0.5 * Math.sin(this.phase * Math.PI * 2 - Math.PI * 0.5), 1.8);
+      const beat = Math.pow(0.5 + 0.5 * Math.sin(uBeat * Math.PI * 2 - Math.PI * 0.5), 1.6);
       sx = 1 + 0.008 * beat;
       sy = 1 - 0.012 * beat;
+      tilt = this.heroSlideX * 0.0009 + 0.013 * danceWave;
       if (this.running && this.hearts === 1) {
-        jitterX = Math.sin(performance.now() * 0.055) * 2.2;
+        jitterX = Math.sin(performance.now() * 0.055) * 2.0;
       }
     }
     if (this.frenzyPopTimer > 0) {
-      const pop = Math.sin((this.frenzyPopTimer / 0.14) * Math.PI);
-      sx *= 1 + 0.04 * pop;
-      sy *= 1 + 0.04 * pop;
+      const pop = Math.sin((this.frenzyPopTimer / 0.16) * Math.PI);
+      sx *= 1 + 0.032 * pop;
+      sy *= 1 + 0.032 * pop;
     }
     return { sx, sy, tilt, jitterX };
   }
 
-  /** 求解当前帧角色真实人体姿态索引与左右交替镜像 (flipX)：舒展张臂腾空、瞬时利落交叉后立刻展臂、左右鬼步与提膝交替！ */
-  resolveActivePoseState(uPhase = ((this.ropePhase % 1) + 1) % 1) {
+  /** 求解当前帧角色真实人体姿态索引与左右交替镜像 (flipX)：起跳收腿蹬地 -> 滞空中段舒展绽放多姿花式与丰富表情 -> 落地前柔和收腿缓冲！ */
+  resolveActivePoseState(uPhase = ((this.ropePhase % 1) + 1) % 1, fromLiveStep = false) {
     if (this.hearts <= 0 && !this.running && !this.showcasePreview && !this.attractMode) {
-      // 若本局已达成试炼通关 (如 15 跳/50 跳通关后在无尽冲榜到 100 跳力竭)，结算卡弹出后角色恢复元气通关站姿，绝不在“通关!”绿卡背后委屈跪坐！
       if (this.trialCleared && this.bonkFlashTimer <= 0.02) {
         return { poseIdx: POSE_INDEX.ready, flipX: false };
       }
@@ -1679,8 +1747,14 @@ export class RhythmRopeEngine {
       return { poseIdx: POSE_INDEX.cross, flipX: false };
     }
 
-    // 3) 腾空舒展跳跃：双摇/隼与基础跳采用「大幅张臂绷脚尖轻盈腾空 Pose 6 (leap)」；连击与鬼步在张臂勾脚跳 (Pose 1) 与张臂提膝舞步 (Pose 7) 间随拍灵动交替！
+    // 3) 三段式优美腾空舞步编排：起跳初段 (t<0.12) 与落地收腿段 (t>0.86) 自然并腿延伸，滞空黄金段 [0.12..0.86] 优雅绽放张臂轻跃 / 鬼步点地 / 活力提膝！
     if (this.isAirborne) {
+      const hasJumpClock = this.jumpDuration > 0.01 && (fromLiveStep || this.jumpTimer > 0.0001);
+      const jumpT = hasJumpClock ? (this.jumpTimer / this.jumpDuration) : 0.50;
+      if (hasJumpClock && (jumpT < 0.11 || jumpT > 0.87)) {
+        const baseGround = (this.running && this.hearts < this.maxHearts) ? POSE_INDEX.frazzled : POSE_INDEX.ready;
+        return { poseIdx: baseGround, flipX: false };
+      }
       if (this.ropeMode === 'double' || this.ropeMode === 'hayabusa') {
         return { poseIdx: POSE_INDEX.leap, flipX: false };
       }
@@ -1691,9 +1765,16 @@ export class RhythmRopeEngine {
       if (!inShuffleFlow) {
         return { poseIdx: POSE_INDEX.leap, flipX: false };
       }
-      const useKneeStep = (stepCount % 3) === 2;
+      // 5 拍偶像级花式舞步乐句：左右鬼步点地 -> 轻盈张臂飞跃(绽放高跃表情!) -> 活力提膝舞步 -> 鬼步滑跳，动作与表情全程灵动多变！
+      const phrase = stepCount % 5;
+      if (phrase === 2) {
+        return { poseIdx: POSE_INDEX.leap, flipX: false };
+      }
+      if (phrase === 4) {
+        return { poseIdx: POSE_INDEX.knee, flipX: this.shuffleDir < 0 };
+      }
       return {
-        poseIdx: useKneeStep ? POSE_INDEX.knee : POSE_INDEX.shuffle,
+        poseIdx: POSE_INDEX.shuffle,
         flipX: this.shuffleDir < 0,
       };
     }
@@ -1742,11 +1823,26 @@ export class RhythmRopeEngine {
     const rawL = flipX ? [cell - pAnchor.pxHandR[0], pAnchor.pxHandR[1]] : pAnchor.pxHandL;
     const rawR = flipX ? [cell - pAnchor.pxHandL[0], pAnchor.pxHandL[1]] : pAnchor.pxHandR;
 
-    const wristOrbit = (this.running || this.attractMode || this.showcaseTrick) ? 2.2 : 0.25;
-    const handCellLX = rawL[0] - wristOrbit * sinT * 0.5;
-    const handCellLY = rawL[1] - wristOrbit * cosT;
-    const handCellRX = rawR[0] + wristOrbit * sinT * 0.5;
-    const handCellRY = rawR[1] - wristOrbit * cosT;
+    const useSmooth = Boolean(
+      this._smoothCellHand
+      && this._steppedHero === this.heroId
+      && this._steppedPhase != null
+      && Math.abs((((uPhase - this._steppedPhase) % 1) + 1.5) % 1 - 0.5) < 0.0025
+    );
+    const baseLX = useSmooth ? this._smoothCellHand[0] : rawL[0];
+    const baseLY = useSmooth ? this._smoothCellHand[1] : rawL[1];
+    const baseRX = useSmooth ? this._smoothCellHand[2] : rawR[0];
+    const baseRY = useSmooth ? this._smoothCellHand[3] : rawR[1];
+
+    // 真人柔顺手腕画小圆发力：手腕相位超前绳弧 ~30° (0.52 rad)，带动手柄灵动旋腕而非肩膀僵硬甩动！
+    const isDynamic = this.running || this.attractMode || Boolean(this.showcaseTrick);
+    const wristTheta = theta + 0.52;
+    const orbitX = isDynamic ? 3.4 : 0.22;
+    const orbitY = isDynamic ? 5.2 : 0.28;
+    const handCellLX = baseLX - orbitX * Math.sin(wristTheta);
+    const handCellLY = baseLY - orbitY * Math.cos(wristTheta);
+    const handCellRX = baseRX + orbitX * Math.sin(wristTheta);
+    const handCellRY = baseRY - orbitY * Math.cos(wristTheta);
 
     const toWorld = (cxCell, cyCell) => {
       const lx = ((cxCell - cell * 0.5) / cell) * drawSize * sx;
@@ -2763,7 +2859,7 @@ export class RhythmRopeEngine {
           footRatio: meta.footRatio,
           flipX: ropeGeom ? ropeGeom.flipX : activeFlipX,
           sx: def.sx, sy: def.sy, tilt: def.tilt,
-          static: this.running || this.attractMode || Boolean(this.showcaseTrick) || (this.beatBobY > 0.05),
+          static: false,
           timeSec: nowMs / 1000,
         });
       }
