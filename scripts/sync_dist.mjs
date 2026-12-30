@@ -70,7 +70,7 @@ const detailDist = path.join(DIST, 'src', 'scenes', 'detail.js');
 let detailCode = fs.readFileSync(detailDist, 'utf8');
 detailCode = detailCode.replace(
   /\/\* @WEB_ONLY_START \*\/[\s\S]*?\/\* @WEB_ONLY_END \*\//,
-  'function shareToX() {}\n  async function saveOrSharePosterPng() {}'
+  'function shareToX() {}\n  function openCreatorProfile() {}\n  async function saveOrSharePosterPng() {}'
 );
 fs.writeFileSync(detailDist, detailCode, 'utf8');
 

@@ -236,6 +236,11 @@ export function createDetailScene(session) {
     try { window.open(intent, '_blank', 'noopener,noreferrer'); } catch (_) {}
   }
 
+  function openCreatorProfile() {
+    if (session.isDyHost) return;
+    try { window.open('https://x.com/GrewpJ15806', '_blank', 'noopener,noreferrer'); } catch (_) {}
+  }
+
   async function saveOrSharePosterPng() {
     if (session.isDyHost) return;
     const run = session.lastRun;
@@ -469,8 +474,8 @@ export function createDetailScene(session) {
     ctx.restore();
     hit.skin = { x: cx - skW * 0.5 - 24, y: skinY - 44, w: skW + 48, h: 88 };
 
-    // 开始试炼主按钮
-    const playY = Math.min(H - 82, skinY + 94);
+    // 开始试炼主按钮（独立网页版留出底部创作者引流署名空间，防止贴边裁切）
+    const playY = Math.min(H - (session.isDyHost ? 82 : 108), skinY + 94);
     const btnW = Math.min(390, band.width - 20);
     const btnH = 92;
     const breathe = 1 + 0.024 * Math.sin(now * 0.004);
@@ -502,7 +507,33 @@ export function createDetailScene(session) {
       drawFitText(ctx, tr.lockedBtn(ch.unlockScore), 0, 0, 28, btnW - 44);
     }
     ctx.restore();
-    hit.play = { x: cx - btnW * 0.5 - 30, y: playY - 52, w: btnW + 60, h: Math.max(108, H - (playY - 52)) };
+    hit.play = {
+      x: cx - btnW * 0.5 - 30,
+      y: playY - 52,
+      w: btnW + 60,
+      h: session.isDyHost ? Math.max(108, H - (playY - 52)) : (btnH + 14),
+    };
+
+    // 独立 Web / X 版创作者引流署名胶囊（抖音小站端完全隐藏）
+    if (!session.isDyHost) {
+      const crLabel = '✦ Built by @GrewpJ15806 · DeckLoom ↗';
+      const crY = Math.min(H - 28, playY + 78);
+      ctx.save();
+      ctx.font = `700 17px ${session.uiFont}`;
+      const crW = Math.min(band.width, ctx.measureText(crLabel).width + 38);
+      const crH = 34;
+      ctx.fillStyle = 'rgba(14, 18, 36, 0.72)';
+      rr(ctx, cx - crW * 0.5, crY - crH * 0.5, crW, crH, crH * 0.5); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.lineWidth = 1.6;
+      rr(ctx, cx - crW * 0.5, crY - crH * 0.5, crW, crH, crH * 0.5); ctx.stroke();
+      ctx.fillStyle = 'rgba(232, 245, 255, 0.94)';
+      drawFitText(ctx, crLabel, cx, crY, 17, crW - 22, '700');
+      ctx.restore();
+      hit.creatorLink = { x: cx - crW * 0.5 - 12, y: crY - 24, w: crW + 24, h: 48 };
+    } else {
+      hit.creatorLink = null;
+    }
 
     // 轻提示气泡
     if (showcaseToast && now - showcaseToast.at < 2100) {
@@ -941,8 +972,12 @@ export function createDetailScene(session) {
       hit.posterSave = null;
     }
 
+    if (!session.isDyHost) {
+      ctx.fillStyle = 'rgba(255, 240, 196, 0.88)';
+      drawFitText(ctx, 'Built by @GrewpJ15806 · DeckLoom', cx, H - 68, 18, 480, '700');
+    }
     ctx.fillStyle = 'rgba(220, 235, 255, 0.82)';
-    drawFitText(ctx, tr.posterBackTip, cx, H - 36, 20, 460, '700');
+    drawFitText(ctx, tr.posterBackTip, cx, H - 34, 20, 460, '700');
     hit.posterBack = { x: 0, y: 0, w: W, h: H };
     ctx.restore();
   }
@@ -996,6 +1031,7 @@ export function createDetailScene(session) {
         if (inRect(pt, hit.left)) { lastTapAt = now; session.pressed = { id: 'left', at: now }; switchHero(-1); return; }
         if (inRect(pt, hit.right)) { lastTapAt = now; session.pressed = { id: 'right', at: now }; switchHero(1); return; }
         if (inRect(pt, hit.skin)) { lastTapAt = now; session.pressed = { id: 'skin', at: now }; switchRopeSkin(); return; }
+        if (inRect(pt, hit.creatorLink)) { lastTapAt = now; openCreatorProfile(); return; }
         if (inRect(pt, hit.play)) { lastTapAt = now; session.pressed = { id: 'play', at: now }; startDetailRun(); return; }
         return;
       }
