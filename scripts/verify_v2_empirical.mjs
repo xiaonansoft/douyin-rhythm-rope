@@ -401,7 +401,7 @@ async function main() {
         banner: session.banner ? session.banner.text : null,
       };
 
-      // 3.2 实证「BGM × 动作音效」实时小节和弦锁定 + 连击阶梯攀升 + 双复音池门禁！
+      // 3.2 实证「统一 D 大调母带 × 4 小节同相和弦锁定 × 连击阶梯攀升 × 双复音池」门禁！
       audio.initPool();
       const beat104 = 60 / 104;
       audio.activeTrackKey = 'stage1';
@@ -415,12 +415,9 @@ async function main() {
         if (highPick.noteIdx < lowPick.noteIdx) {
           throw new Error('Combo escalation failed to climb pitch at bar ' + b + ': ' + JSON.stringify({ lowPick, highPick }));
         }
-        // G6 / Em7 小节 (1, 2, 5) 严禁出现 C6(0) / C7(5) 半音摩擦；G9sus4 过门小节 (7) 严禁出现 E6(2) / E7(6) 半音摩擦
-        if ((b === 1 || b === 2 || b === 5) && (lowPick.noteIdx === 0 || lowPick.noteIdx === 5 || highPick.noteIdx === 0 || highPick.noteIdx === 5)) {
-          throw new Error('Semitone clash C over G6/Em7 detected at bar ' + b);
-        }
-        if (b === 7 && (lowPick.noteIdx === 2 || lowPick.noteIdx === 6 || highPick.noteIdx === 2 || highPick.noteIdx === 6)) {
-          throw new Error('Semitone clash E over G9sus4 detected at bar 7');
+        // A 大调和弦小节 (Bar 3 & Bar 7) 严禁出现 D6(2) / D7(7) 与 C# 半音摩擦！
+        if ((b === 3 || b === 7) && (lowPick.noteIdx === 2 || lowPick.noteIdx === 7 || highPick.noteIdx === 2 || highPick.noteIdx === 7)) {
+          throw new Error('Semitone clash D over A-major C# detected at bar ' + b);
         }
       }
       // 验证 GREAT 判定保持连击音阶动量不断档，且双复音音符池与球场欢呼音效完整就绪

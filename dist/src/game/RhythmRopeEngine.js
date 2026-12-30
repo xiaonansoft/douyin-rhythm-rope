@@ -790,7 +790,7 @@ export class RhythmRopeEngine {
       this.enterFever();
     }
 
-    this.callbacks.onJudge?.({ tag, delta: pts, score: this.score, combo: this.combo, clears: this.paceClears, isFever: this.isFever });
+    this.callbacks.onJudge?.({ tag, delta: pts, score: this.score, combo: this.combo, clears: this.paceClears, isFever: this.isFever, phase: this.phase });
     this.callbacks.onStateChange?.(this.getSnapshot());
   }
 
