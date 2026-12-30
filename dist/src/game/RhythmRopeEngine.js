@@ -1577,7 +1577,9 @@ export class RhythmRopeEngine {
     const rUp = Math.max(220, handMidY - topApexY);
     const rDown = Math.max(190, bottomFloorY - handMidY);
     const vertOffset = cosT >= 0 ? (-cosT * rUp) : ((-cosT) * rDown);
-    const pitchOffset = (sinT >= 0 ? 96 * sinT : 62 * sinT) * (1 - Math.abs(cosT) * 0.38);
+    // 平视微俯相机自然悬垂透视：绳在身前挥落经过腰腹 (sinT > 0) 时自然向下微垂，绝不在胸腰处向上反拱成水平呼啦圈！
+    const frontDrop = sinT >= 0 ? (108 * sinT) : (32 * (-sinT));
+    const pitchOffset = frontDrop * (1 - Math.abs(cosT) * 0.45);
 
     const rawU = ((this.phase % 1) + 1) % 1;
     let midTargetY = handMidY + vertOffset + pitchOffset;
@@ -1587,7 +1589,8 @@ export class RhythmRopeEngine {
       midTargetY = handMidY + 195 + 102 * whipWave;
     }
 
-    const dyNorm = Math.max(-1, Math.min(1, (midTargetY - handMidY) / 310));
+    const dyFromHands = midTargetY - handMidY;
+    const dyNorm = Math.max(-1, Math.min(1, dyFromHands / 310));
     const wristTilt = 0.24 + dyNorm * 0.46;
     let angL, angR;
     if (isPairedSideSwing) {
@@ -1618,14 +1621,18 @@ export class RhythmRopeEngine {
     const cxRope = (tipLX + tipRX) * 0.5;
     const halfSpan = (tipRX - tipLX) * 0.5;
     const tipMidY = (tipLY + tipRY) * 0.5;
-    // 解析闭式离心外扩幅度：保证首尾端点 0.000px 严丝合缝锁死在手柄轴承嘴，且中段真实包络半宽精确舒展至 156px (交叉跳 312px 水滴环) / 180~190px (开臂跳 360~380px 通透大钟弧)！
-    const pExp = isArmedCross ? 0.62 : 0.80;
-    const sExp = 0.74;
+    const absVert = Math.abs(midTargetY - tipMidY);
+    // 真实 3D 离心投影铁律：仅当绳弧处于头顶/脚下大纵向展开平面时才自然外扩成钟形U弧；
+    // 当绳经过胸腰高度朝镜头前后挥动 (absVert 较小时) 为侧面透视，横向外扩平滑收敛至 0，彻底消除腰间“水平呼啦圈圆环”！
+    const vertOpen = Math.pow(Math.min(1, Math.max(0, (absVert - 42) / 185)), 1.35);
+    const pExp = isArmedCross ? (1.0 - 0.36 * vertOpen) : (1.0 - 0.18 * vertOpen);
+    const sExp = 0.78;
     const phiPeak = isArmedCross ? 0.88 : 0.82;
     const cPeak = Math.pow(Math.cos(phiPeak), pExp);
     const sPeak = Math.pow(Math.sin(phiPeak), sExp);
-    const targetOuterHalf = isArmedCross ? 156 : (180 + 10 * Math.abs(cosT));
-    const bowAmp = Math.max(24, (targetOuterHalf / cPeak - halfSpan) / sPeak);
+    const fullOuterHalf = isArmedCross ? 152 : Math.max(halfSpan + 22, 168);
+    const maxBow = Math.max(0, (fullOuterHalf / cPeak - halfSpan) / sPeak);
+    const bowAmp = maxBow * vertOpen;
 
     for (let i = 0; i <= N; i++) {
       const phi = (i / N) * Math.PI;
@@ -2063,16 +2070,7 @@ export class RhythmRopeEngine {
         ctx.restore();
       }
     } else if (sk === 'cable') {
-      // 【120W 闪充线 · 氮化镓超能电弧场】：踩拍扩散脉冲能量环 + 左右天幕霹雳锯齿闪电 + 漂浮快充电池舱！
-      const cyCore = groundY - 295;
-      for (let rIdx = 0; rIdx < 3; rIdx++) {
-        const prog = ((t * 1.15 + rIdx / 3) % 1);
-        const rad = 95 + prog * 285;
-        ctx.strokeStyle = `rgba(255, 92, 168, ${((1 - prog) * 0.36).toFixed(3)})`;
-        ctx.lineWidth = 3 + (1 - prog) * 4;
-        ctx.beginPath(); ctx.arc(W * 0.5, cyCore, rad, 0, Math.PI * 2); ctx.stroke();
-      }
-      // 左右天幕高能折线闪电
+      // 【120W 闪充线 · 氮化镓超能电弧场】：两侧天幕高能霹雳锯齿闪电（去除角色身后的同心圆环，保持中央画面纯净）！
       const bolts = [
         [[92, 265], [126, 345], [88, 362], [134, 465], [96, 482], [142, 585]],
         [[658, 255], [622, 338], [662, 356], [614, 458], [652, 476], [608, 578]],
@@ -2154,35 +2152,8 @@ export class RhythmRopeEngine {
     ctx.restore();
   }
 
-  drawDualRingReticle(ctx) {
-    if (!this.running && !this.attractMode) return;
-    const cx = GAME_CONFIG.anchors.heroX;
-    const cy = this.groundY + 8;
-    const rx = 86, sq = 0.27;
-    const sweet = this.phase >= 0.37 && this.phase <= 0.54;
-    ctx.save();
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = 'rgba(72, 36, 32, 0.78)';
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * sq, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = sweet ? '#00F5D4' : 'rgba(255, 252, 240, 0.95)';
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * sq, 0, 0, Math.PI * 2); ctx.stroke();
-
-    if (this.running && this.phase >= 0.04 && this.phase <= 0.60) {
-      const k = Math.max(0, Math.min(1, (this.phase - 0.04) / 0.46));
-      const rOut = rx + (1 - k) * 235;
-      const fade = this.phase > 0.50 ? Math.max(0, 1 - (this.phase - 0.50) / 0.10) : 1;
-      ctx.lineWidth = sweet ? 7.5 : 4;
-      ctx.strokeStyle = sweet
-        ? `rgba(0, 245, 212, ${0.96 * fade})`
-        : this.ropeMode === 'double'
-        ? `rgba(255, 209, 102, ${0.92 * fade})`
-        : this.ropeMode === 'feint'
-        ? `rgba(208, 139, 255, ${0.92 * fade})`
-        : `rgba(255, 255, 255, ${0.82 * fade})`;
-      ctx.beginPath(); ctx.ellipse(cx, cy, rOut, rOut * sq, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.restore();
+  drawDualRingReticle(_ctx) {
+    // 已移除旧版音游人工地面靶环与缩圈圆环：靠真实跳绳挥落轨迹、地面自然绳影与音乐鼓点直接感知起跳时机，画面干净纯粹！
   }
 
   drawFlyingProps(ctx) {
@@ -2287,15 +2258,23 @@ export class RhythmRopeEngine {
       ctx.fill();
       ctx.restore();
 
+      // 踏地/绳擦地自然尘烟微粒（彻底告别任何人工几何椭圆圆环！）
       for (const sw of this.shockwaves) {
         const a = Math.max(0, sw.life / sw.maxLife);
+        const k = 1 - a;
         ctx.save();
-        ctx.globalAlpha = a * 0.86;
-        ctx.strokeStyle = sw.color;
-        ctx.lineWidth = sw.lineWidth * a;
-        ctx.beginPath();
-        ctx.ellipse(sw.x, sw.y, sw.rx, sw.rx * 0.27, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.fillStyle = `rgba(245, 232, 212, ${(a * 0.34).toFixed(3)})`;
+        for (const side of [-1, 1]) {
+          const px = sw.x + side * (32 + k * 64);
+          const py = sw.y - k * 10;
+          const rPuff = (9 + (1 - a) * 11) * a + 3;
+          ctx.beginPath();
+          ctx.arc(px, py, rPuff, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(px - side * 16, py + 4, rPuff * 0.68, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -2337,19 +2316,7 @@ export class RhythmRopeEngine {
       }
     }
 
-    // 金绳双摇 / 交叉双摇·隼 滞空二连点瞄准圈
-    if (this.running && this.isAirborne && (this.ropeMode === 'double' || this.ropeMode === 'hayabusa') && !this.doubleTappedInAir) {
-      const cyAim = groundY + this.heroYOffset - heroDrawSize * 0.48;
-      const t = Math.min(1, this.jumpTimer / Math.max(0.01, this.jumpDuration));
-      const rAim = 175 - t * 65;
-      const isHayabusa = this.ropeMode === 'hayabusa';
-      ctx.save();
-      ctx.strokeStyle = isHayabusa ? 'rgba(255,102,196,0.38)' : 'rgba(255,209,102,0.36)'; ctx.lineWidth = 12;
-      ctx.beginPath(); ctx.arc(drawHeroX, cyAim, rAim, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = isHayabusa ? '#FF66C4' : '#FFD166'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(drawHeroX, cyAim, rAim, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
+    // 已移除角色胸腹中央突兀的二连跳大瞄准圆环（改由金/粉发光绳体、清脆双连音预告与顶部提示自然引导，不遮挡人物主体）
 
     // 5) 虎口外侧旋转轴承嘴 + 身前挥落跳绳 (phase < 0.50)
     if (ropeGeom) {

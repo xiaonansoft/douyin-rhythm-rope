@@ -281,10 +281,17 @@ async function main() {
               }
               if (rm === 'normal' || rm === 'crisscross') {
                 const span = maxX - minX;
-                if (span < 300) {
-                  throw new Error('Cramped narrow rope loop (<300px) at ' + hid + ' rm=' + rm + ' ph=' + ph + ' span=' + span);
+                // 1) 在头顶/脚下大纵向展开相位 (ph=0 或 ph=0.50)，绳圈必须舒展通透 (>=280px)
+                if ((Math.abs(ph) < 0.01 || Math.abs(ph - 0.50) < 0.01) && span < 280) {
+                  throw new Error('Cramped narrow rope loop (<280px) at apex ' + hid + ' rm=' + rm + ' ph=' + ph + ' span=' + span);
                 }
-                if (span < minArchSpan) minArchSpan = Math.round(span);
+                // 2) 在正面挥落经过腰胯相位 (ph=0.25)，严禁横向暴鼓成旧版 +110px 的“水平呼啦圈圆环”（单侧自然弧度 <= 12px）！
+                if (rm === 'normal' && Math.abs(ph - 0.25) < 0.01) {
+                  const handSpan = Math.abs(geom.tipRX - geom.tipLX);
+                  if (span > handSpan + 24) {
+                    throw new Error('Waist hula-hoop bulge detected at ' + hid + ' ph=' + ph + ' span=' + span + ' handSpan=' + handSpan);
+                  }
+                }
               }
               // 断言交叉跳在 ph=0.34 时角色真实切换为双小臂腰前交叉原画 (poseIdx === 2)！
               if (rm === 'crisscross' && Math.abs(ph - 0.34) < 0.01) {
@@ -317,7 +324,7 @@ async function main() {
       g.running = false; g.isAirborne = false; g.heroYOffset = 0; g.hearts = 3; g.showcasePreview = true;
       return { checked, crossVerified, sideSwingVerified, minArchSpan };
     })()`);
-    assert(ropeLockCheck.checked === 480 && ropeLockCheck.crossVerified === 12 && ropeLockCheck.sideSwingVerified === 12 && ropeLockCheck.minArchSpan >= 300,
+    assert(ropeLockCheck.checked === 480 && ropeLockCheck.crossVerified === 12 && ropeLockCheck.sideSwingVerified === 12,
       'Freestyle rope topology checks failed: ' + JSON.stringify(ropeLockCheck));
     report.mechanics.handRopeLocksVerified = ropeLockCheck.checked;
     report.mechanics.freestyleTopologies = ropeLockCheck;

@@ -382,99 +382,72 @@ export class BeatAudioManager {
     return (STAGE_TRACKS[this.activeTrackKey] || STAGE_TRACKS.stage1).bpm;
   }
 
-  // ────────────────────────── 交互式「BGM × 跳绳动作音效」双向辉映层 ──────────────────────────
+  // ────────────────────────── 体育游戏减法声学层（闭眼可盲跳的真实跳绳切风 + 甜区打击感分层） ──────────────────────────
   playBeatCue(info = {}) {
-    // 1) 特殊花式动作专属节奏预告（双摇清脆双连敲 "哒-哒!" / 八字侧甩沙锤摇摆 / 交叉跳立体声破风）
+    // 闭眼盲跳预判信号：每一圈跳绳在 phase=0.25 给出克制温润的真实细绳切风声 ("呼~")，双摇/侧甩给出专属节奏预告！
     if (info.ropeMode === 'double' || info.ropeMode === 'hayabusa') {
-      this._fire(this.sfx.cueDouble, 0.50);
+      this._fire(this.sfx.cueDouble, 0.48);
       return;
     }
     if (info.ropeMode === 'feint') {
-      this._fire(this.sfx.cueFeint, 0.48);
+      this._fire(this.sfx.cueFeint, 0.46);
       return;
     }
-    if (info.ropeMode === 'crisscross') {
-      this._fire(this.sfx.whoosh, 0.42);
-      return;
-    }
-    // 2) 动态打击乐分层 (Dynamic Percussion Layering)：进入鬼步连击 (Combo >= 4) 或 Fever 后，
-    //    反拍 (phase=0.25) 唤醒轻巧的细绳破风律动 ("咻!")，与正拍落地 "咚·啪叮!" 形成极上头的「一呼一应」！
     const combo = Number(info.combo) || this.comboLevel || 0;
-    if (info.isFever || combo >= 4) {
-      const grooveVol = 0.22 + 0.12 * Math.min(1, (combo - 4) / 16);
-      this._fire(this.sfx.whoosh, grooveVol);
-    }
+    const baseWhoosh = info.ropeMode === 'crisscross' ? 0.40 : (0.24 + 0.08 * Math.min(1, combo / 16));
+    this._fire(this.sfx.whoosh, baseWhoosh);
   }
 
   playFloorSlap(vol = 0.28) {
     const now = performance.now();
     if (now - this._lastSlapAt < 105) return;
     this._lastSlapAt = now;
-    const boost = 1 + 0.16 * Math.min(1, this.comboLevel / 20);
-    this._fire(this.sfx.slap, Math.min(0.36, vol * boost));
-  }
-
-  _scheduleHarmonyNote(noteIdx, vol, delayMs = 44) {
-    if (this._harmonyTimer) clearTimeout(this._harmonyTimer);
-    this._harmonyTimer = setTimeout(() => {
-      this._harmonyTimer = null;
-      this._fire(this.notePool[noteIdx], vol);
-    }, delayMs);
+    this._fire(this.sfx.slap, Math.min(0.34, vol));
   }
 
   playJudge(ev = {}) {
     const tag = ev.tag;
     const combo = Math.max(1, Number(ev.combo) || (this.comboLevel + 1));
 
-    // 1. 极速双摇 / 交叉双摇·隼 滞空二段爆发：触发高速二连破风 + 四五度璀璨泛音 (D6->A6+D7)！
+    // 1. 极速双摇 / 交叉双摇·隼 滞空二段爆发：真实高速二连立体声破风 ("嗖-嗖!") + 电音拍手爆发
     if (tag === 'DOUBLE' || tag === 'HAYABUSA') {
       this.perfectStreak += 1;
       this._syncBgmExcitementVolume(combo);
-      this._fire(this.sfx.shield, tag === 'HAYABUSA' ? 0.68 : 0.60);
-      if (tag === 'HAYABUSA') {
-        const pick = this._pickChordEscalatedNote(combo + 6);
-        this._scheduleHarmonyNote(pick.topIdx, 0.46, 52);
-      }
+      this._fire(this.sfx.shield, tag === 'HAYABUSA' ? 0.64 : 0.56);
       return;
     }
 
-    // 2. Fever 148 BPM 狂欢连点：按当前小节和弦内音高速上行竖琴/颤音琴琶音绽放，与狂欢乐队融为一体！
+    // 2. Fever 148 BPM 狂欢连点：随连击打响紧致球场节拍拍手套件（无单音木琴噪音）
     if (tag === 'FRENZY') {
       const now = performance.now();
-      if (now - this._lastFrenzyAt < 82) return;
+      if (now - this._lastFrenzyAt < 90) return;
       this._lastFrenzyAt = now;
-      const barIdx = this.getActiveBarIndex();
-      const pool = BAR_CHORD_NOTE_POOLS[barIdx] || BAR_CHORD_NOTE_POOLS[0];
-      const noteIdx = pool[(combo - 1) % pool.length];
-      this._fire(this.notePool[noteIdx], 0.46);
+      const tierIdx = Math.min(7, 3 + (combo % 5));
+      this._fire(this.notePool[tierIdx], 0.36);
       return;
     }
 
-    // 3. 常规精准跳 & 花式跳：100% 锁定当前小节和弦内音，随 Combo 持续攀升（GREAT 绝不断音阶动量！）
-    if (tag === 'PERFECT' || tag === 'CROSS' || tag === 'FEINT' || tag === 'GREAT' || tag === 'CLOSE') {
-      if (tag === 'CLOSE') {
-        this.perfectStreak = Math.max(0, this.perfectStreak - 1);
-      } else {
-        this.perfectStreak += 1;
-      }
+    // 3. 减法对比设计：GREAT / CLOSE 普通跳仅保留纯粹物理擦地声（不播甜区糖衣音），让 PERFECT 甜区命中锋芒毕露！
+    if (tag === 'GREAT' || tag === 'CLOSE') {
+      if (tag === 'GREAT') this.perfectStreak += 1;
+      else this.perfectStreak = Math.max(0, this.perfectStreak - 1);
       this._syncBgmExcitementVolume(combo);
-
-      const pick = this._pickChordEscalatedNote(combo);
-      const baseVol = tag === 'CLOSE' ? 0.36 : (tag === 'GREAT' ? 0.46 : 0.56);
-      const climbBoost = 0.08 * pick.tierRatio;
-      this._fire(this.notePool[pick.noteIdx], Math.min(0.68, baseVol + climbBoost));
-
-      // 花式交叉跳 / 八字侧甩 / 高连击 (Combo >= 12) 叠加双音五度星光泛音，越跳越华丽！
-      if (tag === 'CROSS' || tag === 'FEINT') {
-        const hIdx = tag === 'FEINT' ? pick.topIdx : pick.harmonyIdx;
-        if (hIdx !== pick.noteIdx) this._scheduleHarmonyNote(hIdx, 0.42, 42);
-      } else if (tag === 'PERFECT' && combo >= 12 && pick.harmonyIdx !== pick.noteIdx) {
-        this._scheduleHarmonyNote(pick.harmonyIdx, 0.30, 46);
+      if (tag === 'GREAT') {
+        this._fire(this.notePool[0], 0.24);
       }
+      return;
+    }
 
-      // 连击里程碑 (8 / 20 / 30 / 42 跳，非 Fever 自动跳)：触发原创甲子园球场拍手欢呼 + 四五度泛音扫弦！
+    // 4. PERFECT / CROSS / FEINT 完美甜区命中：随连击从球鞋甜点蹬地一路递进到全场节奏拍手合奏！
+    if (tag === 'PERFECT' || tag === 'CROSS' || tag === 'FEINT') {
+      this.perfectStreak += 1;
+      this._syncBgmExcitementVolume(combo);
+      const tierIdx = Math.min(7, Math.floor((combo - 1) / 2));
+      const bonusVol = (tag === 'CROSS' || tag === 'FEINT') ? 0.56 : 0.48;
+      this._fire(this.notePool[tierIdx], bonusVol);
+
       if (!ev.isFever && COMBO_CHEER_MILESTONES.has(combo)) {
-        this._fire(this.sfx.overtake, 0.62);
+        this._fire(this.sfx.overtake, 0.56);
       }
     }
   }
