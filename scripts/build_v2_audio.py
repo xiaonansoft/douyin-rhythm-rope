@@ -524,26 +524,101 @@ def make_band_sfx_jobs(tmpdir):
         ],
     })
 
-    # 连击里程碑 / 升段 / Fever / 通关喝彩 (sfx_overtake 等)：温暖甲子园乐队 Dmaj9 钢琴+弦乐+铜管上扬和弦
+    # 1) 连击里程碑 / 超越好友墓碑 (sfx_overtake)：清亮 Fender Rhodes + 三角钢琴 A4-D5-F#5-A5 灵动琶音
     jobs.append({
-        "outWav": os.path.join(tmpdir, "band_swell.wav"),
-        "totalSec": 0.58,
-        "wetMix": 28.0,
+        "outWav": os.path.join(tmpdir, "band_overtake.wav"),
+        "totalSec": 0.48,
+        "wetMix": 26.0,
         "tracks": [
-            {"program": 0,  "bankMSB": 0x79, "pan": -0.20, "gain": 0.80, "reverb": 0.28},
-            {"program": 4,  "bankMSB": 0x79, "pan":  0.20, "gain": 0.72, "reverb": 0.28},
-            {"program": 61, "bankMSB": 0x79, "pan":  0.00, "gain": 0.56, "reverb": 0.30},
+            {"program": 4,  "bankMSB": 0x79, "pan": -0.18, "gain": 0.84, "reverb": 0.26},
+            {"program": 0,  "bankMSB": 0x79, "pan":  0.18, "gain": 0.76, "reverb": 0.26},
+            {"program": 0,  "bankMSB": 0x78, "pan":  0.00, "gain": 0.38, "reverb": 0.18},
         ],
         "notes": [
-            {"track": 1, "start": 0.000, "dur": 0.42, "midi": m_id("D4"),  "vel": 86},
-            {"track": 1, "start": 0.000, "dur": 0.42, "midi": m_id("F#4"), "vel": 84},
-            {"track": 1, "start": 0.000, "dur": 0.42, "midi": m_id("A4"),  "vel": 86},
-            {"track": 0, "start": 0.000, "dur": 0.16, "midi": m_id("A4"),  "vel": 92},
-            {"track": 0, "start": 0.042, "dur": 0.18, "midi": m_id("D5"),  "vel": 96},
-            {"track": 0, "start": 0.084, "dur": 0.22, "midi": m_id("F#5"), "vel": 100},
-            {"track": 0, "start": 0.126, "dur": 0.30, "midi": m_id("A5"),  "vel": 104},
-            {"track": 2, "start": 0.126, "dur": 0.28, "midi": m_id("D5"),  "vel": 84},
-            {"track": 2, "start": 0.126, "dur": 0.28, "midi": m_id("F#5"), "vel": 82},
+            {"track": 0, "start": 0.000, "dur": 0.32, "midi": m_id("D4"),  "vel": 82},
+            {"track": 0, "start": 0.000, "dur": 0.32, "midi": m_id("F#4"), "vel": 80},
+            {"track": 1, "start": 0.000, "dur": 0.14, "midi": m_id("A4"),  "vel": 90},
+            {"track": 1, "start": 0.038, "dur": 0.16, "midi": m_id("D5"),  "vel": 95},
+            {"track": 1, "start": 0.076, "dur": 0.18, "midi": m_id("F#5"), "vel": 99},
+            {"track": 1, "start": 0.114, "dur": 0.24, "midi": m_id("A5"),  "vel": 103},
+            {"track": 2, "start": 0.114, "dur": 0.10, "midi": 54,          "vel": 68},
+        ],
+    })
+
+    # 2) 120 / 136 BPM 升段号角 (sfx_stage_up)：三角钢琴 + 青春弦乐 + 轻铜管 Gmaj7 -> Asus4 -> D 递进上扬
+    jobs.append({
+        "outWav": os.path.join(tmpdir, "band_stage_up.wav"),
+        "totalSec": 0.56,
+        "wetMix": 28.0,
+        "tracks": [
+            {"program": 0,  "bankMSB": 0x79, "pan": -0.16, "gain": 0.80, "reverb": 0.28},
+            {"program": 48, "bankMSB": 0x79, "pan":  0.14, "gain": 0.58, "reverb": 0.32},
+            {"program": 61, "bankMSB": 0x79, "pan":  0.00, "gain": 0.58, "reverb": 0.28},
+            {"program": 0,  "bankMSB": 0x78, "pan":  0.00, "gain": 0.46, "reverb": 0.18},
+        ],
+        "notes": [
+            {"track": 1, "start": 0.000, "dur": 0.42, "midi": m_id("G4"),  "vel": 80},
+            {"track": 1, "start": 0.000, "dur": 0.42, "midi": m_id("B4"),  "vel": 82},
+            {"track": 0, "start": 0.000, "dur": 0.14, "midi": m_id("B4"),  "vel": 92},
+            {"track": 0, "start": 0.052, "dur": 0.16, "midi": m_id("D5"),  "vel": 96},
+            {"track": 0, "start": 0.104, "dur": 0.18, "midi": m_id("G5"),  "vel": 100},
+            {"track": 0, "start": 0.156, "dur": 0.28, "midi": m_id("B5"),  "vel": 104},
+            {"track": 2, "start": 0.156, "dur": 0.26, "midi": m_id("D5"),  "vel": 86},
+            {"track": 2, "start": 0.156, "dur": 0.26, "midi": m_id("G5"),  "vel": 88},
+            {"track": 3, "start": 0.156, "dur": 0.14, "midi": 38,          "vel": 78},
+            {"track": 3, "start": 0.156, "dur": 0.16, "midi": 54,          "vel": 74},
+        ],
+    })
+
+    # 3) 148 BPM Fever 暴走舞台开启 (sfx_fever_start)：甲子园铜管齐奏 + Funk 吉他扫弦 + 击掌欢呼爆发
+    jobs.append({
+        "outWav": os.path.join(tmpdir, "band_fever_start.wav"),
+        "totalSec": 0.62,
+        "wetMix": 29.0,
+        "tracks": [
+            {"program": 61, "bankMSB": 0x79, "pan": -0.14, "gain": 0.78, "reverb": 0.30},
+            {"program": 27, "bankMSB": 0x79, "pan":  0.18, "gain": 0.70, "reverb": 0.25},
+            {"program": 4,  "bankMSB": 0x79, "pan":  0.00, "gain": 0.74, "reverb": 0.28},
+            {"program": 0,  "bankMSB": 0x78, "pan":  0.00, "gain": 0.58, "reverb": 0.20},
+        ],
+        "notes": [
+            {"track": 2, "start": 0.000, "dur": 0.44, "midi": m_id("D4"),  "vel": 92},
+            {"track": 2, "start": 0.000, "dur": 0.44, "midi": m_id("A4"),  "vel": 92},
+            {"track": 1, "start": 0.000, "dur": 0.24, "midi": m_id("D5"),  "vel": 96},
+            {"track": 1, "start": 0.014, "dur": 0.24, "midi": m_id("F#5"), "vel": 98},
+            {"track": 1, "start": 0.028, "dur": 0.26, "midi": m_id("A5"),  "vel": 100},
+            {"track": 0, "start": 0.030, "dur": 0.38, "midi": m_id("D5"),  "vel": 98},
+            {"track": 0, "start": 0.030, "dur": 0.38, "midi": m_id("F#5"), "vel": 96},
+            {"track": 0, "start": 0.085, "dur": 0.36, "midi": m_id("D6"),  "vel": 102},
+            {"track": 3, "start": 0.000, "dur": 0.18, "midi": 39,          "vel": 96},
+            {"track": 3, "start": 0.030, "dur": 0.36, "midi": 49,          "vel": 72},
+        ],
+    })
+
+    # 4) 50 跳试炼大满贯通关礼赞 (sfx_crown_50)：全乐队华丽 Dmaj9 胜利凯旋和弦
+    jobs.append({
+        "outWav": os.path.join(tmpdir, "band_crown_50.wav"),
+        "totalSec": 0.72,
+        "wetMix": 30.0,
+        "tracks": [
+            {"program": 0,  "bankMSB": 0x79, "pan": -0.18, "gain": 0.82, "reverb": 0.30},
+            {"program": 61, "bankMSB": 0x79, "pan":  0.16, "gain": 0.74, "reverb": 0.30},
+            {"program": 48, "bankMSB": 0x79, "pan":  0.00, "gain": 0.64, "reverb": 0.34},
+            {"program": 0,  "bankMSB": 0x78, "pan":  0.00, "gain": 0.56, "reverb": 0.22},
+        ],
+        "notes": [
+            {"track": 2, "start": 0.000, "dur": 0.56, "midi": m_id("D4"),  "vel": 88},
+            {"track": 2, "start": 0.000, "dur": 0.56, "midi": m_id("A4"),  "vel": 88},
+            {"track": 2, "start": 0.000, "dur": 0.56, "midi": m_id("E5"),  "vel": 86},
+            {"track": 0, "start": 0.000, "dur": 0.16, "midi": m_id("D5"),  "vel": 96},
+            {"track": 0, "start": 0.045, "dur": 0.18, "midi": m_id("F#5"), "vel": 100},
+            {"track": 0, "start": 0.090, "dur": 0.22, "midi": m_id("A5"),  "vel": 104},
+            {"track": 0, "start": 0.145, "dur": 0.42, "midi": m_id("D6"),  "vel": 108},
+            {"track": 1, "start": 0.145, "dur": 0.40, "midi": m_id("F#5"), "vel": 94},
+            {"track": 1, "start": 0.145, "dur": 0.40, "midi": m_id("A5"),  "vel": 96},
+            {"track": 1, "start": 0.145, "dur": 0.40, "midi": m_id("D6"),  "vel": 98},
+            {"track": 3, "start": 0.145, "dur": 0.36, "midi": 49,          "vel": 78},
+            {"track": 3, "start": 0.145, "dur": 0.20, "midi": 39,          "vel": 94},
         ],
     })
     return jobs
@@ -699,14 +774,13 @@ def main():
                 pcm[:, ch] = lp_filter(hp_filter(pcm[:, ch], 180.0, 2), cutoff, 2)
             all_sfx[f"sfx_note_{idx}"] = normalise(soft_clip(pcm, 1.08), 0.78)
 
-        swell_pcm = normalise(read_wav_stereo(os.path.join(tmpdir, "band_swell.wav")), 0.84)
         all_sfx['sfx_cue_double']  = normalise(read_wav_stereo(os.path.join(tmpdir, "band_cue_double.wav")), 0.78)
         all_sfx['sfx_cue_feint']   = normalise(read_wav_stereo(os.path.join(tmpdir, "band_cue_feint.wav")), 0.74)
         all_sfx['sfx_shield']      = normalise(read_wav_stereo(os.path.join(tmpdir, "band_double_burst.wav")), 0.86)
-        all_sfx['sfx_overtake']    = swell_pcm
-        all_sfx['sfx_stage_up']    = swell_pcm
-        all_sfx['sfx_fever_start'] = swell_pcm
-        all_sfx['sfx_crown_50']    = normalise(swell_pcm, 0.90)
+        all_sfx['sfx_overtake']    = normalise(read_wav_stereo(os.path.join(tmpdir, "band_overtake.wav")), 0.82)
+        all_sfx['sfx_stage_up']    = normalise(read_wav_stereo(os.path.join(tmpdir, "band_stage_up.wav")), 0.85)
+        all_sfx['sfx_fever_start'] = normalise(read_wav_stereo(os.path.join(tmpdir, "band_fever_start.wav")), 0.88)
+        all_sfx['sfx_crown_50']    = normalise(read_wav_stereo(os.path.join(tmpdir, "band_crown_50.wav")), 0.90)
         all_sfx['sfx_slap']        = sfx_velvet_rope_tick()
         all_sfx['sfx_whoosh']      = sfx_silky_swish()
         all_sfx['sfx_bonk_ouch']   = sfx_bonk_comedy()

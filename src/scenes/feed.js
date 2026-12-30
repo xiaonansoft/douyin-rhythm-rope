@@ -3,7 +3,7 @@
  * ================================================================
  * 严格遵循抖音小站容器规范 (references/container.md §3.2 ~ §3.6)：
  *   1. 与详情页物理拆分为两个独立文件；
- *   2. 竖屏 Feed 采用官方推荐自绘单一详情主行动按钮 (openplay.json `customDetailEntryButton: true` + `dy.enterDetail()`)，
+ *   2. 竖屏 Feed 采用官方推荐自绘单一详情主行动按钮 (`customDetailEntryButton: true` + `dy.enterDetail()`)，
  *      确保无论在抖音推荐流还是手机扫码真机预览中，玩家随时都有醒目唯一的主入口进入 50 跳完整版开盲盒换装；
  *   3. 严格遵守 F07 主次按钮层级区分：底部唯一高饱和主入口仅负责 `dy.enterDetail()`，局内接管与重开采用次级轻量视觉；
  *   4. 仅使用独立单击，无双击/连击倍率要求/滑动/业务弹窗；结算卡解锁清单采用双行自动折行，数学上 0px 越界溢出！
@@ -122,11 +122,10 @@ export function createFeedScene(session) {
     } else {
       ctx.fillStyle = '#B8321A';
       rr(ctx, -bw * 0.5, -bh * 0.5 + 6, bw, bh, bh * 0.5); ctx.fill();
-      const bg = ctx.createLinearGradient(0, -bh * 0.5, 0, bh * 0.5);
-      bg.addColorStop(0, '#FFB870');
-      bg.addColorStop(1, '#FF5738');
-      ctx.fillStyle = bg;
+      ctx.fillStyle = '#FF6240';
       rr(ctx, -bw * 0.5, -bh * 0.5, bw, bh, bh * 0.5); ctx.fill();
+      ctx.fillStyle = '#FF9B64';
+      rr(ctx, -bw * 0.5 + 8, -bh * 0.5 + 5, bw - 16, bh * 0.42, bh * 0.22); ctx.fill();
       ctx.strokeStyle = '#FFF7EA';
       ctx.lineWidth = 3.8;
       rr(ctx, -bw * 0.5 + 2, -bh * 0.5 + 2, bw - 4, bh - 4, (bh - 4) * 0.5); ctx.stroke();
@@ -148,11 +147,10 @@ export function createFeedScene(session) {
     const cx = W * 0.5;
 
     ctx.save();
-    const gTop = ctx.createLinearGradient(0, 0, 0, 260);
-    gTop.addColorStop(0, 'rgba(10, 12, 26, 0.48)');
-    gTop.addColorStop(1, 'rgba(10, 12, 26, 0)');
-    ctx.fillStyle = gTop;
-    ctx.fillRect(0, 0, W, 260);
+    ctx.fillStyle = 'rgba(10, 12, 26, 0.26)';
+    ctx.fillRect(0, 0, W, 138);
+    ctx.fillStyle = 'rgba(10, 12, 26, 0.11)';
+    ctx.fillRect(0, 138, W, 76);
 
     // 立体主标题
     ctx.font = `900 56px ${session.uiFont}`;

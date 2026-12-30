@@ -33,10 +33,11 @@ export const FEVER_THEMES = {
   scallion: {
     id: 'scallion_harvest',
     skyTop: 'rgba(4, 42, 27, 0.88)',
-    skyMid: 'rgba(14, 108, 62, 0.76)',
+    skyMid: 'rgba(14, 108, 62, 0.78)',
+    skyLower: 'rgba(44, 156, 74, 0.56)',
     horizon: 'rgba(158, 240, 90, 0.62)',
-    moundTint: 'rgba(34, 139, 68, 0.22)',
-    rayColor: 'rgba(184, 255, 102, 0.18)',
+    moundTint: 'rgba(34, 139, 68, 0.24)',
+    rayColor: 'rgba(184, 255, 102, 0.16)',
     beamA: 'rgba(92, 224, 122, 0.22)',
     beamB: 'rgba(217, 249, 157, 0.18)',
     accent: '#5CE07A',
@@ -48,10 +49,11 @@ export const FEVER_THEMES = {
   ramen: {
     id: 'ramen_matsuri',
     skyTop: 'rgba(44, 9, 11, 0.90)',
-    skyMid: 'rgba(142, 32, 24, 0.78)',
+    skyMid: 'rgba(142, 32, 24, 0.80)',
+    skyLower: 'rgba(198, 92, 28, 0.58)',
     horizon: 'rgba(255, 174, 36, 0.64)',
     moundTint: 'rgba(196, 82, 18, 0.24)',
-    rayColor: 'rgba(255, 209, 102, 0.19)',
+    rayColor: 'rgba(255, 209, 102, 0.17)',
     beamA: 'rgba(255, 159, 28, 0.22)',
     beamB: 'rgba(255, 94, 66, 0.18)',
     accent: '#FFB703',
@@ -63,10 +65,11 @@ export const FEVER_THEMES = {
   cable: {
     id: 'cable_hypervolt',
     skyTop: 'rgba(18, 4, 42, 0.90)',
-    skyMid: 'rgba(92, 16, 142, 0.78)',
+    skyMid: 'rgba(92, 16, 142, 0.80)',
+    skyLower: 'rgba(168, 34, 148, 0.56)',
     horizon: 'rgba(255, 62, 157, 0.62)',
     moundTint: 'rgba(142, 24, 126, 0.24)',
-    rayColor: 'rgba(255, 112, 184, 0.18)',
+    rayColor: 'rgba(255, 112, 184, 0.16)',
     beamA: 'rgba(255, 92, 168, 0.22)',
     beamB: 'rgba(255, 230, 109, 0.18)',
     accent: '#FF5CA8',
@@ -78,10 +81,11 @@ export const FEVER_THEMES = {
   laser: {
     id: 'laser_cybermatrix',
     skyTop: 'rgba(2, 8, 28, 0.92)',
-    skyMid: 'rgba(5, 42, 88, 0.80)',
+    skyMid: 'rgba(5, 42, 88, 0.82)',
+    skyLower: 'rgba(6, 98, 148, 0.56)',
     horizon: 'rgba(0, 229, 255, 0.60)',
     moundTint: 'rgba(0, 148, 198, 0.24)',
-    rayColor: 'rgba(0, 245, 212, 0.16)',
+    rayColor: 'rgba(0, 245, 212, 0.15)',
     beamA: 'rgba(0, 245, 212, 0.24)',
     beamB: 'rgba(255, 77, 157, 0.20)',
     accent: '#00F5D4',
@@ -93,10 +97,11 @@ export const FEVER_THEMES = {
   classic: {
     id: 'classic_koshien',
     skyTop: 'rgba(14, 16, 44, 0.56)',
-    skyMid: 'rgba(48, 34, 88, 0.44)',
+    skyMid: 'rgba(48, 34, 88, 0.46)',
+    skyLower: 'rgba(112, 78, 96, 0.36)',
     horizon: 'rgba(255, 209, 102, 0.44)',
     moundTint: 'rgba(255, 184, 77, 0.16)',
-    rayColor: 'rgba(255, 224, 118, 0.15)',
+    rayColor: 'rgba(255, 224, 118, 0.14)',
     beamA: 'rgba(255, 214, 102, 0.22)',
     beamB: 'rgba(0, 245, 212, 0.16)',
     accent: '#FFD166',
@@ -209,7 +214,7 @@ export const ASSET_MANIFEST = {
     bgDay: 'assets/bg/stage_v2_day.jpg',
     bgNight: 'assets/bg/stage_v2_night.jpg',
     weaponsSheet: 'assets/ui/weapons_v2.png',
-    judgePerfect: 'assets/ui/judge_perfect.png',
+    secretSil: 'assets/ui/secret_sil_v2.png',
   },
   heroes: {
     girl:  'assets/sprites/girl_v2.png',
@@ -255,19 +260,13 @@ export class AssetLoader {
     this.images = {};
     this.heroes = {};
     this._inflight = new Map();
-    this._silCache = new Map();
-    this._warmCtx = null;
-    this._warmed = typeof WeakSet === 'function' ? new WeakSet() : null;
   }
 
   loadImage(src) {
     if (this._inflight.has(src)) return this._inflight.get(src);
     const pr = new Promise((resolve) => {
       const img = new Image();
-      img.onload = () => {
-        this._warmup(img);
-        resolve(img);
-      };
+      img.onload = () => resolve(img);
       img.onerror = () => {
         this._inflight.delete(src);
         resolve(null);
@@ -278,25 +277,12 @@ export class AssetLoader {
     return pr;
   }
 
-  _warmup(img) {
-    try {
-      if (!img || typeof document === 'undefined') return;
-      if (this._warmed && this._warmed.has(img)) return;
-      if (!this._warmCtx) {
-        const cv = document.createElement('canvas');
-        cv.width = 1; cv.height = 1;
-        this._warmCtx = cv.getContext('2d');
-      }
-      this._warmCtx.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
-      if (this._warmed) this._warmed.add(img);
-    } catch (_) {}
-  }
-
   async loadTier0(bootHeroId = 'girl') {
     const heroUrl = ASSET_MANIFEST.heroes[bootHeroId] || ASSET_MANIFEST.heroes.girl;
     await Promise.all([
       this.loadImage(ASSET_MANIFEST.images.bgDay).then((im) => { this.images.bgDay = im; }),
       this.loadImage(ASSET_MANIFEST.images.weaponsSheet).then((im) => { this.images.weaponsSheet = im; }),
+      this.loadImage(ASSET_MANIFEST.images.secretSil).then((im) => { this.images.secretSil = im; }),
       this.loadImage(heroUrl).then((im) => { this.heroes[bootHeroId] = im; }),
     ]);
     return true;
@@ -312,36 +298,6 @@ export class AssetLoader {
       }),
     ];
     await Promise.all(tasks);
-  }
-
-  getHeroSilhouette(cid) {
-    const img = this.heroes[cid];
-    if (!img || typeof document === 'undefined') return null;
-    if (this._silCache.has(cid)) return this._silCache.get(cid);
-    const sw = 512, sh = 512;
-    const cv = document.createElement('canvas');
-    cv.width = sw; cv.height = sh;
-    const c2 = cv.getContext('2d');
-    drawHeroPose(c2, img, 0, sw * 0.5, sh * 0.94, sw, { static: true, heroId: cid });
-    c2.globalCompositeOperation = 'source-atop';
-    const sg = c2.createLinearGradient(0, 40, 0, 480);
-    sg.addColorStop(0, 'rgba(26, 20, 52, 0.94)');
-    sg.addColorStop(1, 'rgba(12, 16, 36, 0.96)');
-    c2.fillStyle = sg;
-    c2.fillRect(0, 0, sw, sh);
-    c2.globalCompositeOperation = 'source-over';
-    c2.save();
-    c2.font = '900 108px "Avenir Next","PingFang SC",sans-serif';
-    c2.textAlign = 'center';
-    c2.textBaseline = 'middle';
-    c2.strokeStyle = 'rgba(0, 245, 212, 0.85)';
-    c2.lineWidth = 8;
-    c2.strokeText('?', sw * 0.5, sh * 0.46);
-    c2.fillStyle = '#FFE66D';
-    c2.fillText('?', sw * 0.5, sh * 0.46);
-    c2.restore();
-    this._silCache.set(cid, cv);
-    return cv;
   }
 }
 
@@ -2133,19 +2089,16 @@ export class RhythmRopeEngine {
     this._strokeRopePts(ctx, geom.pts);
     ctx.restore();
 
-    // 3) 纤细高锐度日系赛璐璐主绳芯（Fever 暴走时刻保留大葱翠茎 / 拉面双金丝特征并激发高光！）
+    // 3) 纤细高锐度日系赛璐璐主绳芯（零 CanvasGradient 分配，Fever 暴走时刻保留大葱翠茎 / 拉面双金丝特征！）
     if (this.skinKey === 'scallion' && (this.ropeMode === 'normal' || this.isFever)) {
       ctx.strokeStyle = 'rgba(24, 58, 26, 0.78)';
       ctx.lineWidth = mainW + 1.8;
       this._strokeRopePts(ctx, geom.pts);
-      const g = ctx.createLinearGradient(geom.tipLX, geom.tipLY, geom.tipRX, geom.tipRY);
-      g.addColorStop(0.00, '#F5FFDF');
-      g.addColorStop(0.18, '#A8E870');
-      g.addColorStop(0.50, '#34C759');
-      g.addColorStop(0.82, '#A8E870');
-      g.addColorStop(1.00, '#F5FFDF');
-      ctx.strokeStyle = g;
+      ctx.strokeStyle = '#38C958';
       ctx.lineWidth = mainW;
+      this._strokeRopePts(ctx, geom.pts);
+      ctx.strokeStyle = '#D9F99D';
+      ctx.lineWidth = Math.max(1.4, mainW * 0.56);
       this._strokeRopePts(ctx, geom.pts);
     } else if (isRamen) {
       for (const [off, col, wMul] of [[0, 'rgba(92, 48, 12, 0.72)', 1.05], [-1.5, '#FFC233', 0.46], [1.5, '#FFF099', 0.46]]) {
@@ -2180,61 +2133,7 @@ export class RhythmRopeEngine {
     ctx.drawImage(img, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
   }
 
-  /** 单实例惰性缓存的武器专属 Fever 主题天幕底板（仅在切武器或视口变化时重绘 1 次，零逐帧渐变分配！） */
-  _getFeverBackdrop(skinKey, W, H) {
-    if (typeof document === 'undefined') return null;
-    const key = `${skinKey}:${W}x${H}:${this.groundY}`;
-    if (this._feverBgCanvas && this._feverBgKey === key) return this._feverBgCanvas;
-    if (!this._feverBgCanvas) {
-      this._feverBgCanvas = document.createElement('canvas');
-    }
-    const cv = this._feverBgCanvas;
-    cv.width = W;
-    cv.height = H;
-    this._feverBgKey = key;
-    const c = cv.getContext('2d');
-    const th = FEVER_THEMES[skinKey] || FEVER_THEMES.classic;
-    const horizonY = Math.max(520, this.groundY - 235);
-
-    c.clearRect(0, 0, W, H);
-    // 1) 主题天幕与球场看台氛围渐变层
-    const skyG = c.createLinearGradient(0, 0, 0, H);
-    skyG.addColorStop(0.00, th.skyTop);
-    skyG.addColorStop(0.36, th.skyMid);
-    skyG.addColorStop(Math.min(0.76, horizonY / H), th.horizon);
-    skyG.addColorStop(Math.min(0.90, (this.groundY + 30) / H), th.moundTint);
-    skyG.addColorStop(1.00, 'rgba(10, 10, 20, 0.28)');
-    c.fillStyle = skyG;
-    c.fillRect(0, 0, W, H);
-
-    // 2) 14 束日系庆典放射光芒
-    c.save();
-    c.translate(W * 0.5, horizonY + 18);
-    c.fillStyle = th.rayColor;
-    const rayR = Math.max(W, H) * 0.92;
-    for (let i = 0; i < 14; i++) {
-      const a0 = (i / 14) * Math.PI * 2;
-      const a1 = a0 + (Math.PI / 14) * 0.72;
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.lineTo(Math.cos(a0) * rayR, Math.sin(a0) * rayR);
-      c.lineTo(Math.cos(a1) * rayR, Math.sin(a1) * rayR);
-      c.closePath();
-      c.fill();
-    }
-    c.restore();
-
-    // 3) 投手丘舞台地平线柔光晕
-    const hg = c.createRadialGradient(W * 0.5, horizonY + 24, 24, W * 0.5, horizonY + 24, W * 0.62);
-    hg.addColorStop(0, th.horizon);
-    hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    c.fillStyle = hg;
-    c.fillRect(0, Math.max(0, horizonY - 280), W, 560);
-
-    return cv;
-  }
-
-  /** 绘制 5 款武器完全不同的 Fever 暴走专属舞台世界（山东大葱丰收祭 / 深夜拉面屋台灯笼祭 / 120W 电弧场 / 赛博全息矩阵 / 甲子园金焰） */
+  /** 绘制 5 款武器完全不同的 Fever 暴走专属舞台世界（纯赛璐璐分层矢量与放射光束，零离屏 Canvas、零逐帧渐变分配！） */
   drawFeverWeaponStage(ctx, W, H, nowMs, beatPulse, alpha) {
     if (alpha <= 0.01) return;
     const sk = this.skinKey || 'classic';
@@ -2242,13 +2141,55 @@ export class RhythmRopeEngine {
     const groundY = this.groundY;
     const horizonY = Math.max(520, groundY - 235);
     const t = nowMs * 0.001;
+    const baseA = Math.min(1, alpha);
 
     ctx.save();
-    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.globalAlpha = baseA;
 
-    // A) 贴上预烘焙的武器专属天幕氛围底板
-    const bgLayer = this._getFeverBackdrop(sk, W, H);
-    if (bgLayer) ctx.drawImage(bgLayer, 0, 0);
+    // A) 武器专属赛璐璐分层天幕与庆典放射光芒（无 CanvasGradient，彻底杜绝原生 2D 宿主透明度继承与 GC）
+    const y1 = Math.round(H * 0.17);
+    const y2 = Math.round(H * 0.42);
+    const y3 = Math.max(y2 + 60, horizonY);
+    const y4 = Math.min(H, groundY + 34);
+    ctx.fillStyle = th.skyTop;
+    ctx.fillRect(0, 0, W, y1);
+    ctx.fillStyle = th.skyMid;
+    ctx.fillRect(0, y1, W, y2 - y1);
+    ctx.fillStyle = th.skyLower || th.skyMid;
+    ctx.fillRect(0, y2, W, y3 - y2);
+    ctx.fillStyle = th.moundTint;
+    ctx.fillRect(0, y3, W, Math.max(0, y4 - y3));
+    if (H > y4) {
+      ctx.fillStyle = 'rgba(10, 10, 20, 0.28)';
+      ctx.fillRect(0, y4, W, H - y4);
+    }
+
+    // 14 束日系庆典放射光芒（单次路径合并填充）
+    ctx.save();
+    ctx.translate(W * 0.5, horizonY + 18);
+    ctx.fillStyle = th.rayColor;
+    const rayR = Math.max(W, H) * 0.92;
+    ctx.beginPath();
+    for (let i = 0; i < 14; i++) {
+      const a0 = (i / 14) * Math.PI * 2;
+      const a1 = a0 + (Math.PI / 14) * 0.72;
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a0) * rayR, Math.sin(a0) * rayR);
+      ctx.lineTo(Math.cos(a1) * rayR, Math.sin(a1) * rayR);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.restore();
+
+    // 地平线多层同心柔光晕
+    ctx.fillStyle = th.horizon;
+    for (const [rx, ry, ga] of [[W * 0.56, 210, 0.22], [W * 0.40, 145, 0.24], [W * 0.25, 92, 0.22]]) {
+      ctx.globalAlpha = baseA * ga;
+      ctx.beginPath();
+      ctx.ellipse(W * 0.5, horizonY + 18, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = baseA;
 
     // B) 左右球场灯塔踩拍摇摆探照光束
     for (const [side, bx, col] of [[-1, 56, th.beamA], [1, W - 56, th.beamB]]) {
@@ -2470,17 +2411,22 @@ export class RhythmRopeEngine {
     ctx.fillStyle = `rgba(5, 7, 22, ${(0.76 * a).toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
 
-    // 垂直剧场聚光锥（顶窄底宽打亮投手丘主角脚下）
-    const coneG = ctx.createLinearGradient(0, 120, 0, groundY + 46);
-    coneG.addColorStop(0.00, `rgba(128, 255, 234, ${(0.28 * a).toFixed(3)})`);
-    coneG.addColorStop(0.55, `rgba(255, 230, 109, ${(0.18 * a).toFixed(3)})`);
-    coneG.addColorStop(1.00, `rgba(255, 230, 109, ${(0.04 * a).toFixed(3)})`);
-    ctx.fillStyle = coneG;
+    // 垂直双层剧场聚光锥（零 CanvasGradient，内外双色梯形光束打亮投手丘主角脚下）
+    ctx.fillStyle = `rgba(128, 255, 234, ${(0.14 * a).toFixed(3)})`;
     ctx.beginPath();
-    ctx.moveTo(focusX - 52, 0);
-    ctx.lineTo(focusX + 52, 0);
-    ctx.lineTo(focusX + 188, groundY + 36);
-    ctx.lineTo(focusX - 188, groundY + 36);
+    ctx.moveTo(focusX - 54, 0);
+    ctx.lineTo(focusX + 54, 0);
+    ctx.lineTo(focusX + 190, groundY + 36);
+    ctx.lineTo(focusX - 190, groundY + 36);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(255, 236, 153, ${(0.13 * a).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(focusX - 28, 0);
+    ctx.lineTo(focusX + 28, 0);
+    ctx.lineTo(focusX + 122, groundY + 36);
+    ctx.lineTo(focusX - 122, groundY + 36);
     ctx.closePath();
     ctx.fill();
 
@@ -2684,11 +2630,10 @@ export class RhythmRopeEngine {
     ctx.lineWidth = 8;
     const numTxt = `×${this.combo}`;
     ctx.strokeText(numTxt, 0, 2);
-    const ng = ctx.createLinearGradient(0, -34, 0, 4);
-    ng.addColorStop(0, '#FFFDF5');
-    ng.addColorStop(1, mainCol);
-    ctx.fillStyle = ng;
-    ctx.fillText(numTxt, 0, 2);
+    ctx.fillStyle = '#FFFDF5';
+    ctx.fillText(numTxt, 0, 0);
+    ctx.fillStyle = mainCol;
+    ctx.fillText(numTxt, 0, 3);
 
     ctx.font = '900 15px "Avenir Next","PingFang SC",system-ui,sans-serif';
     ctx.fillStyle = mainCol;
@@ -2799,13 +2744,12 @@ export class RhythmRopeEngine {
     {
       const jumpRatio = Math.max(0.32, 1 - Math.abs(this.heroYOffset) / 260);
       ctx.save();
-      const sg = ctx.createRadialGradient(drawHeroX, groundY + 4, 8, drawHeroX, groundY + 4, 118 * jumpRatio);
-      sg.addColorStop(0, `rgba(68, 38, 32, ${0.34 * jumpRatio})`);
-      sg.addColorStop(1, 'rgba(68, 38, 32, 0)');
-      ctx.fillStyle = sg;
-      ctx.beginPath();
-      ctx.ellipse(drawHeroX, groundY + 4, 118 * jumpRatio, 28 * jumpRatio, 0, 0, Math.PI * 2);
-      ctx.fill();
+      for (const [scaleK, alphaK] of [[1.00, 0.10], [0.72, 0.12], [0.44, 0.14]]) {
+        ctx.fillStyle = `rgba(68, 38, 32, ${(alphaK * jumpRatio).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(drawHeroX, groundY + 4, 118 * jumpRatio * scaleK, 28 * jumpRatio * scaleK, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
 
       // 踏地/绳擦地自然尘烟微粒（彻底告别任何人工几何椭圆圆环！）
@@ -2845,24 +2789,34 @@ export class RhythmRopeEngine {
     // 3.8) 音速狂飙边缘速度线与角色霓虹残影分身
     this.drawTurboDashVfx(ctx, W, H, sheetImg, poseIdx, ropeGeom ? ropeGeom.flipX : activeFlipX, drawHeroX, drawHeroY, heroDrawSize, def, meta, nowMs);
 
-    // 4) 近景 C 位日系二次元角色（含鬼步勾脚跳左右交替镜像 flipX 与横向滑步 heroSlideX）
-    if (sheetImg) {
-      if (!this.heroUnlocked && this.showcasePreview) {
-        const sil = this.assets.getHeroSilhouette(this.heroId);
-        if (sil) {
-          drawHeroPose(ctx, sil, 0, heroX, groundY, heroDrawSize, {
-            cols: 1, footRatio: meta.footRatio, timeSec: nowMs / 1000,
-          });
-        }
-      } else {
-        drawHeroPose(ctx, sheetImg, poseIdx, drawHeroX, drawHeroY, heroDrawSize, {
-          footRatio: meta.footRatio,
-          flipX: ropeGeom ? ropeGeom.flipX : activeFlipX,
-          sx: def.sx, sy: def.sy, tilt: def.tilt,
-          static: false,
-          timeSec: nowMs / 1000,
+    // 4) 近景 C 位日系二次元角色（未解锁隐藏角色采用预烘焙双列剪影图 + 矢量问号，零运行时离屏画布！）
+    if (!this.heroUnlocked && this.showcasePreview) {
+      const silSheet = this.assets.images.secretSil;
+      if (silSheet) {
+        drawHeroPose(ctx, silSheet, this.heroId === 'panda' ? 0 : 1, heroX, groundY, heroDrawSize, {
+          cols: 2, rows: 1, footRatio: meta.footRatio, timeSec: nowMs / 1000,
         });
       }
+      ctx.save();
+      ctx.font = '900 116px "Avenir Next","PingFang SC",system-ui,sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(0, 245, 212, 0.88)';
+      ctx.lineWidth = 10;
+      const qY = groundY - heroDrawSize * 0.48;
+      ctx.strokeText('?', heroX, qY);
+      ctx.fillStyle = '#FFE66D';
+      ctx.fillText('?', heroX, qY);
+      ctx.restore();
+    } else if (sheetImg) {
+      drawHeroPose(ctx, sheetImg, poseIdx, drawHeroX, drawHeroY, heroDrawSize, {
+        footRatio: meta.footRatio,
+        flipX: ropeGeom ? ropeGeom.flipX : activeFlipX,
+        sx: def.sx, sy: def.sy, tilt: def.tilt,
+        static: false,
+        timeSec: nowMs / 1000,
+      });
     }
 
     // 5) 虎口外侧旋转轴承嘴 + 身前挥落跳绳 (phase < 0.50) + 头顶高空节拍星 + 连击火焰徽章
@@ -2879,25 +2833,25 @@ export class RhythmRopeEngine {
 
     ctx.restore();
 
-    // 7) 最后 1 命悬崖红框心跳氛围 & 命中闪屏
+    // 7) 最后 1 命悬崖红框心跳氛围 & 命中边缘闪光（纯矢量多层边框，零全屏放射渐变！）
     if (this.running && this.hearts === 1) {
-      const pulse = 0.14 + 0.10 * Math.sin(nowMs * 0.012);
+      const pulse = 0.08 + 0.06 * Math.sin(nowMs * 0.012);
       ctx.save();
-      const vg = ctx.createRadialGradient(W * 0.5, H * 0.55, W * 0.28, W * 0.5, H * 0.55, W * 0.85);
-      vg.addColorStop(0, 'rgba(255, 40, 80, 0)');
-      vg.addColorStop(1, `rgba(255, 40, 80, ${pulse})`);
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = `rgba(255, 40, 80, ${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, 38);
+      ctx.fillRect(0, H - 46, W, 46);
+      ctx.fillRect(0, 38, 24, H - 84);
+      ctx.fillRect(W - 24, 38, 24, H - 84);
       ctx.restore();
     }
     if (this.flashAlpha > 0.005) {
       ctx.save();
-      ctx.globalAlpha = this.flashAlpha;
-      const fg = ctx.createRadialGradient(W * 0.5, H * 0.55, 160, W * 0.5, H * 0.55, W * 0.85);
-      fg.addColorStop(0, 'rgba(255,255,255,0)');
-      fg.addColorStop(1, this.flashColor);
-      ctx.fillStyle = fg;
-      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = Math.min(0.32, this.flashAlpha * 0.42);
+      ctx.fillStyle = this.flashColor;
+      ctx.fillRect(0, 0, W, 34);
+      ctx.fillRect(0, H - 34, W, 34);
+      ctx.fillRect(0, 34, 22, H - 68);
+      ctx.fillRect(W - 22, 34, 22, H - 68);
       ctx.restore();
     }
   }
@@ -2965,12 +2919,10 @@ export class RhythmRopeEngine {
       ctx.strokeStyle = '#19223A';
       ctx.lineWidth = 11;
       ctx.strokeText(jb.label, 0, 0);
-      const pg = ctx.createLinearGradient(0, -38, 0, 6);
-      pg.addColorStop(0, jb.cTop);
-      pg.addColorStop(0.45, jb.cMid);
-      pg.addColorStop(1, jb.cBot);
-      ctx.fillStyle = pg;
-      ctx.fillText(jb.label, 0, 0);
+      ctx.fillStyle = jb.cTop;
+      ctx.fillText(jb.label, 0, -2);
+      ctx.fillStyle = jb.cMid;
+      ctx.fillText(jb.label, 0, 1);
       ctx.restore();
     }
 

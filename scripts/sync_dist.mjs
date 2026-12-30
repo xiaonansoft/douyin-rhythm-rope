@@ -41,7 +41,7 @@ if (savedDyState) {
   fs.writeFileSync(dyStatePath, savedDyState, 'utf8');
 }
 
-// 2. 拷贝核心入口与 SDK、字体
+// 2. 拷贝核心入口、官方 dy SDK 3.0 垫片与字体
 fs.copyFileSync(path.join(ROOT, 'openplay.json'), path.join(DIST, 'openplay.json'));
 fs.copyFileSync(path.join(ROOT, 'douyin-interact-bridge-sdk.js'), path.join(DIST, 'douyin-interact-bridge-sdk.js'));
 copyDirClean(path.join(ROOT, 'fonts'), path.join(DIST, 'fonts'));
@@ -53,8 +53,8 @@ html = html
   .replace(/<title>[\s\S]*?<\/title>/, '<title>节奏跳绳王：50跳大试炼</title>');
 fs.writeFileSync(path.join(DIST, 'index.html'), html, 'utf8');
 
-// 4. 仅拷贝 v2 实际运行所需的纯净精简素材（排除 raw_kling 174MB、audio_raw、og_card_x.jpg 与废弃旧图）
-const USED_UI = new Set(['weapons_v2.png']);
+// 4. 仅拷贝 v2/v3 实际运行所需的纯净精简素材（排除 raw_kling 174MB、audio_raw、og_card_x.jpg 与废弃旧图）
+const USED_UI = new Set(['weapons_v2.png', 'secret_sil_v2.png']);
 const USED_BG = new Set(['stage_v2_day.jpg', 'stage_v2_night.jpg']);
 const USED_SPRITES_RE = /^(girl|boy|panda|duck)_v2\.(png|json)$/;
 
@@ -76,7 +76,13 @@ fs.writeFileSync(detailDist, detailCode, 'utf8');
 
 const mainDist = path.join(DIST, 'src', 'main.js');
 let mainCode = fs.readFileSync(mainDist, 'utf8');
-mainCode = mainCode.replace(/\/\* @WEB_ONLY_START \*\/[\s\S]*?\/\* @WEB_ONLY_END \*\//, '');
+mainCode = mainCode.replace(/\/\* @WEB_ONLY_START \*\/[\s\S]*?\/\* @WEB_ONLY_END \*\//g, '');
 fs.writeFileSync(mainDist, mainCode, 'utf8');
+
+for (const rel of [['config', 'i18n.js'], ['platform', 'DouBridgeStore.js']]) {
+  const fp = path.join(DIST, 'src', ...rel);
+  const code = fs.readFileSync(fp, 'utf8').replace(/\/\* @WEB_ONLY_START \*\/[\s\S]*?\/\* @WEB_ONLY_END \*\//g, '');
+  fs.writeFileSync(fp, code, 'utf8');
+}
 
 console.log('SYNC_DIST_OK:', DIST);

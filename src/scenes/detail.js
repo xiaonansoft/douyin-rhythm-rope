@@ -333,12 +333,10 @@ export function createDetailScene(session) {
     ctx.strokeStyle = '#3D1D1E';
     ctx.lineWidth = 16;
     ctx.strokeText(tr.title, cx, titleY);
-    const tg = ctx.createLinearGradient(0, titleY - 62, 0, titleY + 8);
-    tg.addColorStop(0, '#FFFDF5');
-    tg.addColorStop(0.55, '#FFF0B8');
-    tg.addColorStop(1, '#FFD166');
-    ctx.fillStyle = tg;
-    ctx.fillText(tr.title, cx, titleY);
+    ctx.fillStyle = '#FFD166';
+    ctx.fillText(tr.title, cx, titleY + 2);
+    ctx.fillStyle = '#FFF8DC';
+    ctx.fillText(tr.title, cx, titleY - 1);
     ctx.restore();
 
     // 2) 3 秒病毒情境赌注双行黑金提示卡（像 merokano 一样一眼看懂为什么必须跳满 50 下！）
@@ -487,10 +485,10 @@ export function createDetailScene(session) {
     if (unlocked) {
       ctx.fillStyle = '#C83E24';
       rr(ctx, -btnW * 0.5, -btnH * 0.5 + 7, btnW, btnH, btnH * 0.5); ctx.fill();
-      const bg = ctx.createLinearGradient(0, -btnH * 0.5, 0, btnH * 0.5);
-      bg.addColorStop(0, '#FFB378'); bg.addColorStop(1, '#FF5E42');
-      ctx.fillStyle = bg;
+      ctx.fillStyle = '#FF6242';
       rr(ctx, -btnW * 0.5, -btnH * 0.5, btnW, btnH, btnH * 0.5); ctx.fill();
+      ctx.fillStyle = '#FF9C66';
+      rr(ctx, -btnW * 0.5 + 8, -btnH * 0.5 + 5, btnW - 16, btnH * 0.42, btnH * 0.22); ctx.fill();
       ctx.strokeStyle = '#FFF7EA'; ctx.lineWidth = 4;
       rr(ctx, -btnW * 0.5 + 2, -btnH * 0.5 + 2, btnW - 4, btnH - 4, (btnH - 4) * 0.5); ctx.stroke();
       ctx.fillStyle = '#FFFFFF';
@@ -538,17 +536,16 @@ export function createDetailScene(session) {
     ctx.fillStyle = '#0B0E1D';
     ctx.fillRect(0, 0, W, H);
 
-    // 旋转金色放射光芒
+    // 旋转金色放射光芒（双层赛璐璐金色光束，零逐帧 CanvasGradient 创建）
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(age * 0.0014);
     for (let i = 0; i < 12; i++) {
       ctx.rotate(Math.PI / 6);
-      const rg = ctx.createLinearGradient(0, 0, 0, -H * 0.44);
-      rg.addColorStop(0, 'rgba(255, 224, 118, 0.42)');
-      rg.addColorStop(1, 'rgba(255, 224, 118, 0)');
-      ctx.fillStyle = rg;
+      ctx.fillStyle = 'rgba(255, 224, 118, 0.14)';
       ctx.beginPath(); ctx.moveTo(-18, -36); ctx.lineTo(18, -36); ctx.lineTo(0, -H * 0.44); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 236, 156, 0.20)';
+      ctx.beginPath(); ctx.moveTo(-12, -36); ctx.lineTo(12, -36); ctx.lineTo(0, -H * 0.26); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
 
@@ -580,12 +577,11 @@ export function createDetailScene(session) {
       ctx.fillStyle = '#FFFDF5';
       drawFitText(ctx, hd, cx, Math.max(88, session.regions.safeTop + 34) + 26, 25, 420);
 
-      // 圆形背光舞台底座
-      const pg = ctx.createRadialGradient(cx, cy - 20, 20, cx, cy - 20, 190);
-      pg.addColorStop(0, 'rgba(255, 245, 200, 0.35)');
-      pg.addColorStop(1, 'rgba(255, 245, 200, 0)');
-      ctx.fillStyle = pg;
-      ctx.beginPath(); ctx.arc(cx, cy - 20, 190, 0, Math.PI * 2); ctx.fill();
+      // 圆形同心柔光舞台底座
+      for (const [rad, ga] of [[186, 0.10], [134, 0.14], [84, 0.18]]) {
+        ctx.fillStyle = `rgba(255, 245, 200, ${ga})`;
+        ctx.beginPath(); ctx.arc(cx, cy - 20, rad, 0, Math.PI * 2); ctx.fill();
+      }
 
       ctx.save();
       ctx.translate(cx, cy - 24);
@@ -715,12 +711,13 @@ export function createDetailScene(session) {
     const barW = cardW - 76, barH = 44, barX = cx - barW * 0.5, barY = scoreBaseY + 104;
     const effBest = Math.max(session.best || 0, score);
     const barRatio = goal ? Math.max(0.12, Math.min(0.96, effBest / Math.max(1, goal.score))) : 1;
+    const fillBw = Math.max(44, barW * barRatio);
     ctx.fillStyle = '#EADBCF';
     rr(ctx, barX, barY, barW, barH, 22); ctx.fill();
-    const pg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-    pg.addColorStop(0, themeCol); pg.addColorStop(1, '#FFD166');
-    ctx.fillStyle = pg;
-    rr(ctx, barX, barY, Math.max(44, barW * barRatio), barH, 22); ctx.fill();
+    ctx.fillStyle = themeCol;
+    rr(ctx, barX, barY, fillBw, barH, 22); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 244, 196, 0.34)';
+    rr(ctx, barX + 6, barY + 4, Math.max(24, fillBw - 12), barH * 0.42, 11); ctx.fill();
     ctx.strokeStyle = '#4A2B29'; ctx.lineWidth = 3;
     rr(ctx, barX, barY, barW, barH, 22); ctx.stroke();
     const barText = goal ? tr.nextBoxBar(goal.name, goal.need) : tr.allBoxDone(tier);
@@ -754,10 +751,10 @@ export function createDetailScene(session) {
     ctx.translate(cx, btn1Y + btn1H * 0.5); ctx.scale(pr1, pr1);
     ctx.fillStyle = '#C83E24';
     rr(ctx, -btn1W * 0.5, -btn1H * 0.5 + 6, btn1W, btn1H, 42); ctx.fill();
-    const g1 = ctx.createLinearGradient(0, -btn1H * 0.5, 0, btn1H * 0.5);
-    g1.addColorStop(0, '#FFB076'); g1.addColorStop(1, '#FF5E42');
-    ctx.fillStyle = g1;
+    ctx.fillStyle = '#FF6242';
     rr(ctx, -btn1W * 0.5, -btn1H * 0.5, btn1W, btn1H, 42); ctx.fill();
+    ctx.fillStyle = '#FF9C66';
+    rr(ctx, -btn1W * 0.5 + 8, -btn1H * 0.5 + 5, btn1W - 16, btn1H * 0.42, 20); ctx.fill();
     ctx.strokeStyle = '#FFF7EA'; ctx.lineWidth = 3.5;
     rr(ctx, -btn1W * 0.5 + 2, -btn1H * 0.5 + 2, btn1W - 4, btn1H - 4, 40); ctx.stroke();
     ctx.fillStyle = '#FFFFFF';
@@ -811,9 +808,7 @@ export function createDetailScene(session) {
     } else {
       ctx.fillStyle = '#181A2E';
       rr(ctx, -w * 0.5, -h * 0.5, w, h, 28); ctx.fill();
-      const g = ctx.createLinearGradient(-w * 0.5, 0, w * 0.5, 0);
-      g.addColorStop(0, '#00F5D4'); g.addColorStop(1, '#FF5E7E');
-      ctx.strokeStyle = g; ctx.lineWidth = 3.2;
+      ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 3.2;
       rr(ctx, -w * 0.5 + 1.5, -h * 0.5 + 1.5, w - 3, h - 3, 26); ctx.stroke();
       ctx.fillStyle = '#FFFDF5';
       drawFitText(ctx, label, 0, 0, 23, w - 22);
@@ -834,15 +829,15 @@ export function createDetailScene(session) {
     else { ctx.fillStyle = '#15182E'; ctx.fillRect(0, 0, W, H); }
 
     ctx.save();
-    const topG = ctx.createLinearGradient(0, 0, 0, 440);
-    topG.addColorStop(0, 'rgba(8, 10, 24, 0.84)');
-    topG.addColorStop(1, 'rgba(8, 10, 24, 0)');
-    ctx.fillStyle = topG; ctx.fillRect(0, 0, W, 440);
+    ctx.fillStyle = 'rgba(8, 10, 24, 0.56)';
+    ctx.fillRect(0, 0, W, 240);
+    ctx.fillStyle = 'rgba(8, 10, 24, 0.24)';
+    ctx.fillRect(0, 240, W, 130);
 
-    const botG = ctx.createLinearGradient(0, H - 460, 0, H);
-    botG.addColorStop(0, 'rgba(8, 10, 24, 0)');
-    botG.addColorStop(1, 'rgba(8, 10, 24, 0.88)');
-    ctx.fillStyle = botG; ctx.fillRect(0, H - 460, W, 460);
+    ctx.fillStyle = 'rgba(8, 10, 24, 0.26)';
+    ctx.fillRect(0, H - 390, W, 130);
+    ctx.fillStyle = 'rgba(8, 10, 24, 0.68)';
+    ctx.fillRect(0, H - 260, W, 260);
 
     const top0 = Math.max(48, session.regions.safeTop + 16);
     // 标题
@@ -874,10 +869,10 @@ export function createDetailScene(session) {
     const bigScoreW = ctx.measureText(scoreStr).width;
     ctx.strokeStyle = '#2A1418'; ctx.lineWidth = 20;
     ctx.strokeText(scoreStr, cx - 16, scoreY);
-    const fg = ctx.createLinearGradient(0, scoreY - 110, 0, scoreY + 10);
-    fg.addColorStop(0, '#FFFDF5'); fg.addColorStop(0.5, '#FFE27A'); fg.addColorStop(1, '#FF9F1C');
-    ctx.fillStyle = fg;
-    ctx.fillText(scoreStr, cx - 16, scoreY);
+    ctx.fillStyle = '#FF9F1C';
+    ctx.fillText(scoreStr, cx - 16, scoreY + 3);
+    ctx.fillStyle = '#FFE98A';
+    ctx.fillText(scoreStr, cx - 16, scoreY - 1);
 
     // 单位“下 / 回 / x”放在大数字墨迹框右边缘 +18px 处，100% 零重叠！
     ctx.font = `900 32px ${session.uiFont}`;
@@ -921,10 +916,10 @@ export function createDetailScene(session) {
     // 话题横幅
     const topicY = capY + 64;
     const topicStr = session.isDyHost ? tr.posterTopicDy : tr.posterTopicWeb;
-    const tg = ctx.createLinearGradient(cx - 310, 0, cx + 310, 0);
-    tg.addColorStop(0, '#00F5D4'); tg.addColorStop(0.5, '#38BDF8'); tg.addColorStop(1, '#C77DFF');
-    ctx.fillStyle = tg;
+    ctx.fillStyle = '#22D3EE';
     rr(ctx, cx - 320, topicY - 26, 640, 52, 26); ctx.fill();
+    ctx.fillStyle = '#80FFEA';
+    rr(ctx, cx - 312, topicY - 22, 624, 21, 11); ctx.fill();
     ctx.fillStyle = '#081C24';
     drawFitText(ctx, topicStr, cx, topicY, 23, 600);
 

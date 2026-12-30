@@ -1,6 +1,6 @@
 /**
- * 抖音小站 DouBridge (douyin-interact-bridge-sdk 3.0) 存档、震动与生命周期适配
- * - 严格仅使用全局 dy（调用前判空），本地浏览器自动回退 localStorage
+ * 抖音小站 DouBridge (dy SDK 3.0) 云存档、震动与生命周期适配
+ * - 抖音小站包纯走全局 dy 云存档；独立网页版自动启用浏览器本地存储回退
  * - 零联网请求（无 fetch / XHR / WebSocket），100% 符合小站离线包规范
  */
 
@@ -72,7 +72,7 @@ export class DouBridgeStore {
     }
     {
       // 合并：bestScore 取最大、unlockedIds / unlockedSkins / openedBoxes 取并集，避免弱网下云端旧档覆盖本地新进度
-      // v0.1.4：① 本地无缓存（首装/原生 localStorage 不可用）但已打完一局时也走合并（原实现整档覆盖会丢分）；
+      // v0.1.4：① 本地无缓存（首装或原生无本地存储）但已打完一局时也走合并（原实现整档覆盖会丢分）；
       //         ② openedBoxes 纳入并集（原实现遗漏 → 换设备/清缓存后盲盒重复开）
       this.archive.bestScore = Math.max(this.archive.bestScore || 0, cloud.bestScore || 0);
       this.archive.unlockedIds = Array.from(new Set([...(this.archive.unlockedIds || []), ...(cloud.unlockedIds || [])]));
@@ -93,12 +93,9 @@ export class DouBridgeStore {
   }
 
   async init() {
-    // 1) 本地缓存先行（同步，立即可用）
+    // 1) 本地缓存先行（独立网页版同步读取，抖音小站包纯走 dy.loadArchive 云存档）
     let localOk = false;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) { this.archive = this._merge(JSON.parse(saved)); localOk = true; }
-    } catch (_) {}
+    
     this.loaded = true;
 
     // 2) SDK 3.0 合同：dy.loadArchive() 无参调用、返回 Promise<{ ok, exist, archive } | raw>
@@ -138,7 +135,7 @@ export class DouBridgeStore {
   }
 
   _persistLocal() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.archive)); } catch (_) {}
+    
   }
 
   _merge(data = {}) {

@@ -473,11 +473,11 @@ export function createSharedSession(canvas, isDyHost = false) {
     ctx.fill();
     if (prog > 0.01) {
       const fillW = Math.max(36, (barW - 6) * prog);
-      const pg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-      pg.addColorStop(0, stgCfg.accent || '#00F5D4');
-      pg.addColorStop(1, clears >= goal ? '#FFD166' : '#38BDF8');
-      ctx.fillStyle = pg;
+      ctx.fillStyle = clears >= goal ? '#FFB703' : (stgCfg.accent || '#00E5FF');
       rr(ctx, barX + 3, barY + 3, fillW, barH - 6, 24);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      rr(ctx, barX + 7, barY + 5, Math.max(18, fillW - 8), (barH - 10) * 0.44, 12);
       ctx.fill();
     }
     ctx.strokeStyle = clears >= goal ? '#FFD166' : 'rgba(255,255,255,0.82)';
@@ -539,14 +539,11 @@ export function createSharedSession(canvas, isDyHost = false) {
       rr(ctx, fx, nextY, fw, fh, 6); ctx.fill();
       const ratio = Math.max(0, Math.min(1, st.feverRatio || 0));
       if (ratio > 0.02) {
-        const fg = ctx.createLinearGradient(fx, 0, fx + fw, 0);
-        if (st.isFever) {
-          fg.addColorStop(0, '#00F5D4'); fg.addColorStop(0.5, '#FFE66D'); fg.addColorStop(1, '#FF5E7E');
-        } else {
-          fg.addColorStop(0, '#FFD166'); fg.addColorStop(1, '#FF5E7E');
-        }
-        ctx.fillStyle = fg;
-        rr(ctx, fx, nextY, Math.max(12, fw * ratio), fh, 6); ctx.fill();
+        const fillFw = Math.max(12, fw * ratio);
+        ctx.fillStyle = st.isFever ? '#00F5D4' : '#FF7A59';
+        rr(ctx, fx, nextY, fillFw, fh, 6); ctx.fill();
+        ctx.fillStyle = st.isFever ? '#FFE66D' : '#FFD166';
+        rr(ctx, fx + 2, nextY + 1.5, Math.max(6, fillFw - 4), fh * 0.42, 3); ctx.fill();
       }
       ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5;
       rr(ctx, fx, nextY, fw, fh, 6); ctx.stroke();

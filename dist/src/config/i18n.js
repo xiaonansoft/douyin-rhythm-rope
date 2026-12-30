@@ -469,8 +469,7 @@ export function initLang(forceZh = false) {
   try {
     const q = new URLSearchParams(location.search).get('lang');
     if (q && DICT[q]) { currentLang = q; return currentLang; }
-    const saved = localStorage.getItem(STORAGE_LANG_KEY);
-    if (saved && DICT[saved]) { currentLang = saved; return currentLang; }
+    
     const nav = ((navigator.language || '') + '').toLowerCase();
     if (nav.startsWith('ja')) currentLang = 'ja';
     else if (nav.startsWith('zh')) currentLang = 'zh';
@@ -484,7 +483,7 @@ export function setLang(code, lockZh = false) {
   if (lockZh) { currentLang = 'zh'; return currentLang; }
   if (DICT[code]) {
     currentLang = code;
-    try { localStorage.setItem(STORAGE_LANG_KEY, code); } catch (_) {}
+    
   }
   return currentLang;
 }
